@@ -6,10 +6,11 @@
    - Quy đổi đơn vị tính (`UnitConverter`: `kg <-> g`, `l <-> ml`, chặn quy đổi khác chiều).
    - Chuẩn hóa văn bản tiếng Việt & tính số ngày còn lại đến hạn dùng (`normalizeText`, `daysUntil`).
    - Hậu xử lý AI (`RecommendationPostProcessor`): parse JSON có bọc markdown fence, đối chiếu nguyên liệu với tủ lạnh (có quy đổi đơn vị & gắn cờ sắp hết hạn), lọc bỏ món vi phạm dị ứng cứng.
-   - Cơ chế chịu lỗi (`MealRecommendationFacade`): mô phỏng Gemini timeout/lỗi → tự động chuyển sang `RuleBasedFallbackStrategy`.
+   - Cơ chế chịu lỗi (`MealRecommendationFacade`): mô phỏng provider đang chọn timeout/lỗi → chuyển sang `RuleBasedFallbackStrategy`.
+   - BYOK helpers: mã hóa/giải mã API key, mask key, phân loại metadata provider và kiểm tra URL outbound/SSRF.
 2. **Integration Test đầu-cuối (`tests/integration.test.ts` — chạy trực tiếp trên PostgreSQL Docker):**
    - **Luồng 1:** Tạo danh sách mua sắm → tick đã mua → chuyển vào tủ lạnh (transaction) → trừ tồn kho có quy đổi đơn vị (`0.2 kg` từ `500 g` còn `300 g`) → kiểm tra lịch sử `purchase` và `consume`.
-   - **Luồng 2:** Lập thực đơn tuần → tính nguyên liệu thiếu → đánh dấu **"Đã nấu"** → gọi `MealRecommendationFacade` thật với **`gemini-3.5-flash-lite`** (có lọc dị ứng cứng & ưu tiên đồ sắp hết hạn).
+   - **Luồng 2:** Lập thực đơn tuần → tính nguyên liệu thiếu → đánh dấu **"Đã nấu"** → gọi `MealRecommendationFacade` với provider cấu hình (Gemini mặc định hoặc BYOK), có lọc dị ứng cứng & ưu tiên đồ sắp hết hạn.
    - Tự dọn sạch toàn bộ dữ liệu test trong `afterAll`.
 
 ## 2. Bộ Test Case chính
@@ -21,9 +22,9 @@
 | `TC-AI-01` | Parse JSON AI | JSON bọc ```` ```json ```` | Biên | Parse sạch mảng món ăn | PASS (auto) |
 | `TC-AI-02` | Đối chiếu kho | Món cần `0.3 kg` cà chua, kho có `400 g` (còn 1 ngày) | Hợp lệ | Gắn cờ `usesExpiringItems`, đánh dấu đủ | PASS (auto) |
 | `TC-AI-03` | Lọc dị ứng | Dị ứng `hải sản`, có món `Tôm rim tỏi` | Ngoại lệ | Loại bỏ hoàn toàn món chứa dị ứng | PASS (auto) |
-| `TC-AI-04` | Fallback AI | Primary strategy ném `GEMINI_TIMEOUT` | Ngoại lệ | Chuyển sang `fallback_rule_based`, trả banner rõ ràng | PASS (auto) |
+| `TC-AI-04` | Fallback AI | Provider đang chọn ném timeout | Ngoại lệ | Chuyển sang `fallback_rule_based`, trả banner rõ ràng | PASS (auto) |
 | `TC-E2E-01` | Mua sắm → Kho → Trừ | Mua `500 g`, chuyển kho, dùng `0.2 kg` | Hợp lệ | Tồn kho `300 g`, có cả tx `purchase` & `consume` | PASS (auto) |
-| `TC-E2E-02` | Thực đơn → Nấu → AI | Đánh dấu đã nấu & gọi Gemini 3.5 Flash Lite | Hợp lệ | Trả ≥ 1 món an toàn đúng ràng buộc | PASS (auto) |
+| `TC-E2E-02` | Thực đơn → Nấu → AI | Đánh dấu đã nấu & gọi provider cấu hình | Hợp lệ | Trả ≥ 1 món an toàn đúng ràng buộc | PASS (auto) |
 | `TC-AUTH-01` | RBAC / Riêng tư | User khác truy cập danh sách mua sắm `isShared = false` | Ngoại lệ | Trả lỗi `403 FORBIDDEN` | PASS (auto) |
 | `TC-ERR-01` | Validate UUID | `parseUuid("not-a-uuid")` | Ngoại lệ | Ném `400 INVALID_ID` thay vì `500` | PASS (auto) |
 | `TC-ERR-02` | Map lỗi PostgreSQL | `22P02` / `23505` / `23503` | Ngoại lệ | Trả HTTP `400` / `409` tiếng Việt | PASS (auto) |
@@ -36,9 +37,9 @@
 | `TC-SSE-01` | SSE event bus mua sắm | Gửi event cho hộ `hh-1` và `hh-2`, sau đó unsubscribe | Hợp lệ / Cô lập | Chỉ subscriber `hh-1` nhận đúng event trước khi hủy đăng ký | PASS (auto) |
 
 ## 3. Kết quả kiểm thử
-- Lệnh kiểm tra toàn diện (`bun run check`): `tsc --noEmit` **0 lỗi**, `biome check .` **0 lỗi** (116 files).
-- Lệnh unit + integration test (`bun test` với PostgreSQL 16 Docker đang chạy): **22 pass, 0 fail** (`73 expect()` assertions trong `tests/core.test.ts` + `tests/integration.test.ts`, ~10.36 s).
-- Build production (`bun run build`): đã xác minh thành công trên nhánh `feat/audit-and-completion`.
+- `bun run typecheck`: **đạt**; `bun test tests/core.test.ts`: **35 pass, 0 fail** (`118 expect()` assertions); `bun test`: **40 pass, 0 fail** trên 2 file; `bun run build`: **đạt**.
+- Biome trên các file thuộc phạm vi provider: **đạt**. `bun run check` vẫn thất bại ở bước lint toàn repo do 22 lỗi format trong các file CRLF cũ (có `README.md`); không có lỗi format ở nhóm file provider đã kiểm tra riêng.
+- Integration test chạy với PostgreSQL Docker và provider cấu hình trong môi trường, **đạt**.
 
 ## 4. Ghi nhận lỗi & Cách khắc phục (Bug Log)
 | Mã lỗi | Mô tả | Nguyên nhân | Cách khắc phục |

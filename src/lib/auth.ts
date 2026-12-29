@@ -184,3 +184,13 @@ export async function requireAdmin(): Promise<AuthContext> {
   }
   return user;
 }
+
+/** Yêu cầu chủ hộ (hoặc admin hệ thống) — dùng cho cấu hình cấp hộ gia đình. */
+export function assertHouseholdOwner(
+  auth: AuthContext & { householdId: string },
+  message = "Chỉ chủ hộ mới có quyền thực hiện thao tác này."
+): void {
+  if (auth.householdRole !== "owner" && auth.role !== "admin") {
+    throw new AppError(403, "FORBIDDEN", message);
+  }
+}

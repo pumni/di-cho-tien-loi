@@ -1,4 +1,4 @@
-import { avg, count, desc, eq } from "drizzle-orm";
+import { avg, count, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { aiCallLogs, fridgeItems, recipes, users } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
@@ -12,7 +12,7 @@ export async function GET() {
       [uCount],
       [fCount],
       [rCount],
-      [aiGemini],
+      [aiProviders],
       [aiFallback],
       [aiCache],
       [aiTotal],
@@ -23,7 +23,11 @@ export async function GET() {
       db.select({ value: count() }).from(users),
       db.select({ value: count() }).from(fridgeItems),
       db.select({ value: count() }).from(recipes),
-      db.select({ value: count() }).from(aiCallLogs).where(eq(aiCallLogs.source, "gemini")),
+      // Keep legacy Gemini-only rows visible after source was normalized to `ai`.
+      db
+        .select({ value: count() })
+        .from(aiCallLogs)
+        .where(inArray(aiCallLogs.source, ["ai", "gemini"])),
       db
         .select({ value: count() })
         .from(aiCallLogs)
@@ -36,6 +40,8 @@ export async function GET() {
         .select({
           id: aiCallLogs.id,
           source: aiCallLogs.source,
+          providerLabel: aiCallLogs.providerLabel,
+          providerModel: aiCallLogs.providerModel,
           latencyMs: aiCallLogs.latencyMs,
           errorCode: aiCallLogs.errorCode,
           createdAt: aiCallLogs.createdAt,
@@ -57,7 +63,7 @@ export async function GET() {
       totalFridgeItems: fCount?.value ?? 0,
       totalRecipes: rCount?.value ?? 0,
       aiCalls: {
-        gemini: aiGemini?.value ?? 0,
+        ai: aiProviders?.value ?? 0,
         fallback: aiFallback?.value ?? 0,
         cache: aiCache?.value ?? 0,
       },

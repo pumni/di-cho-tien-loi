@@ -21,13 +21,15 @@
 
 ## 5. Gợi ý món ăn AI (`/ai-suggest`)
 - Cấu hình khẩu phần, thời gian nấu tối đa, khẩu vị, dị ứng thêm và bật **Ưu tiên đồ sắp hết hạn**.
-- Bấm **"Gợi ý món ăn"** (hoặc **"Gợi ý mới"** để bỏ qua cache; giới hạn 20 lượt/phút để tránh quá tải API).
-- Nếu chưa cấu hình `GEMINI_API_KEY` hoặc mạng/API lỗi, hệ thống sẽ tự chuyển sang **Rule-based Fallback** và hiển thị thông báo màu vàng ở đầu danh sách.
+- Bấm **"Gợi ý món ăn"** (hoặc **"Gợi ý mới"** để bỏ qua cache; giới hạn 20 lượt/phút theo thành viên và 20 lượt/phút cho cả hộ để kiểm soát chi phí).
+- Gemini của ứng dụng được chọn mặc định. Chủ hộ có thể vào **Cài đặt → Nhà cung cấp AI** để thêm nhiều provider custom, sửa/xóa từng cấu hình và chọn một provider đang dùng. Form thêm/sửa mở trong modal; API key được mã hóa khi lưu.
+- Trang cho biết tồn kho, khẩu vị, dị ứng và hostname sẽ gửi tới provider đang chọn. Khi provider lỗi hoặc hết hạn mức, hệ thống dùng **Rule-based Fallback**; không chuyển dữ liệu sang provider custom khác.
+- Thành viên xem được provider/model/hostname đang dùng nhưng không xem URL đầy đủ hay API key.
 - Kết quả luôn tách rõ **Đang có** và **Cần bổ sung**; bấm **"Thêm nguyên liệu thiếu vào danh sách mua"** hoặc **"Thực đơn"** (tự giữ nhãn dị ứng) khi bạn đồng ý.
 
 ## 6. Báo cáo & Quản trị (`/reports`, `/admin`)
 - Trang **Báo cáo** hiển thị số lượt giao dịch **kèm tổng khối lượng/thể tích quy đổi** (`kg`, `lít`, đơn vị đếm), số lượt điều chỉnh kho, tỷ lệ lãng phí và biểu đồ theo danh mục/xu hướng (7 hoặc 30 ngày).
-- Tài khoản `admin` truy cập `/admin` để quản lý tài khoản, danh mục thực phẩm, **đơn vị tính & quy tắc quy đổi**, kiểm duyệt công thức, và theo dõi **Hiệu suất & Nhật ký lỗi AI** (`Gemini / Cache / Fallback`, độ trễ trung bình, tỷ lệ thành công).
+- Tài khoản `admin` truy cập `/admin` để quản lý tài khoản, danh mục thực phẩm, **đơn vị tính & quy tắc quy đổi**, kiểm duyệt công thức, và theo dõi **Hiệu suất & Nhật ký lỗi AI** (provider/model, cache, fallback, độ trễ và mã lỗi).
 
 ## 7. Chạy bằng Docker (tùy chọn)
 - Sau khi bật PostgreSQL và cấu hình `.env`, có thể đóng gói ứng dụng bằng `docker build -t di-cho-tien-loi .` và chạy `docker run --rm -p 3000:3000 --env-file .env di-cho-tien-loi`.

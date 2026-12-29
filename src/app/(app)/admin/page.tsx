@@ -178,7 +178,7 @@ export default function AdminPage() {
         <Card>
           <CardHeader className="flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Lượt gọi AI (G / C / FB)
+              Lượt gọi (AI / Cache / Fallback)
             </CardTitle>
             <Sparkles className="size-4 text-muted-foreground" />
           </CardHeader>
@@ -187,7 +187,7 @@ export default function AdminPage() {
               <Skeleton className="h-8 w-28" />
             ) : (
               <p className="font-heading text-2xl font-bold tracking-tight text-foreground tabular-nums">
-                {metrics?.aiCalls.gemini ?? 0} / {metrics?.aiCalls.cache ?? 0} /{" "}
+                {metrics?.aiCalls.ai ?? 0} / {metrics?.aiCalls.cache ?? 0} /{" "}
                 {metrics?.aiCalls.fallback ?? 0}
               </p>
             )}
@@ -237,6 +237,12 @@ export default function AdminPage() {
                   >
                     <div className="flex items-center gap-2">
                       <Badge variant="warning">{errLog.source}</Badge>
+                      {errLog.providerLabel && (
+                        <span className="text-muted-foreground">
+                          {errLog.providerLabel}
+                          {errLog.providerModel ? ` · ${errLog.providerModel}` : ""}
+                        </span>
+                      )}
                       <span className="font-mono text-foreground">
                         {errLog.errorCode ?? "UNKNOWN_ERROR"}
                       </span>

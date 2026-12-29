@@ -62,6 +62,7 @@ import { cn, formatDateISO, normalizeText } from "@/lib/utils";
 
 interface AiRecommendationsResponse {
   source: string;
+  provider: { kind: string; model: string; displayName: string } | null;
   notice: string | null;
   disclaimer: string | null;
   appliedAllergies?: string[];
@@ -134,6 +135,11 @@ export default function AiSuggestPage() {
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [source, setSource] = useState<string | null>(null);
+  const [providerInfo, setProviderInfo] = useState<{
+    kind: string;
+    model: string;
+    displayName: string;
+  } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [disclaimer, setDisclaimer] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<VerifiedSuggestion[]>([]);
@@ -271,6 +277,7 @@ export default function AiSuggestPage() {
         },
       });
       setSource(data.source);
+      setProviderInfo(data.provider ?? null);
       setNotice(data.notice);
       setDisclaimer(data.disclaimer);
       setAppliedAllergies(data.appliedAllergies ?? []);
@@ -333,7 +340,7 @@ export default function AiSuggestPage() {
     <div className="space-y-6">
       <PageHeader
         title="Gợi ý món ăn thông minh (AI)"
-        description="Kết hợp Gemini AI với hậu xử lý đối chiếu tủ lạnh thực tế, lọc dị ứng cứng và tự động Fallback khi cần."
+        description="Dùng nhà cung cấp AI gia đình cấu hình, kiểm tra với tồn kho thật và lọc dị ứng trước khi hiển thị."
       />
 
       {/* Constraints card */}
@@ -350,15 +357,17 @@ export default function AiSuggestPage() {
             </div>
             {source && (
               <Badge
-                variant={
-                  source === "gemini" ? "success" : source === "cache" ? "default" : "warning"
-                }
+                variant={source === "ai" ? "success" : source === "cache" ? "default" : "warning"}
               >
                 Nguồn:{" "}
-                {source === "gemini"
-                  ? "Gemini AI"
+                {source === "ai"
+                  ? providerInfo
+                    ? `${providerInfo.displayName} · ${providerInfo.model}`
+                    : "AI"
                   : source === "cache"
-                    ? "Cache"
+                    ? providerInfo
+                      ? `Cache · ${providerInfo.displayName}`
+                      : "Cache"
                     : "Rule-based Fallback"}
               </Badge>
             )}

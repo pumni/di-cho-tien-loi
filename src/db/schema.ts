@@ -359,6 +359,34 @@ export const notifications = pgTable(
   ]
 );
 
+export const householdAiProviders = pgTable("household_ai_providers", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  householdId: uuid("household_id")
+    .notNull()
+    .references(() => households.id, { onDelete: "cascade" }),
+  legacyRole: varchar("role", { length: 10 }), // retained to migrate earlier primary/backup configs
+  displayName: varchar("display_name", { length: 80 }).notNull(),
+  kind: varchar("kind", { length: 30 }).notNull(), // gemini | openai_compatible
+  baseUrl: text("base_url"), // null với Gemini (dùng endpoint mặc định)
+  model: varchar("model", { length: 120 }).notNull(),
+  apiKeyCiphertext: text("api_key_ciphertext"), // AES-256-GCM envelope, không bao giờ trả về client
+  apiKeyLast4: varchar("api_key_last4", { length: 4 }),
+  enabled: boolean("enabled").notNull().default(true),
+  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const householdAiProviderSelection = pgTable("household_ai_provider_selection", {
+  householdId: uuid("household_id")
+    .primaryKey()
+    .references(() => households.id, { onDelete: "cascade" }),
+  providerId: uuid("provider_id").references(() => householdAiProviders.id, {
+    onDelete: "set null",
+  }),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const aiRecommendationCache = pgTable(
   "ai_recommendation_cache",
   {
@@ -368,7 +396,10 @@ export const aiRecommendationCache = pgTable(
       .references(() => households.id, { onDelete: "cascade" }),
     contextHash: varchar("context_hash", { length: 64 }).notNull(),
     responsePayload: jsonb("response_payload").notNull(),
-    source: varchar("source", { length: 30 }).notNull(), // gemini | fallback_rule_based
+    source: varchar("source", { length: 30 }).notNull(), // ai | fallback_rule_based
+    providerKind: varchar("provider_kind", { length: 30 }), // gemini | openai_compatible | null (legacy)
+    providerModel: varchar("provider_model", { length: 120 }),
+    providerLabel: varchar("provider_label", { length: 80 }),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -381,7 +412,10 @@ export const aiCallLogs = pgTable("ai_call_logs", {
     .notNull()
     .references(() => households.id, { onDelete: "cascade" }),
   userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
-  source: varchar("source", { length: 30 }).notNull(), // gemini | cache | fallback_rule_based
+  source: varchar("source", { length: 30 }).notNull(), // ai | cache | fallback_rule_based
+  providerKind: varchar("provider_kind", { length: 30 }),
+  providerModel: varchar("provider_model", { length: 120 }),
+  providerLabel: varchar("provider_label", { length: 80 }),
   latencyMs: integer("latency_ms").notNull(),
   isSuccess: boolean("is_success").notNull().default(true),
   errorCode: varchar("error_code", { length: 80 }),

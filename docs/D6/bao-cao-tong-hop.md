@@ -1,7 +1,7 @@
 # D6 — Báo cáo tổng hợp cuối kỳ: Hệ thống Đi Chợ Tiện Lợi
 
 ## 1. Tóm tắt điều hành
-**Đi Chợ Tiện Lợi** là ứng dụng web fullstack hỗ trợ gia đình lập danh sách mua sắm, quản lý hạn dùng thực phẩm trong tủ lạnh (cảnh báo ≤ 3 ngày), lên kế hoạch bữa ăn tuần, thống kê mua sắm/tiêu thụ/lãng phí và **gợi ý món ăn thông minh bằng Gemini AI** (`gemini-3.5-flash-lite`) kèm cơ chế hậu xử lý an toàn & fallback rule-based.
+**Đi Chợ Tiện Lợi** là ứng dụng web fullstack hỗ trợ gia đình lập danh sách mua sắm, quản lý hạn dùng thực phẩm trong tủ lạnh (cảnh báo ≤ 3 ngày), lên kế hoạch bữa ăn tuần, thống kê mua sắm/tiêu thụ/lãng phí và **gợi ý món ăn bằng provider AI cấu hình theo hộ** (Gemini mặc định hoặc BYOK Gemini/OpenAI-compatible), kèm hậu xử lý an toàn và fallback rule-based.
 
 ## 2. Tổng hợp Deliverables (D1–D5)
 - **D1 — Đặc tả yêu cầu & phân tích:**
@@ -25,12 +25,12 @@
 
 ## 3. Tính năng AI (AI Feature Report)
 Xem chi tiết đầy đủ tại [bao-cao-ai-feature.md](./bao-cao-ai-feature.md):
-- Kiến trúc Hybrid: `MealRecommendationFacade` + `GeminiStrategy` (`gemini-3.5-flash-lite`, `responseJsonSchema`, `abortSignal`) + `RecommendationPostProcessor` (Zod v4, đối chiếu kho thực tế, quy đổi đơn vị, lọc dị ứng cứng) + `RuleBasedFallbackStrategy`.
+- Kiến trúc Hybrid: owner chọn Gemini của ứng dụng hoặc một provider custom trong danh sách (`GeminiStrategy`, `OpenAICompatibleStrategy`) + `RecommendationPostProcessor` (Zod v4, đối chiếu kho thực tế, quy đổi đơn vị, lọc dị ứng cứng) + `RuleBasedFallbackStrategy`.
 - Caching SHA-256 (TTL 20 phút) và logging `ai_call_logs` không chứa PII.
 - Human-in-the-loop: mọi thay đổi tồn kho/thực đơn/danh sách mua đều cần người dùng xác nhận.
 
 ## 4. Đánh giá kết quả & Bài học kinh nghiệm
-- **Điểm đạt được:** Kiến trúc phân lớp rõ ràng, giữ invariant tồn kho bằng transaction, AI chịu lỗi tốt khi mất API key/timeout, đồng bộ mua sắm real-time qua SSE (fallback polling 15 giây), báo cáo quy đổi khối lượng/thể tích, có `Dockerfile` sẵn sàng triển khai container.
+- **Điểm đạt được:** Kiến trúc phân lớp rõ ràng, giữ invariant tồn kho bằng transaction, hỗ trợ BYOK provider theo hộ với mã hóa API key và failover, đồng bộ mua sắm real-time qua SSE (fallback polling 15 giây), báo cáo quy đổi khối lượng/thể tích, có `Dockerfile` sẵn sàng triển khai container.
 - **Hạn chế & hướng phát triển:**
   - Phần AI bonus chưa triển khai: OCR/vision hóa đơn và dự đoán mức tiêu thụ.
   - Event bus SSE và rate limiter hiện chạy in-memory (phù hợp demo single-instance; có thể nâng lên Redis khi scale ngang).

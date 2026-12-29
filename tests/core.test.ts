@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import {
+  decryptSecret,
+  encryptSecret,
+  getSecretLast4,
+  isSecretUsingCurrentKey,
+  maskSecret,
+} from "@/lib/ai-key-crypto";
+import {
   pickFallbackCategory,
   resolveIngredientCategory,
   suggestStorageLocation,
@@ -18,6 +25,7 @@ import {
   type ShoppingEvent,
   subscribeShoppingEvents,
 } from "@/lib/shopping-events";
+import { isBlockedIp, UnsafeUrlError, validateOutboundUrl } from "@/lib/ssrf";
 import { UnitConverter } from "@/lib/units";
 import { daysUntil, normalizeText } from "@/lib/utils";
 import {
@@ -30,6 +38,16 @@ import {
   RecommendationPostProcessor,
 } from "@/services/ai/post-processor";
 import { buildRecommendationPrompt } from "@/services/ai/prompt-builder";
+import {
+  getProviderErrorMessage,
+  mapHttpStatusToProviderError,
+  ProviderError,
+} from "@/services/ai/provider-errors";
+import { createProviderStrategy } from "@/services/ai/provider-factory";
+import {
+  buildOpenAICompatibleEndpoint,
+  extractOpenAIContent,
+} from "@/services/ai/strategies/openai-compatible.strategy";
 import type {
   FridgeContextItem,
   IRecommendationStrategy,
@@ -376,17 +394,119 @@ describe("Error helpers", () => {
   });
 });
 
+describe("AI provider configuration helpers", () => {
+  const encryptionKey = "unit-test-ai-config-encryption-key-0123456789";
+
+  test("encrypts provider keys with authenticated encryption and masks them for display", () => {
+    const apiKey = "provider-secret-123456";
+    const encrypted = encryptSecret(apiKey, encryptionKey);
+
+    expect(encrypted).not.toContain(apiKey);
+    expect(encrypted.split(":")).toHaveLength(5);
+    expect(isSecretUsingCurrentKey(encrypted)).toBe(true);
+    expect(decryptSecret(encrypted, encryptionKey)).toBe(apiKey);
+    expect(getSecretLast4(apiKey)).toBe("3456");
+    expect(maskSecret("3456")).toBe("••••••••3456");
+    expect(() => decryptSecret(encrypted, `${encryptionKey}-wrong`)).toThrow();
+  });
+
+  test("blocks internal and metadata destinations but accepts a public HTTPS endpoint", () => {
+    expect(isBlockedIp("127.0.0.1")).toBe(true);
+    expect(isBlockedIp("::ffff:127.0.0.1")).toBe(true);
+    expect(isBlockedIp("100.100.100.200")).toBe(true);
+    expect(isBlockedIp("fd00:0ec2:0000:0000:0000:0000:0000:0254", true)).toBe(true);
+    expect(isBlockedIp("8.8.8.8")).toBe(false);
+    expect(() => validateOutboundUrl("http://example.com", { allowPrivate: false })).toThrow(
+      UnsafeUrlError
+    );
+    expect(() =>
+      validateOutboundUrl("https://user:pass@example.com", { allowPrivate: false })
+    ).toThrow(UnsafeUrlError);
+    expect(() =>
+      validateOutboundUrl("https://metadata.google.internal", { allowPrivate: true })
+    ).toThrow(UnsafeUrlError);
+    expect(
+      validateOutboundUrl("http://ollama.internal:11434", { allowPrivate: true }).hostname
+    ).toBe("ollama.internal");
+    expect(validateOutboundUrl("https://api.example.com/v1", { allowPrivate: false }).host).toBe(
+      "api.example.com"
+    );
+  });
+
+  test("builds OpenAI-compatible endpoints and reads supported content shapes", () => {
+    expect(buildOpenAICompatibleEndpoint("https://api.example.com/v1/")).toBe(
+      "https://api.example.com/v1/chat/completions"
+    );
+    expect(buildOpenAICompatibleEndpoint("https://api.example.com/v1/chat/completions")).toBe(
+      "https://api.example.com/v1/chat/completions"
+    );
+    expect(
+      extractOpenAIContent({ choices: [{ message: { content: '{"suggestions":[]}' } }] })
+    ).toBe('{"suggestions":[]}');
+    expect(
+      extractOpenAIContent({
+        choices: [{ message: { content: [{ text: "one" }, { text: "two" }] } }],
+      })
+    ).toBe("one\ntwo");
+  });
+
+  test("creates a strategy with provider metadata without exposing its key", () => {
+    const strategy = createProviderStrategy({
+      kind: "openai_compatible",
+      model: "demo-model",
+      baseUrl: "https://api.example.com/v1",
+      apiKey: "provider-secret",
+      displayName: "Demo endpoint",
+      configId: "internal-config-id",
+      allowPrivateEndpoints: false,
+    });
+
+    expect(strategy.metadata).toMatchObject({
+      kind: "openai_compatible",
+      model: "demo-model",
+      displayName: "Demo endpoint",
+      configId: "internal-config-id",
+    });
+    expect(JSON.stringify(strategy.metadata)).not.toContain("provider-secret");
+  });
+
+  test("explains that a Gemini 404 can mean the model ID is not available", () => {
+    const error = mapHttpStatusToProviderError(404);
+
+    expect(error.code).toBe("PROVIDER_MODEL_NOT_FOUND");
+    expect(getProviderErrorMessage(error)).toContain("model ID chính xác");
+  });
+});
+
 describe("MealRecommendationFacade fallback behavior", () => {
-  test("falls back to rule-based strategy when primary AI fails", async () => {
+  test("validates OpenAI-compatible suggestions wrapped in a JSON object", () => {
+    const result = new RecommendationPostProcessor().validateSchema(
+      JSON.stringify({
+        suggestions: [
+          {
+            title: "Trứng chiên",
+            description: "Món ăn nhanh",
+            prepMinutes: 10,
+            servings: 2,
+            ingredients: [{ name: "Trứng", quantity: 2, unitCode: "qua" }],
+            steps: ["Đánh trứng rồi chiên"],
+          },
+        ],
+      })
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0].title).toBe("Trứng chiên");
+  });
+
+  test("falls back to rule-based strategy when the selected AI provider fails", async () => {
     const failingPrimary: IRecommendationStrategy = {
-      name: "gemini",
+      metadata: { kind: "gemini", model: "test-model", displayName: "Gemini test" },
       async recommend() {
-        throw new Error("GEMINI_TIMEOUT");
+        throw new ProviderError("PROVIDER_TIMEOUT", "Provider timeout");
       },
     };
 
-    const mockFallback: IRecommendationStrategy = {
-      name: "fallback_rule_based",
+    const mockFallback = {
       async recommend() {
         return [
           {
@@ -429,9 +549,65 @@ describe("MealRecommendationFacade fallback behavior", () => {
 
     const result = await facade.getRecommendations(context, null, true);
     expect(result.source).toBe("fallback_rule_based");
-    expect(result.notice).toContain("tạm thời không khả dụng");
+    expect(result.notice).toContain("phản hồi quá thời gian chờ");
     expect(result.suggestions.length).toBe(1);
     expect(result.suggestions[0].usesExpiringItems).toContain("Cà chua");
+  });
+
+  test("explains when AI suggestions were removed by the hard allergy filter", async () => {
+    const provider: IRecommendationStrategy = {
+      metadata: { kind: "gemini", model: "test-model", displayName: "Gemini cá nhân" },
+      async recommend() {
+        return [
+          {
+            title: "Món đậu phộng",
+            description: "Gợi ý có thành phần dị ứng",
+            prepMinutes: 15,
+            servings: 2,
+            ingredients: [{ name: "Đậu phộng", quantity: 20, unitCode: "g" }],
+            steps: ["Rang đậu phộng"],
+            allergenTags: ["đậu phộng"],
+          },
+        ];
+      },
+    };
+    const fallbackStrategy = {
+      async recommend() {
+        return [
+          {
+            title: "Canh bí xanh",
+            description: "Công thức an toàn",
+            prepMinutes: 15,
+            servings: 2,
+            ingredients: [{ name: "Bí xanh", quantity: 200, unitCode: "g" }],
+            steps: ["Nấu bí xanh"],
+            allergenTags: [],
+          },
+        ];
+      },
+    };
+    const facade = new MealRecommendationFacade(provider, fallbackStrategy, undefined, {
+      disablePersistence: true,
+    });
+
+    const result = await facade.getRecommendations(
+      {
+        householdId: "00000000-0000-0000-0000-000000000001",
+        fridgeItems: [],
+        servings: 2,
+        maxPrepMinutes: 30,
+        cuisinePreference: "Việt Nam",
+        prioritizeExpiring: true,
+        allergies: ["đậu phộng"],
+      },
+      null,
+      true
+    );
+
+    expect(result.source).toBe("fallback_rule_based");
+    expect(result.notice).toContain("bộ lọc dị ứng loại bỏ");
+    expect(result.notice).not.toContain("tạm thời không khả dụng");
+    expect(result.suggestions.map((suggestion) => suggestion.title)).toEqual(["Canh bí xanh"]);
   });
 
   test("includes dietType in prompt and context hash", () => {
@@ -467,6 +643,118 @@ describe("MealRecommendationFacade fallback behavior", () => {
     const vegHash = facade.buildContextHash(baseContext);
     const balancedHash = facade.buildContextHash({ ...baseContext, dietType: "balanced" });
     expect(vegHash).not.toBe(balancedHash);
+
+    const firstProviderHash = new MealRecommendationFacade(
+      {
+        metadata: { kind: "gemini", model: "model-a", displayName: "Gemini của ứng dụng" },
+        async recommend() {
+          return [];
+        },
+      },
+      undefined,
+      undefined,
+      { disablePersistence: true }
+    ).buildContextHash(baseContext);
+    const secondProviderHash = new MealRecommendationFacade(
+      {
+        metadata: { kind: "openai_compatible", model: "model-b", displayName: "Custom provider" },
+        async recommend() {
+          return [];
+        },
+      },
+      undefined,
+      undefined,
+      { disablePersistence: true }
+    ).buildContextHash(baseContext);
+    expect(firstProviderHash).not.toBe(secondProviderHash);
+  });
+
+  test("returns selected provider metadata without exposing internal identifiers", async () => {
+    const fallbackStrategy = {
+      async recommend() {
+        throw new Error("Fallback should not be called after provider success");
+      },
+    };
+    const selectedProvider: IRecommendationStrategy = {
+      metadata: {
+        kind: "openai_compatible",
+        model: "custom-model",
+        displayName: "Gia đình dùng",
+        configId: "internal-config-id",
+      },
+      async recommend() {
+        return [
+          {
+            title: "Trứng chiên",
+            description: "Món ăn nhanh",
+            prepMinutes: 10,
+            servings: 2,
+            ingredients: [{ name: "Trứng", quantity: 2, unitCode: "qua" }],
+            steps: ["Đánh trứng rồi chiên"],
+            allergenTags: [],
+          },
+        ];
+      },
+    };
+    const context: RecommendationContext = {
+      householdId: "00000000-0000-0000-0000-000000000001",
+      fridgeItems: [],
+      servings: 2,
+      maxPrepMinutes: 30,
+      cuisinePreference: "Việt Nam",
+      prioritizeExpiring: true,
+      allergies: [],
+    };
+
+    const facade = new MealRecommendationFacade(selectedProvider, fallbackStrategy, undefined, {
+      disablePersistence: true,
+    });
+    const result = await facade.getRecommendations(context, null, true);
+
+    expect(result.source).toBe("ai");
+    expect(result.provider).toEqual({
+      kind: "openai_compatible",
+      model: "custom-model",
+      displayName: "Gia đình dùng",
+    });
+    expect(JSON.stringify(result)).not.toContain("internal-config-id");
+  });
+
+  test("uses the rule-based fallback with a clear notice when no provider is configured", async () => {
+    const fallbackStrategy = {
+      async recommend() {
+        return [
+          {
+            title: "Trứng chiên",
+            description: "Món ăn nhanh",
+            prepMinutes: 10,
+            servings: 2,
+            ingredients: [{ name: "Trứng", quantity: 2, unitCode: "qua" }],
+            steps: ["Đánh trứng rồi chiên"],
+            allergenTags: [],
+          },
+        ];
+      },
+    };
+    const facade = new MealRecommendationFacade(null, fallbackStrategy, undefined, {
+      disablePersistence: true,
+    });
+    const result = await facade.getRecommendations(
+      {
+        householdId: "00000000-0000-0000-0000-000000000001",
+        fridgeItems: [],
+        servings: 2,
+        maxPrepMinutes: 30,
+        cuisinePreference: "Việt Nam",
+        prioritizeExpiring: true,
+        allergies: [],
+      },
+      null,
+      true
+    );
+
+    expect(result.source).toBe("fallback_rule_based");
+    expect(result.notice).toContain("Chưa có nhà cung cấp AI khả dụng");
   });
 });
 

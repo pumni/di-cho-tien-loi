@@ -2,7 +2,7 @@ export interface AdminMetrics {
   totalUsers: number;
   totalFridgeItems: number;
   totalRecipes: number;
-  aiCalls: { gemini: number; fallback: number; cache: number };
+  aiCalls: { ai: number; fallback: number; cache: number };
   aiPerformance?: {
     totalCalls: number;
     avgLatencyMs: number;
@@ -11,6 +11,8 @@ export interface AdminMetrics {
     recentErrors: Array<{
       id: string;
       source: string;
+      providerLabel: string | null;
+      providerModel: string | null;
       latencyMs: number;
       errorCode: string | null;
       createdAt: string;

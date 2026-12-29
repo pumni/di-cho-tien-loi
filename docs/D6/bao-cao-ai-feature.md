@@ -8,7 +8,10 @@
 
 ## 2. Cách tiếp cận & Kiến trúc (Hybrid)
 Áp dụng hướng **Hybrid (Luật nghiệp vụ + LLM)** được bao bọc sau `MealRecommendationFacade` (`src/services/ai/facade.ts`):
-- **Primary Strategy (`GeminiStrategy`):** Gọi Google Gemini API với model **`gemini-3.5-flash-lite`** (`@google/genai` v3, `responseMimeType: "application/json"`, timeout 10s, temperature 0.4).
+- **Provider selection:** Gemini của ứng dụng là mặc định. Chủ hộ có thể lưu nhiều provider custom, chọn một provider đang dùng và quản lý từng cấu hình bằng modal tại `/settings`.
+- **Provider adapters:** `GeminiStrategy` dùng Google Gemini API (`@google/genai` v3, JSON schema, timeout mặc định 15s, temperature 0.4); `OpenAICompatibleStrategy` dùng chat-completions JSON mode và endpoint do chủ hộ khai báo.
+- **Credentials & outbound safety:** API key mã hóa AES-256-GCM trước khi lưu; envelope có phiên bản khóa để hỗ trợ xoay khóa. Endpoint HTTPS được kiểm tra SSRF, ghim IP đã xác thực khi kết nối, chặn redirect và giới hạn timeout/kích thước phản hồi.
+- **Fallback:** Facade chỉ gọi provider đang chọn; khi provider đó lỗi hoặc hết hạn mức, chuyển sang `RuleBasedFallbackStrategy`, có ngân sách thời gian tổng.
 - **Post-Processing (`RecommendationPostProcessor`):**
   1. Kiểm tra schema nghiêm ngặt bằng **Zod v4** (chống JSON lỗi/thiếu trường).
   2. Đối chiếu trực tiếp từng nguyên liệu với dữ liệu thật trong PostgreSQL (kèm quy đổi đơn vị `kg <-> g`, `l <-> ml`) để tránh LLM "bịa" trạng thái đang có.
@@ -37,14 +40,14 @@
 - Parse JSON bọc markdown fence: **PASS**
 - Đối chiếu nguyên liệu kèm đổi đơn vị (`kg <-> g`): **PASS**
 - Lọc dị ứng cứng (`hải sản`): **PASS**
-- Fallback sang `RuleBasedFallbackStrategy` khi primary strategy lỗi/timeout: **PASS**
+- Fallback sang `RuleBasedFallbackStrategy` khi provider đang chọn lỗi/timeout: **PASS**
 
 ## 5. Đạo đức, Quyền riêng tư & Human-in-the-loop
-- Chỉ gửi danh sách nguyên liệu và sở thích/dị ứng ẩn danh tới Gemini API (**không gửi email, tên thật, hay dữ liệu định danh cá nhân**).
+- Chỉ gửi tồn kho, ràng buộc bữa ăn và dị ứng tới provider được hộ cấu hình (**không gửi email hoặc tên thật**); thành viên được xem trước provider nhận dữ liệu.
 - Luôn hiển thị cảnh báo (disclaimer) rằng gợi ý chỉ mang tính tham khảo, đặc biệt với dị ứng thực phẩm.
 - Mọi thao tác thay đổi dữ liệu (thêm thực đơn, tạo danh sách mua, trừ kho) đều có bước xác nhận của người dùng (**Human-in-the-loop**).
 
 ## 6. Chi phí & Độ trễ
 - Lựa chọn model nhẹ **`gemini-3.5-flash-lite`** để tối ưu chi phí và tốc độ phản hồi (~3.9s cho cold call).
-- Caching kết quả trong bảng `ai_recommendation_cache` theo mã băm SHA-256 `(tồn kho + ràng buộc)` với TTL 20 phút.
-- Ghi log `source` (`gemini` / `cache` / `fallback_rule_based`), độ trễ (`latency_ms`) và mã lỗi vào bảng `ai_call_logs` để quản trị viên giám sát tại `/admin`.
+- Caching kết quả trong bảng `ai_recommendation_cache` theo mã băm SHA-256 `(tồn kho + ràng buộc + provider/model + prompt/schema version)` với TTL 20 phút.
+- Ghi log `source` (`ai` / `cache` / `fallback_rule_based`), `providerKind`, model, độ trễ (`latency_ms`) và mã lỗi nội bộ vào `ai_call_logs` để quản trị viên giám sát tại `/admin`.

@@ -85,7 +85,12 @@
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|:---:|---|
-| `POST` | `/api/ai/recommendations` | Auth | Gọi `MealRecommendationFacade` (cache SHA-256, fallback rule-based, giới hạn tốc độ 20 req/phút → `429`) |
+| `POST` | `/api/ai/recommendations` | Auth | Gọi provider đang chọn (cache SHA-256, Rule-based Fallback; giới hạn 20 req/phút/user và 20 req/phút/hộ → `429`) |
+| `GET` | `/api/ai/providers` | Auth | Xem danh sách provider custom, `activeProviderId` và Gemini mặc định; member chỉ nhận metadata provider đang dùng, không nhận API key hoặc URL đầy đủ |
+| `POST` | `/api/ai/providers` | Owner/Admin | Thêm provider custom vào danh sách; API key được mã hóa phía server |
+| `PATCH/DELETE` | `/api/ai/providers/:id` | Owner/Admin | Sửa hoặc xóa một provider custom theo ID |
+| `PUT` | `/api/ai/providers/active` | Owner/Admin | Chọn provider custom hoặc Gemini của ứng dụng (`providerId: null`) |
+| `POST` | `/api/ai/providers/test` | Owner/Admin | Kiểm tra kết nối bằng context mẫu, giới hạn 10 lượt/phút; không ghi log prompt hoặc key |
 
 **Ví dụ Request (`POST /api/ai/recommendations`):**
 ```json
@@ -103,7 +108,8 @@
 ```json
 {
   "data": {
-    "source": "gemini",
+    "source": "ai",
+    "provider": { "kind": "gemini", "displayName": "Gemini gia đình", "model": "gemini-3.5-flash-lite" },
     "notice": null,
     "disclaimer": "Gợi ý mang tính tham khảo; vui lòng kiểm tra lại thành phần dị ứng trước khi chế biến.",
     "suggestions": [

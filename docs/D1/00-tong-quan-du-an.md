@@ -23,7 +23,7 @@ Xây dựng ứng dụng web giúp người dùng và hộ gia đình:
 | Runtime & Package Manager | **Bun** |
 | UI & Styling | **Tailwind CSS** + **shadcn/ui (Base UI)** |
 | Cơ sở dữ liệu | **PostgreSQL** (ORM: Drizzle ORM — chốt chi tiết ở D2) |
-| Tích hợp AI | **Google Gemini API** (hướng Hybrid: Rule-based + LLM, có Fallback) |
+| Tích hợp AI | Gemini mặc định + provider BYOK cấp hộ (Gemini/OpenAI-compatible) + Rule-based Fallback |
 | Phạm vi | **MVP bắt buộc** (chưa triển khai các tính năng bonus) |
 
 ## 3. Bộ tài liệu D1

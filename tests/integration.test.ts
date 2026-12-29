@@ -17,6 +17,14 @@ import {
   users,
 } from "@/db/schema";
 import { addDaysISO, formatDateISO } from "@/lib/utils";
+import {
+  deleteHouseholdProvider,
+  getActiveHouseholdProviderId,
+  listHouseholdProviders,
+  resolveHouseholdStrategy,
+  selectHouseholdProvider,
+  upsertHouseholdProvider,
+} from "@/modules/ai-config/service";
 import { fridgeService } from "@/modules/fridge/service";
 import { mealPlanService } from "@/modules/meal-plan/service";
 import { shoppingService } from "@/modules/shopping/service";
@@ -184,7 +192,7 @@ describe("Integration E2E flows (PostgreSQL)", () => {
     );
 
     expect(aiRes.suggestions.length).toBeGreaterThan(0);
-    expect(["gemini", "fallback_rule_based"]).toContain(aiRes.source);
+    expect(["ai", "fallback_rule_based"]).toContain(aiRes.source);
   }, 30000);
 
   test("Flow 3: FIFO multi-batch deduction, private list 403, and notification deduplication", async () => {
@@ -363,6 +371,49 @@ describe("Integration E2E flows (PostgreSQL)", () => {
     const tomatoRow = detail.items.find((i) => i.itemName === "Cà chua");
     expect(Number(tomatoRow?.quantity)).toBe(500);
     expect(tomatoRow?.unitCode).toBe("g");
+  });
+
+  test("Flow 5: Save multiple custom AI providers and select one for the household", async () => {
+    const first = await upsertHouseholdProvider(
+      testHouseholdId,
+      null,
+      {
+        displayName: "IT Provider One",
+        kind: "openai_compatible",
+        baseUrl: "https://api.openai.com/v1",
+        model: "test-model-one",
+      },
+      testUserId
+    );
+    const second = await upsertHouseholdProvider(
+      testHouseholdId,
+      null,
+      {
+        displayName: "IT Provider Two",
+        kind: "openai_compatible",
+        baseUrl: "https://api.openai.com/v1",
+        model: "test-model-two",
+      },
+      testUserId
+    );
+
+    expect((await listHouseholdProviders(testHouseholdId)).map((provider) => provider.id)).toEqual(
+      expect.arrayContaining([first.id, second.id])
+    );
+    expect(await getActiveHouseholdProviderId(testHouseholdId)).toBeNull();
+
+    await selectHouseholdProvider(testHouseholdId, second.id);
+    expect(await getActiveHouseholdProviderId(testHouseholdId)).toBe(second.id);
+    const strategy = await resolveHouseholdStrategy(testHouseholdId);
+    expect(strategy?.metadata.configId).toBe(second.id);
+    expect(strategy?.metadata.model).toBe("test-model-two");
+
+    await selectHouseholdProvider(testHouseholdId, null);
+    expect(await getActiveHouseholdProviderId(testHouseholdId)).toBeNull();
+
+    await deleteHouseholdProvider(testHouseholdId, first.id);
+    await deleteHouseholdProvider(testHouseholdId, second.id);
+    expect(await listHouseholdProviders(testHouseholdId)).toHaveLength(0);
   });
 
   afterAll(async () => {

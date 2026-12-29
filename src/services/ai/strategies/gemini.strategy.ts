@@ -2,7 +2,14 @@ import { GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
 import { RecommendationPostProcessor } from "../post-processor";
 import { buildRecommendationPrompt } from "../prompt-builder";
-import type { IRecommendationStrategy, RawMealSuggestion, RecommendationContext } from "../types";
+import { mapHttpStatusToProviderError, ProviderError } from "../provider-errors";
+import type {
+  IRecommendationStrategy,
+  ProviderMetadata,
+  RawMealSuggestion,
+  RecommendationContext,
+  RecommendationRequestOptions,
+} from "../types";
 
 const MEAL_SUGGESTIONS_JSON_SCHEMA = {
   type: "array",
@@ -42,16 +49,34 @@ const MEAL_SUGGESTIONS_JSON_SCHEMA = {
   },
 } as const;
 
-export class GeminiStrategy implements IRecommendationStrategy {
-  readonly name = "gemini" as const;
-  private client: GoogleGenAI | null = null;
+export interface GeminiStrategyOptions {
+  apiKey?: string;
+  model?: string;
+  timeoutMs?: number;
+  displayName?: string;
+  configId?: string | null;
+  configVersion?: string | null;
+}
 
-  constructor(
-    private readonly postProcessor: RecommendationPostProcessor = new RecommendationPostProcessor(),
-    private readonly apiKey: string = env.GEMINI_API_KEY,
-    private readonly model: string = env.GEMINI_MODEL,
-    private readonly timeoutMs: number = env.GEMINI_TIMEOUT_MS
-  ) {}
+export class GeminiStrategy implements IRecommendationStrategy {
+  readonly metadata: ProviderMetadata;
+  private client: GoogleGenAI | null = null;
+  private readonly apiKey: string;
+  private readonly timeoutMs: number;
+  private readonly postProcessor: RecommendationPostProcessor;
+
+  constructor(options: GeminiStrategyOptions = {}) {
+    this.apiKey = options.apiKey ?? env.GEMINI_API_KEY;
+    this.timeoutMs = options.timeoutMs ?? env.GEMINI_TIMEOUT_MS;
+    this.postProcessor = new RecommendationPostProcessor();
+    this.metadata = {
+      kind: "gemini",
+      model: options.model ?? env.GEMINI_MODEL,
+      displayName: options.displayName ?? "Gemini",
+      configId: options.configId ?? null,
+      configVersion: options.configVersion ?? null,
+    };
+  }
 
   private getClient(): GoogleGenAI {
     if (!this.client) {
@@ -60,26 +85,30 @@ export class GeminiStrategy implements IRecommendationStrategy {
     return this.client;
   }
 
-  async recommend(context: RecommendationContext): Promise<RawMealSuggestion[]> {
+  async recommend(
+    context: RecommendationContext,
+    requestOptions: RecommendationRequestOptions = {}
+  ): Promise<RawMealSuggestion[]> {
     if (!this.apiKey) {
-      throw new Error("GEMINI_API_KEY_MISSING");
+      throw new ProviderError("PROVIDER_NOT_CONFIGURED", "Gemini API key is missing");
     }
 
     const ai = this.getClient();
     const prompt = buildRecommendationPrompt(context);
     const controller = new AbortController();
+    const timeoutMs = Math.min(this.timeoutMs, requestOptions.timeoutMs ?? this.timeoutMs);
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const timeoutPromise = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
         controller.abort();
-        reject(new Error("GEMINI_TIMEOUT"));
-      }, this.timeoutMs);
+        reject(new ProviderError("PROVIDER_TIMEOUT", "Gemini request timed out"));
+      }, timeoutMs);
     });
 
     try {
       const callPromise = ai.models.generateContent({
-        model: this.model,
+        model: this.metadata.model,
         contents: prompt,
         config: {
           responseMimeType: "application/json",
@@ -92,12 +121,43 @@ export class GeminiStrategy implements IRecommendationStrategy {
       const response = await Promise.race([callPromise, timeoutPromise]);
       const text = response.text;
       if (!text) {
-        throw new Error("GEMINI_EMPTY_RESPONSE");
+        throw new ProviderError("PROVIDER_EMPTY_RESPONSE", "Gemini returned empty response");
       }
 
-      return this.postProcessor.validateSchema(text);
+      try {
+        return this.postProcessor.validateSchema(text);
+      } catch (err) {
+        if (err instanceof SyntaxError) {
+          throw new ProviderError("PROVIDER_INVALID_JSON", "Gemini returned invalid JSON");
+        }
+        throw new ProviderError(
+          "PROVIDER_BAD_RESPONSE",
+          "Gemini response failed schema validation"
+        );
+      }
+    } catch (err) {
+      throw this.normalizeError(err);
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  private normalizeError(err: unknown): ProviderError {
+    if (err instanceof ProviderError) return err;
+    const status = (err as { status?: unknown } | null)?.status;
+    if (typeof status === "number" && status >= 400) {
+      return mapHttpStatusToProviderError(status);
+    }
+    const message = err instanceof Error ? err.message.toLowerCase() : "";
+    if (message.includes("abort") || message.includes("timeout")) {
+      return new ProviderError("PROVIDER_TIMEOUT", "Gemini request timed out");
+    }
+    if (message.includes("429") || message.includes("quota") || message.includes("rate limit")) {
+      return new ProviderError("PROVIDER_RATE_LIMIT", "Gemini rate limited the request");
+    }
+    if (message.includes("401") || message.includes("403") || message.includes("api key")) {
+      return new ProviderError("PROVIDER_AUTH", "Gemini rejected credentials");
+    }
+    return new ProviderError("PROVIDER_UNAVAILABLE", "Gemini request failed");
   }
 }

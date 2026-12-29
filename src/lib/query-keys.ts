@@ -7,6 +7,7 @@ export const queryKeys = {
   catalog: () => ["catalog"] as const,
   family: () => ["family"] as const,
   preferences: () => ["preferences"] as const,
+  aiProviders: () => ["ai-providers"] as const,
   notifications: () => ["notifications"] as const,
   reports: {
     all: () => ["reports"] as const,

@@ -26,7 +26,13 @@ flowchart LR
         Post["PostProcessor"]
         Prompt["PromptBuilder"]
         Gemini["GeminiStrategy"]
+        Compat["OpenAICompatibleStrategy"]
         Rule["RuleBasedFallbackStrategy"]
+    end
+
+    subgraph Config["modules/ai-config"]
+        ConfigSvc["Household provider config service"]
+        Factory["Provider strategy factory"]
     end
 
     subgraph Core["lib & db"]
@@ -43,7 +49,12 @@ flowchart LR
     Facade --> Prompt
     Facade --> Post
     Facade --> Gemini
+    Facade --> Compat
     Facade --> Rule
+    Routes --> ConfigSvc
+    ConfigSvc --> Factory
+    Factory --> Gemini
+    Factory --> Compat
     Rule --> Recipes
     Post --> Fridge
     Modules --> Lib
@@ -86,7 +97,7 @@ classDiagram
 
     class IRecommendationStrategy {
         <<interface>>
-        +name: string
+        +metadata: ProviderMetadata
         +recommend(context: RecommendationContext) Promise~RawMealSuggestion[]~
     }
 
@@ -94,20 +105,27 @@ classDiagram
         -apiKey: string
         -model: string
         -timeoutMs: number
-        +name: "gemini"
+        +metadata: ProviderMetadata
+        +recommend(context: RecommendationContext) Promise~RawMealSuggestion[]~
+    }
+
+    class OpenAICompatibleStrategy {
+        -baseUrl: string
+        -apiKey: string
+        -model: string
+        +metadata: ProviderMetadata
         +recommend(context: RecommendationContext) Promise~RawMealSuggestion[]~
     }
 
     class RuleBasedFallbackStrategy {
         -recipeRepo: RecipeRepository
         -unitConverter: UnitConverter
-        +name: "fallback_rule_based"
         +recommend(context: RecommendationContext) Promise~RawMealSuggestion[]~
     }
 
     class MealRecommendationFacade {
-        -primaryStrategy: IRecommendationStrategy
-        -fallbackStrategy: IRecommendationStrategy
+        -strategies: IRecommendationStrategy[]
+        -fallbackStrategy: RecommendationGenerator
         -postProcessor: RecommendationPostProcessor
         -cacheRepo: AiCacheRepository
         -logRepo: AiLogRepository
@@ -127,7 +145,7 @@ classDiagram
     }
 
     IRecommendationStrategy <|.. GeminiStrategy
-    IRecommendationStrategy <|.. RuleBasedFallbackStrategy
+    IRecommendationStrategy <|.. OpenAICompatibleStrategy
     MealRecommendationFacade --> IRecommendationStrategy : delegates
     MealRecommendationFacade --> RecommendationPostProcessor : verifies
     FridgeService --> UnitConverter : uses
@@ -173,7 +191,7 @@ sequenceDiagram
     end
 ```
 
-### 3.2. Gợi ý món ăn AI (Cache + Gemini + Post-Processing + Fallback)
+### 3.2. Gợi ý món ăn AI (Cache + BYOK providers + Post-Processing + Fallback)
 
 ```mermaid
 sequenceDiagram
@@ -182,13 +200,17 @@ sequenceDiagram
     participant API as POST /api/ai/recommendations
     participant Facade as MealRecommendationFacade
     participant Cache as ai_recommendation_cache
-    participant Gemini as GeminiStrategy
+    participant Config as AI Config Service
+    participant Selected as Selected provider (app Gemini or custom)
     participant Rule as RuleBasedFallbackStrategy
     participant Post as PostProcessor
     participant DB as PostgreSQL
 
     U->>UI: Chọn ràng buộc & bấm "Gợi ý món ăn"
     UI->>API: Gửi request (forceRefresh, khẩu vị, dị ứng, thời gian)
+    API->>Config: resolveHouseholdStrategy(householdId)
+    Config->>DB: Đọc active selection và giải mã key phía server
+    Config-->>API: Provider đang chọn hoặc Gemini mặc định
     API->>Facade: getRecommendations(householdId, userId, options)
     Facade->>DB: Lấy fridge_items (active) + user_preferences
     Facade->>Facade: Tạo contextHash (SHA-256)
@@ -198,17 +220,17 @@ sequenceDiagram
         Cache-->>Facade: cached result
         Facade->>DB: INSERT ai_call_logs (source='cache')
         Facade-->>API: RecommendationResult (source='cache')
-    else Gọi chiến lược chính
-        Facade->>Gemini: recommend(context)
-        alt Gemini trả JSON hợp lệ (< 10s)
-            Gemini-->>Facade: RawMealSuggestion[]
+    else Gọi provider đang chọn
+        Facade->>Selected: recommend(context)
+        alt Provider trả JSON hợp lệ
+            Selected-->>Facade: RawMealSuggestion[]
             Facade->>Post: validateSchema + matchWithFridge + filterAllergies
             Post-->>Facade: VerifiedSuggestion[]
-            Facade->>Cache: Lưu cache (TTL 15–30 phút)
-            Facade->>DB: INSERT ai_call_logs (source='gemini', is_success=true)
-            Facade-->>API: RecommendationResult (source='gemini')
-        else Gemini lỗi / timeout / hết quota / JSON hỏng
-            Gemini-->>Facade: Error
+            Facade->>Cache: Lưu cache (TTL 20 phút, gắn provider/model)
+            Facade->>DB: INSERT ai_call_logs (source='ai', provider/model)
+            Facade-->>API: RecommendationResult (source='ai', provider metadata)
+        else Provider lỗi / timeout / hết quota / JSON hỏng
+            Selected-->>Facade: Error code đã chuẩn hóa
             Facade->>Rule: recommend(context)
             Rule->>DB: Truy vấn recipes + recipe_ingredients
             Rule-->>Facade: RawMealSuggestion[]

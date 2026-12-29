@@ -38,8 +38,12 @@ erDiagram
     recipes ||--o{ meal_plan_entries : assigned_to
 
     households ||--o{ notifications : receives
+    households ||--o{ household_ai_providers : configures
+    households ||--o| household_ai_provider_selection : selects
+    household_ai_providers o|--o{ household_ai_provider_selection : active_provider
     households ||--o{ ai_recommendation_cache : caches
     households ||--o{ ai_call_logs : tracks
+    users o|--o{ household_ai_providers : configures
 
     users {
         uuid id PK
@@ -231,12 +235,37 @@ erDiagram
         timestamp created_at
     }
 
+    household_ai_providers {
+        uuid id PK
+        uuid household_id FK
+        varchar role "legacy role for migration"
+        varchar display_name
+        varchar kind "gemini|openai_compatible"
+        text base_url
+        varchar model
+        text api_key_ciphertext "AES-256-GCM envelope with key version"
+        varchar api_key_last4
+        boolean enabled
+        uuid created_by FK
+        timestamp created_at
+        timestamp updated_at
+    }
+
+    household_ai_provider_selection {
+        uuid household_id PK, FK
+        uuid provider_id FK "nullable: null means app Gemini"
+        timestamp updated_at
+    }
+
     ai_recommendation_cache {
         uuid id PK
         uuid household_id FK
         varchar context_hash UK
         jsonb response_payload
-        varchar source "gemini|fallback_rule_based"
+        varchar source "ai|fallback_rule_based"
+        varchar provider_kind
+        varchar provider_model
+        varchar provider_label
         timestamp expires_at
         timestamp created_at
     }
@@ -245,7 +274,10 @@ erDiagram
         uuid id PK
         uuid household_id FK
         uuid user_id FK
-        varchar source "gemini|cache|fallback_rule_based"
+        varchar source "ai|cache|fallback_rule_based"
+        varchar provider_kind
+        varchar provider_model
+        varchar provider_label
         int latency_ms
         boolean is_success
         varchar error_code

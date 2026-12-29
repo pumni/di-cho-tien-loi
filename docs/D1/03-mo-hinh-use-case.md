@@ -7,7 +7,7 @@ flowchart LR
     Owner(["👤 Người nội trợ (Owner)"])
     Member(["👤 Thành viên gia đình (Member)"])
     Admin(["👤 Quản trị viên (Admin)"])
-    Gemini(["🤖 Gemini AI Service"])
+    AIProvider(["🤖 Provider AI đang được chọn"])
 
     subgraph SYS["Hệ thống Đi Chợ Tiện Lợi"]
         UC_Auth(["UC01: Đăng ký / Đăng nhập & Hồ sơ ăn uống"])
@@ -54,7 +54,7 @@ flowchart LR
     Admin --> UC_AdminCat
     Admin --> UC_AdminMod
 
-    UC_AI -.->|"gọi API / fallback"| Gemini
+    UC_AI -.->|"gọi API / fallback"| AIProvider
 ```
 
 ---
@@ -136,8 +136,8 @@ flowchart LR
 
 ### UC10 — Gợi ý món ăn thông minh bằng AI *(Use Case AI trọng tâm)*
 - **Actor chính:** `owner`, `member`.
-- **Actor phụ:** Gemini AI Service.
-- **Liên kết FR:** `FR-AI-01` → `FR-AI-06`.
+- **Actor phụ:** Gemini của ứng dụng hoặc một provider custom do chủ hộ chọn; Gemini của ứng dụng là lựa chọn mặc định.
+- **Liên kết FR:** `FR-AI-01` → `FR-AI-07`.
 - **Tiền điều kiện:** Người dùng đã đăng nhập; tủ lạnh có ít nhất 01 thực phẩm còn dùng được (hoặc hệ thống vẫn gợi ý được với cảnh báo ít dữ liệu).
 - **Hậu điều kiện:** Người dùng nhận được danh sách món ăn hợp lệ kèm phân loại rõ nguyên liệu `đang có` / `cần bổ sung`; không có dữ liệu kho/thực đơn nào bị thay đổi khi người dùng chưa xác nhận.
 
@@ -145,13 +145,13 @@ flowchart LR
 1. Người dùng mở tính năng **Gợi ý món ăn AI** và (tùy chọn) chỉnh ràng buộc: khẩu vị, dị ứng, thời gian nấu tối đa, số khẩu phần, mức độ ưu tiên đồ sắp hết hạn.
 2. Người dùng bấm **"Gợi ý món ăn"**.
 3. Hệ thống lấy danh sách thực phẩm còn hạn trong tủ lạnh (gắn cờ ưu tiên cho thực phẩm còn ≤ 3 ngày), chuẩn hóa tên & đơn vị, kèm ràng buộc dị ứng cứng từ hồ sơ.
-4. Hệ thống kiểm tra cache theo chữ ký `(tồn kho + ràng buộc)`. Nếu cache còn hiệu lực → trả kết quả đã lưu (bước 8).
-5. `MealRecommendationFacade` gọi **Gemini API** với prompt có kiểm soát và yêu cầu trả về **JSON theo schema cố định**.
+4. Hệ thống kiểm tra cache theo chữ ký `(tồn kho + ràng buộc + provider/model + phiên bản prompt/schema)`. Nếu cache còn hiệu lực → trả kết quả đã lưu (bước 8).
+5. `MealRecommendationFacade` gọi đúng provider đang được chọn (Gemini của ứng dụng hoặc một provider custom), với prompt có kiểm soát và yêu cầu trả về **JSON theo schema cố định**.
 6. Hệ thống **hậu xử lý** phản hồi AI:
    - Validate JSON bằng Zod.
    - Đối chiếu từng nguyên liệu trong công thức với kho thực phẩm thực tế trong DB để tự phân loại chính xác thành `availableIngredients` (đang có) và `missingIngredients` (cần bổ sung).
    - Chạy bộ lọc **dị ứng cứng**: loại bỏ món nào có thành phần trùng với danh sách dị ứng của người dùng/nhóm.
-7. Lưu kết quả hợp lệ vào cache và ghi log thống kê lượt gọi AI (nguồn = `gemini`).
+7. Lưu kết quả hợp lệ vào cache theo ngữ cảnh, phiên bản prompt/schema và provider/model; ghi log nguồn = `ai` cùng provider/model.
 8. Hiển thị danh sách món gợi ý (kèm nhãn *"Dựa trên AI — vui lòng kiểm tra lại dị ứng nếu cần"*).
 9. Người dùng có thể chọn 1 trong 3 hành động **Human-in-the-loop**:
    - **Thêm vào thực đơn** (chọn ngày & bữa).
@@ -159,12 +159,12 @@ flowchart LR
    - **Chọn nấu & xác nhận trừ tồn kho**.
 
 **Luồng phụ:**
-- **1a.** Người dùng bấm **"Gợi ý mới (bỏ cache)"** → bỏ qua bước 4 và gọi mới Gemini API.
+- **1a.** Người dùng bấm **"Gợi ý mới (bỏ cache)"** → bỏ qua bước 4 và gọi mới provider AI đã cấu hình.
 - **3a.** Tủ lạnh chưa có thực phẩm nào → hệ thống thông báo và gợi ý người dùng thêm thực phẩm hoặc xem công thức phổ biến.
 
 **Ngoại lệ (Fallback bắt buộc):**
-- **5e.** Gemini API lỗi mạng, timeout (> 10s), sai key hoặc hết quota → `MealRecommendationFacade` tự động chuyển sang **`RuleBasedFallbackStrategy`**: so khớp tồn kho với kho công thức trong PostgreSQL, xếp hạng theo tỷ lệ nguyên liệu khớp + số lượng đồ sắp hết hạn được tận dụng, lọc dị ứng cứng, ghi log (`source = fallback_rule_based`) và hiển thị kèm banner: *"Dịch vụ AI tạm thời không khả dụng — đang hiển thị gợi ý theo công thức sẵn có."*
-- **6e.** JSON từ Gemini sai schema hoặc tất cả món đều bị lọc bỏ do dị ứng → tự động fallback sang `RuleBasedFallbackStrategy` như bước `5e`.
+- **5e.** Provider đang chọn lỗi mạng, timeout, sai key hoặc hết quota → `MealRecommendationFacade` chuyển sang **`RuleBasedFallbackStrategy`**. Hệ thống ghi mã lỗi nội bộ và hiển thị banner phù hợp.
+- **6e.** JSON từ provider sai schema hoặc tất cả món đều bị lọc bỏ do dị ứng → fallback sang `RuleBasedFallbackStrategy`.
 
 ---
 

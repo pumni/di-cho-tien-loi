@@ -8,7 +8,15 @@ const DIET_LABELS: Record<string, string> = {
   "high-protein": "Giàu đạm (ưu tiên thịt nạc, trứng, đậu hũ, cá)",
 };
 
-export function buildRecommendationPrompt(context: RecommendationContext): string {
+export interface PromptOptions {
+  /** Một số API OpenAI-compatible bắt buộc JSON root là object thay vì mảng. */
+  wrapInObject?: boolean;
+}
+
+export function buildRecommendationPrompt(
+  context: RecommendationContext,
+  options: PromptOptions = {}
+): string {
   const inventoryLines = context.fridgeItems
     .map((item) => {
       const flag = item.isExpiringSoon
@@ -22,6 +30,24 @@ export function buildRecommendationPrompt(context: RecommendationContext): strin
   const dietText = context.dietType
     ? (DIET_LABELS[context.dietType] ?? context.dietType)
     : DIET_LABELS.balanced;
+
+  const itemSchema = `{
+  "title": "Tên món ăn",
+  "description": "Mô tả ngắn 1 câu",
+  "prepMinutes": 25,
+  "servings": ${context.servings},
+  "ingredients": [{ "name": "Tên nguyên liệu", "quantity": 300, "unitCode": "g" }],
+  "steps": ["Bước 1", "Bước 2"],
+  "allergenTags": ["ten-chat-di-ung-neu-co"]
+}`;
+  const schemaBlock = options.wrapInObject
+    ? `{
+  "suggestions": [${itemSchema}]
+}`
+    : `[${itemSchema}]`;
+  const rootRule = options.wrapInObject
+    ? '- Chỉ trả về một đối tượng JSON hợp lệ dạng {"suggestions": [...]} (không thêm markdown, không giải thích ngoài JSON).'
+    : "- Chỉ trả về JSON hợp lệ dạng mảng object (không thêm markdown, không giải thích ngoài JSON).";
 
   return `Bạn là trợ lý ẩm thực gia đình Việt Nam. Hãy đề xuất tối đa 4 món ăn thực tế, dễ nấu dựa trên thực phẩm hiện có trong tủ lạnh dưới đây.
 
@@ -37,17 +63,9 @@ RÀNG BUỘC BẮT BUỘC:
 - Ưu tiên tận dụng đồ sắp hết hạn (<= 3 ngày): ${context.prioritizeExpiring ? "CÓ" : "KHÔNG"}
 
 QUY TẮC ĐẦU RA:
-- Chỉ trả về JSON hợp lệ dạng mảng object (không thêm markdown, không giải thích ngoài JSON).
+${rootRule}
 - Bám sát nguyên liệu thực có trong tủ lạnh; hạn chế bịa nguyên liệu lạ.
 - Sử dụng unitCode thuộc nhóm: g, kg, ml, l, qua, bo, goi, hop, muong, cu.
 - Schema mỗi phần tử:
-{
-  "title": "Tên món ăn",
-  "description": "Mô tả ngắn 1 câu",
-  "prepMinutes": 25,
-  "servings": ${context.servings},
-  "ingredients": [{ "name": "Tên nguyên liệu", "quantity": 300, "unitCode": "g" }],
-  "steps": ["Bước 1", "Bước 2"],
-  "allergenTags": ["ten-chat-di-ung-neu-co"]
-}`;
+${schemaBlock}`;
 }

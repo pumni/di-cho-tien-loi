@@ -86,8 +86,9 @@ Tài liệu này đặc tả đầy đủ các yêu cầu chức năng (Function
 | `FR-AI-02` | Với mỗi món gợi ý, hiển thị công thức tóm tắt/chi tiết và tách rõ 2 nhóm: **Nguyên liệu đang có** và **Nguyên liệu cần bổ sung**. | M | Owner, Member |
 | `FR-AI-03` | Hậu xử lý kết quả AI: kiểm tra schema JSON, đối chiếu lại nguyên liệu với kho thực phẩm thực tế trong DB để tránh AI "bịa" nguyên liệu, và lọc bỏ món vi phạm dị ứng cứng. | M | Hệ thống |
 | `FR-AI-04` | Human-in-the-loop: người dùng xác nhận trước khi thêm món gợi ý vào thực đơn, tạo danh sách mua nguyên liệu thiếu, hoặc trừ tồn kho. | M | Owner, Member |
-| `FR-AI-05` | Fallback tự động: khi Gemini API lỗi, timeout hoặc hết quota, hệ thống chuyển sang thuật toán khớp luật (**Rule-based Matching**) trên kho công thức sẵn có và thông báo rõ trạng thái cho người dùng. | M | Hệ thống |
-| `FR-AI-06` | Lưu cache kết quả gợi ý AI theo chữ ký `(tồn kho + ràng buộc)` trong thời gian ngắn để giảm chi phí API và độ trễ; hỗ trợ nút "Gợi ý mới" khi người dùng muốn làm mới. | S | Hệ thống |
+| `FR-AI-05` | Fallback tự động: khi provider AI đang được chọn lỗi, timeout hoặc hết quota, hệ thống chuyển sang thuật toán khớp luật (**Rule-based Matching**) trên kho công thức sẵn có và thông báo rõ trạng thái cho người dùng. | M | Hệ thống |
+| `FR-AI-06` | Lưu cache kết quả gợi ý theo chữ ký `(tồn kho + ràng buộc + provider/model + phiên bản prompt/schema)` trong thời gian ngắn để giảm chi phí API và độ trễ; hỗ trợ nút "Gợi ý mới" khi người dùng muốn làm mới. | S | Hệ thống |
+| `FR-AI-07` | Gemini của ứng dụng là lựa chọn mặc định. Chủ hộ có thể lưu nhiều provider custom, chọn một provider đang dùng, sửa hoặc xóa cấu hình; thành viên xem được provider/hostname đang nhận dữ liệu. | S | Owner, Member |
 
 ### 3.7. Báo cáo & Thống kê (`REP`)
 
@@ -121,13 +122,13 @@ Tài liệu này đặc tả đầy đủ các yêu cầu chức năng (Function
 |---|---|---|---|:---:|
 | `NFR-SEC-01` | Bảo mật | Mật khẩu phải được băm an toàn (Argon2id hoặc bcrypt). | Không lưu mật khẩu dạng plain text trong DB. | M |
 | `NFR-SEC-02` | Bảo mật | Kiểm soát truy cập RBAC & cô lập dữ liệu giữa các nhóm gia đình. | User nhóm A không đọc/sửa được dữ liệu nhóm B (trả HTTP 403/404). | M |
-| `NFR-SEC-03` | Bảo mật | Không lộ API key (Gemini, DB URL, secret auth) ở client hoặc Git. | Chỉ gọi Gemini từ server; `.env` nằm trong `.gitignore`; có `.env.example`. | M |
+| `NFR-SEC-03` | Bảo mật | Không lộ API key của các provider, DB URL hoặc secret auth ở client/log/Git. | Provider key chỉ được dùng phía server, mã hóa khi lưu; URL tùy chỉnh được kiểm tra SSRF; `.env` nằm trong `.gitignore`. | M |
 | `NFR-SEC-04` | Bảo mật | Validate toàn bộ dữ liệu đầu vào ở phía server bằng Zod. | Đầu vào sai kiểu/âm/quá dài bị từ chối với HTTP 400 và thông báo rõ ràng. | M |
 | `NFR-PRIV-01` | Quyền riêng tư | Tối thiểu hóa dữ liệu cá nhân thu thập. | Chỉ thu thập tên, email, mật khẩu, sở thích/dị ứng ăn uống phục vụ tính năng. | M |
 | `NFR-UX-01` | Khả dụng | Giao diện đáp ứng (responsive) trên cả desktop và mobile. | Hiển thị tốt từ độ rộng 375px đến 1440px, không tràn ngang. | M |
 | `NFR-UX-02` | Khả dụng | Thông báo lỗi, trạng thái loading và trạng thái rỗng rõ ràng bằng tiếng Việt. | Mọi thao tác bất đồng bộ có feedback rõ ràng. | M |
-| `NFR-AI-01` | Chịu lỗi AI | Suy giảm hợp lý khi Gemini API lỗi, timeout (> 10s) hoặc hết hạn mức. | 100% trường hợp lỗi AI tự động fallback sang Rule-based mà không làm crash luồng. | M |
-| `NFR-AI-02` | Chi phí AI | Kiểm soát hạn mức lời gọi và cache kết quả. | Caching ngắn hạn + giới hạn tốc độ gọi theo user/nhóm. | S |
+| `NFR-AI-01` | Chịu lỗi AI | Suy giảm hợp lý khi provider AI đang chọn lỗi, timeout hoặc hết hạn mức. | Fallback sang Rule-based mà không làm crash luồng; không gửi dữ liệu sang provider khác ngoài lựa chọn của owner. | M |
+| `NFR-AI-02` | Chi phí AI | Kiểm soát hạn mức lời gọi và cache kết quả. | Caching ngắn hạn + giới hạn tốc độ gọi theo user và nhóm gia đình. | S |
 | `NFR-AI-03` | Đạo đức/An toàn | Không tự ý đưa ra tư vấn y tế; cảnh báo dị ứng rõ ràng. | Hiển thị disclaimer khi gợi ý món ăn có ràng buộc dị ứng/dinh dưỡng. | M |
 | `NFR-PERF-01` | Hiệu năng | Thời gian phản hồi các API CRUD thông thường nhanh. | ≤ 500ms ở môi trường local (không tính thời gian chờ Gemini API). | S |
 | `NFR-REL-01` | Toàn vẹn dữ liệu | Các nghiệp vụ cập nhật nhiều bảng (mua xong → nhập kho, nấu → trừ kho) dùng transaction. | Không xảy ra trạng thái nửa chừng khi có lỗi giữa chừng. | M |
@@ -138,5 +139,5 @@ Tài liệu này đặc tả đầy đủ các yêu cầu chức năng (Function
 ## 5. Giả định & Ràng buộc
 
 - Người dùng truy cập ứng dụng qua trình duyệt web hiện đại có kết nối Internet.
-- Khi demo ở môi trường không có Gemini API key hoặc hết quota, hệ thống vẫn hoạt động đầy đủ với chế độ Rule-based Fallback.
+- Gemini từ biến môi trường vẫn là provider mặc định nếu hộ chưa cấu hình provider riêng; khi không có provider khả dụng, hệ thống vẫn hoạt động bằng Rule-based Fallback.
 - Đơn vị tính hỗ trợ quy đổi trong cùng một chiều đo lường (`g` ↔ `kg`, `ml` ↔ `lít`); các đơn vị đếm theo vật phẩm (`quả`, `bó`, `gói`, `hộp`) so khớp khi cùng đơn vị.

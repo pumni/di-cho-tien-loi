@@ -23,13 +23,16 @@ flowchart TB
         API["Controller / Route Handler Layer<br/>src/app/api/**<br/>(Auth Guard, RBAC, Zod Validation)"]
         SVC["Service / Business Logic Layer<br/>src/modules/*/service.ts<br/>(Shopping, Fridge, MealPlan, Recipe, Report, Admin, Notification)"]
         AIFacade["AI Subsystem (Facade Pattern)<br/>src/services/ai/facade.ts<br/>• Prompt Builder • Cache • Post-Processor<br/>• Allergy Hard Filter • Inventory Matcher"]
+        AIConfig["AI Config Service + Provider Factory<br/>custom provider list + one active selection"]
         StratGemini["GeminiStrategy<br/>(@google/genai)"]
+        StratCompat["OpenAICompatibleStrategy<br/>(user endpoint + JSON API key)"]
         StratRule["RuleBasedFallbackStrategy<br/>(PostgreSQL Recipe Match)"]
         REPO["Repository / Data Access Layer<br/>src/modules/*/repository.ts<br/>(Drizzle ORM)"]
     end
 
     PG[("🐘 PostgreSQL<br/>(3NF Schema)")]
     GeminiAPI["🤖 Google Gemini API<br/>(External LLM Service)"]
+    CompatibleAPI["🤖 User-configured OpenAI-compatible endpoint"]
 
     Browser <-->|"HTTP / Cookies (HTTP-only)"| UI
     Browser <-->|"REST JSON"| API
@@ -37,9 +40,14 @@ flowchart TB
     API --> SVC
     SVC --> REPO
     SVC --> AIFacade
+    API --> AIConfig
+    AIConfig --> PG
+    AIConfig --> AIFacade
     AIFacade --> StratGemini
+    AIFacade --> StratCompat
     AIFacade --> StratRule
-    StratGemini <-->|"HTTPS / JSON (timeout 10s)"| GeminiAPI
+    StratGemini <-->|"HTTPS / JSON (timeout 15s)"| GeminiAPI
+    StratCompat <-->|"HTTPS / JSON (timeout 15s, SSRF-safe)"| CompatibleAPI
     StratRule --> REPO
     REPO <-->|"SQL / Transactions"| PG
 ```
@@ -52,11 +60,11 @@ Thành phần AI **không được gọi trực tiếp từ UI hoặc Route Hand
 
 1. **Nhận ngữ cảnh đã chuẩn hóa** từ `MealRecommendationService` (thực phẩm còn hạn, cờ `isExpiringSoon`, dị ứng cứng, khẩu vị, số khẩu phần, thời gian nấu).
 2. **Kiểm tra cache** trong bảng `ai_recommendation_cache` theo `context_hash` (SHA-256).
-3. **Điều phối Strategy:** ưu tiên `GeminiStrategy`; nếu gặp lỗi mạng, timeout (> 10s), sai schema Zod, hoặc hết quota thì **tự động chuyển** sang `RuleBasedFallbackStrategy`.
+3. **Điều phối provider:** `ai-config/service.ts` giải mã cấu hình cấp hộ và chỉ trả strategy đang được chọn. Khi chưa chọn provider custom, dùng Gemini của ứng dụng; khi provider đang chọn lỗi, chuyển sang `RuleBasedFallbackStrategy`.
 4. **Hậu xử lý bắt buộc (Post-Processing):**
    - Đối chiếu từng nguyên liệu trong món gợi ý với bảng `fridge_items` thực tế trong PostgreSQL để phân loại chính xác `availableIngredients` / `missingIngredients`.
    - Chạy bộ lọc **dị ứng cứng** để loại bỏ món vi phạm.
-5. **Ghi log vận hành** vào bảng `ai_call_logs` (`source = gemini | cache | fallback_rule_based`, độ trễ, trạng thái lỗi nếu có).
+5. **Ghi log vận hành** vào bảng `ai_call_logs` (`source = ai | cache | fallback_rule_based`, provider/model, độ trễ và mã lỗi đã chuẩn hóa).
 6. **Không tự động thay đổi dữ liệu nghiệp vụ:** mọi hành động thêm vào thực đơn, tạo danh sách mua, hoặc trừ kho đều chờ người dùng xác nhận (**Human-in-the-loop**).
 
 ---
@@ -93,6 +101,7 @@ src/
 │   ├── meal-plan/                # service.ts, repository.ts, schema.ts
 │   ├── reports/                  # service.ts, repository.ts
 │   ├── notifications/            # service.ts, repository.ts
+│   ├── ai-config/                # household provider settings, key encryption & strategy resolution
 │   └── admin/                    # service.ts, repository.ts, schema.ts
 └── services/
     └── ai/
@@ -100,7 +109,10 @@ src/
         ├── facade.ts             # MealRecommendationFacade
         ├── post-processor.ts     # Schema check, inventory matching, allergy filter
         ├── prompt-builder.ts     # System & user prompt template
+        ├── provider-factory.ts   # Gemini / OpenAI-compatible strategy factory
+        ├── provider-errors.ts    # Safe provider error codes/messages
         └── strategies/
             ├── gemini.strategy.ts
+            ├── openai-compatible.strategy.ts
             └── rule-based.strategy.ts
 ```

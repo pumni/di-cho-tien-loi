@@ -4,11 +4,9 @@ import { recipeIngredients, recipes, units } from "@/db/schema";
 import { loadCatalogIngredients } from "@/lib/ingredient-lookup";
 import { ingredientsMatch } from "@/lib/ingredient-matcher";
 import { normalizeText } from "@/lib/utils";
-import type { IRecommendationStrategy, RawMealSuggestion, RecommendationContext } from "../types";
+import type { RawMealSuggestion, RecommendationContext, RecommendationGenerator } from "../types";
 
-export class RuleBasedFallbackStrategy implements IRecommendationStrategy {
-  readonly name = "fallback_rule_based" as const;
-
+export class RuleBasedFallbackStrategy implements RecommendationGenerator {
   async recommend(context: RecommendationContext): Promise<RawMealSuggestion[]> {
     const [approvedRecipes, allIngs, { aliasIndex }] = await Promise.all([
       db.select().from(recipes).where(eq(recipes.isApproved, true)),

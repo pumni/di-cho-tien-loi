@@ -36,9 +36,9 @@ flowchart LR
 | `/fridge` | Owner, Member | Quản lý tồn kho, tìm kiếm/lọc (tên, danh mục, vị trí, hạn dùng), gợi ý bảo quản, sửa/xóa nhầm, ghi nhận dùng (có quy đổi đơn vị) / bỏ đi |
 | `/recipes` | Owner, Member | Kho công thức, tìm theo nguyên liệu có sẵn, yêu thích, xem chi tiết bằng `Sheet`, CRUD & duyệt công thức |
 | `/meal-plan` | Owner, Member | Lịch thực đơn ngày/tuần, tính nguyên liệu thiếu, đánh dấu đã nấu |
-| `/ai-suggest` | Owner, Member | Cấu hình ràng buộc & nhận gợi ý AI (kèm trạng thái Gemini / Fallback) |
+| `/ai-suggest` | Owner, Member | Xem provider sẽ nhận dữ liệu, cấu hình ràng buộc & nhận gợi ý AI (kèm trạng thái provider / cache / fallback) |
 | `/reports` | Owner, Member | Biểu đồ đã mua, tiêu thụ, lãng phí (Recharts) |
-| `/family` & `/settings` | Owner, Member | Quản lý thành viên/mã mời, hồ sơ khẩu vị & dị ứng |
+| `/family` & `/settings` | Owner, Member | Quản lý thành viên/mã mời, hồ sơ khẩu vị & dị ứng; chủ hộ cấu hình provider AI BYOK |
 | `/admin` | Admin | Quản lý user, danh mục chuẩn, đơn vị quy đổi, công thức nền, metrics AI |
 
 ---

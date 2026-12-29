@@ -8,6 +8,7 @@ import { loadCatalogIngredients } from "@/lib/ingredient-lookup";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { loadUnitConverter } from "@/lib/unit-loader";
 import { normalizeText } from "@/lib/utils";
+import { resolveHouseholdStrategy } from "@/modules/ai-config/service";
 import { fridgeService } from "@/modules/fridge/service";
 import { MealRecommendationFacade } from "@/services/ai/facade";
 import { RecommendationPostProcessor } from "@/services/ai/post-processor";
@@ -34,9 +35,17 @@ export async function POST(req: Request) {
         `Bạn đã gửi quá nhiều yêu cầu gợi ý AI. Vui lòng thử lại sau ${limit.retryAfterSeconds} giây.`
       );
     }
+    const householdLimit = checkRateLimit(`ai:household:${auth.householdId}`, 20, 60_000);
+    if (!householdLimit.allowed) {
+      throw new AppError(
+        429,
+        "RATE_LIMITED",
+        `Gia đình đã gửi quá nhiều yêu cầu gợi ý AI. Vui lòng thử lại sau ${householdLimit.retryAfterSeconds} giây.`
+      );
+    }
     const body = aiRequestSchema.parse(await req.json().catch(() => ({})));
 
-    const [[pref], householdAllergyRows, activeFridge, { aliasIndex }, converter] =
+    const [[pref], householdAllergyRows, activeFridge, { aliasIndex }, converter, strategy] =
       await Promise.all([
         db.select().from(userPreferences).where(eq(userPreferences.userId, auth.userId)).limit(1),
         body.includeHouseholdAllergies
@@ -51,6 +60,7 @@ export async function POST(req: Request) {
         }),
         loadCatalogIngredients(),
         loadUnitConverter(),
+        resolveHouseholdStrategy(auth.householdId),
       ]);
 
     const usableFridge = activeFridge
@@ -74,7 +84,7 @@ export async function POST(req: Request) {
     );
 
     const facade = new MealRecommendationFacade(
-      undefined,
+      strategy,
       undefined,
       new RecommendationPostProcessor(converter)
     );

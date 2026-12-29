@@ -1,6 +1,6 @@
 # Đi Chợ Tiện Lợi — Smart Grocery, Fridge & Meal Planning
 
-Ứng dụng web fullstack hỗ trợ lập danh sách mua sắm gia đình, quản lý thực phẩm tủ lạnh (cảnh báo hạn dùng trước 3 ngày), lên kế hoạch bữa ăn tuần, **gợi ý món ăn thông minh bằng Gemini AI** (kèm hậu xử lý đối chiếu kho thực tế, lọc dị ứng cứng & fallback rule-based) và báo cáo thống kê giảm lãng phí.
+Ứng dụng web fullstack hỗ trợ lập danh sách mua sắm gia đình, quản lý thực phẩm tủ lạnh (cảnh báo hạn dùng trước 3 ngày), lên kế hoạch bữa ăn tuần, **gợi ý món ăn bằng provider AI cấu hình theo hộ** (Gemini mặc định, BYOK Gemini/OpenAI-compatible, hậu xử lý tồn kho, lọc dị ứng cứng và fallback rule-based) cùng báo cáo giảm lãng phí.
 
 ## Tech Stack
 
@@ -9,7 +9,7 @@
 - **Framework:** Next.js 16 (App Router, Turbopack)
 - **UI:** Tailwind CSS v4 + shadcn/ui (Base UI, `base-nova`) + Lucide Icons + Recharts 3
 - **Database:** PostgreSQL 16 + Drizzle ORM (lược đồ chuẩn hóa 3NF)
-- **AI:** Google Gemini API (`@google/genai` v3) + Rule-based Fallback Strategy
+- **AI:** Google Gemini (`@google/genai` v3), household BYOK OpenAI-compatible endpoint và Rule-based Fallback Strategy
 
 ## Hướng dẫn cài đặt & chạy nhanh
 
@@ -31,6 +31,7 @@ Cập nhật các biến quan trọng trong `.env`:
 - `DATABASE_URL`: chuỗi kết nối PostgreSQL
 - `AUTH_SECRET`: chuỗi bí mật ngẫu nhiên (≥ 32 ký tự)
 - `GEMINI_API_KEY`: API key Google Gemini (để trống nếu muốn thử nghiệm chế độ **Rule-based Fallback**)
+- `AI_CONFIG_ENCRYPTION_KEY`: khóa ngẫu nhiên riêng (ít nhất 32 ký tự) để mã hóa provider key BYOK trong PostgreSQL; production bắt buộc thay giá trị dev mặc định.
 
 ### 3. Khởi động PostgreSQL (qua Docker Compose)
 

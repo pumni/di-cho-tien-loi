@@ -2,6 +2,7 @@
 
 import { Save } from "lucide-react";
 import { useEffect, useState } from "react";
+import { AiProviderSettings } from "@/components/ai/ai-provider-settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -239,6 +240,8 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <AiProviderSettings />
     </div>
   );
 }

@@ -101,6 +101,15 @@ export class RecommendationPostProcessor {
         .trim();
       parsed = JSON.parse(cleaned);
     }
+    // Một số provider OpenAI-compatible chỉ trả JSON object (vd { "suggestions": [...] })
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      !Array.isArray(parsed) &&
+      Array.isArray((parsed as { suggestions?: unknown }).suggestions)
+    ) {
+      parsed = (parsed as { suggestions: unknown[] }).suggestions;
+    }
     return arraySchema.parse(parsed);
   }
 

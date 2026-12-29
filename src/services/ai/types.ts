@@ -44,6 +44,11 @@ export interface RecommendationContext {
   allergies: string[];
 }
 
+export interface RecommendationRequestOptions {
+  /** Thời gian còn lại cho provider trong ngân sách tổng của facade. */
+  timeoutMs?: number;
+}
+
 export interface AvailableIngredientMatch {
   name: string;
   required: string;
@@ -74,16 +79,44 @@ export interface VerifiedMealSuggestion {
   allergenTags: string[];
 }
 
-export type RecommendationSource = "gemini" | "cache" | "fallback_rule_based";
+export type AiProviderKind = "gemini" | "openai_compatible";
+export type RecommendationSource = "ai" | "cache" | "fallback_rule_based";
+
+export interface ProviderMetadata {
+  kind: AiProviderKind;
+  model: string;
+  displayName: string;
+  configId?: string | null;
+  configVersion?: string | null;
+}
+
+/** Metadata được phép đưa ra API; không bao gồm ID cấu hình nội bộ hay vai trò triển khai. */
+export interface ProviderInfo {
+  kind: AiProviderKind;
+  model: string;
+  displayName: string;
+}
 
 export interface RecommendationResult {
   source: RecommendationSource;
+  provider: ProviderInfo | null;
   notice: string | null;
   disclaimer: string;
   suggestions: VerifiedMealSuggestion[];
 }
 
-export interface IRecommendationStrategy {
-  readonly name: Exclude<RecommendationSource, "cache">;
-  recommend(context: RecommendationContext): Promise<RawMealSuggestion[]>;
+/** Mọi nguồn sinh gợi ý thô (AI provider hoặc rule-based fallback). */
+export interface RecommendationGenerator {
+  recommend(
+    context: RecommendationContext,
+    options?: RecommendationRequestOptions
+  ): Promise<RawMealSuggestion[]>;
+}
+
+export interface IRecommendationStrategy extends RecommendationGenerator {
+  readonly metadata: ProviderMetadata;
+}
+
+export function isAiProviderKind(value: string): value is AiProviderKind {
+  return value === "gemini" || value === "openai_compatible";
 }

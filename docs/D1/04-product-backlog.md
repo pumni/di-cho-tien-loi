@@ -79,13 +79,14 @@
 |---|---|---|:---:|:---:|
 | `US-14` | Là người dùng, tôi muốn nhận gợi ý món ăn từ AI dựa trên thực phẩm còn trong tủ lạnh (ưu tiên đồ sắp hết hạn) và ràng buộc khẩu vị/dị ứng, có phân tách nguyên liệu đang có & cần mua. | `FR-AI-01`, `FR-AI-02`, `FR-AI-03` | M | 8 |
 | `US-15` | Là người dùng, tôi muốn xác nhận trước khi thêm món gợi ý AI vào thực đơn, tạo danh sách mua thiếu hoặc trừ kho. | `FR-AI-04` | M | 3 |
-| `US-16` | Là người dùng, tôi vẫn muốn nhận được gợi ý món ăn hợp lý (từ thuật toán rule-based) ngay cả khi Gemini API lỗi hoặc hết quota. | `FR-AI-05`, `FR-AI-06` | M | 5 |
+| `US-16` | Là người dùng, tôi vẫn muốn nhận gợi ý từ kho công thức khi provider đang chọn lỗi hoặc hết quota. | `FR-AI-05`, `FR-AI-06` | M | 5 |
+| `US-16a` | Là chủ hộ, tôi muốn lưu nhiều provider custom, chọn provider đang dùng, và quản lý cấu hình trong modal; thành viên biết provider nào nhận dữ liệu gợi ý. | `FR-AI-07`, `NFR-SEC-03` | S | 5 |
 
 **Acceptance Criteria mẫu:**
 - `US-14`:
   - **Given** người dùng có dị ứng `hải sản` và tủ lạnh có tôm + trứng + cà chua, **When** gọi gợi ý AI, **Then** kết quả không chứa món có tôm/hải sản và ưu tiên dùng nguyên liệu sắp hết hạn.
 - `US-16`:
-  - **Given** Gemini API key bị vô hiệu hóa hoặc timeout > 10s, **When** bấm "Gợi ý món ăn", **Then** hệ thống không báo lỗi 500 mà tự chuyển sang Rule-based Fallback kèm thông báo rõ ràng.
+  - **Given** provider đang chọn bị timeout, **When** bấm "Gợi ý món ăn", **Then** hệ thống dùng Rule-based Fallback và hiển thị thông báo rõ ràng.
 
 ---
 
