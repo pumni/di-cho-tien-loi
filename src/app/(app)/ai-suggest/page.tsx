@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, Clock, RefreshCw, Sparkles, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Checkbox, Input } from "@/components/ui/primitives";
 
 interface VerifiedSuggestion {
   title: string;
@@ -170,11 +170,9 @@ export default function AiSuggestPage() {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm cursor-pointer">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={prioritizeExpiring}
-                onChange={(e) => setPrioritizeExpiring(e.target.checked)}
-                className="accent-primary h-4 w-4"
+                onCheckedChange={(checked) => setPrioritizeExpiring(checked)}
               />
               Ưu tiên tận dụng thực phẩm sắp hết hạn (≤ 3 ngày)
             </label>
