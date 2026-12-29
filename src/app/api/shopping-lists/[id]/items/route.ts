@@ -1,5 +1,5 @@
-import { z } from "zod";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { shoppingListItems, shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
@@ -13,10 +13,7 @@ const addItemSchema = z.object({
   note: z.string().max(255).optional(),
 });
 
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: Request, context: RouteContext<"/api/shopping-lists/[id]/items">) {
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
@@ -29,18 +26,12 @@ export async function POST(
         createdBy: shoppingLists.createdBy,
       })
       .from(shoppingLists)
-      .where(
-        and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId))
-      )
+      .where(and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId)))
       .limit(1);
 
     if (!list) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
     if (!list.isShared && list.createdBy !== auth.userId) {
-      throw new AppError(
-        403,
-        "FORBIDDEN",
-        "Danh sách mua sắm này đang ở chế độ riêng tư."
-      );
+      throw new AppError(403, "FORBIDDEN", "Danh sách mua sắm này đang ở chế độ riêng tư.");
     }
 
     const [created] = await db

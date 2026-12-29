@@ -12,7 +12,10 @@ const createFridgeSchema = z.object({
   quantity: z.coerce.number().positive(),
   unitId: z.uuid(),
   storageLocation: z.enum(["cooler", "freezer", "pantry"]).default("cooler"),
-  purchasedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  purchasedDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
 
@@ -25,12 +28,9 @@ export async function GET(req: Request) {
       q: url.searchParams.get("q") ?? undefined,
       categoryId: url.searchParams.get("categoryId") ?? undefined,
       location: url.searchParams.get("location") ?? undefined,
-      expiryState: (url.searchParams.get("expiryState") as
-        | "all"
-        | "expiring"
-        | "expired"
-        | "fresh"
-        | null) ?? undefined,
+      expiryState:
+        (url.searchParams.get("expiryState") as "all" | "expiring" | "expired" | "fresh" | null) ??
+        undefined,
     });
     return jsonOk(items);
   } catch (err) {

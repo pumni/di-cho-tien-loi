@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { setSessionCookie, verifyPassword, type UserRole } from "@/lib/auth";
+import { setSessionCookie, type UserRole, verifyPassword } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 
 const loginSchema = z.object({
@@ -15,13 +15,9 @@ export async function POST(req: Request) {
     const body = loginSchema.parse(await req.json());
     const email = body.email.toLowerCase().trim();
 
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, email))
-      .limit(1);
+    const [user] = await db.select().from(users).where(eq(users.email, email)).limit(1);
 
-    if (!user || !user.isActive) {
+    if (!user?.isActive) {
       throw new AppError(401, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng.");
     }
 

@@ -9,10 +9,7 @@ const consumeSchema = z.object({
   reason: z.string().max(255).optional(),
 });
 
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: Request, context: RouteContext<"/api/fridge/[id]/consume">) {
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;

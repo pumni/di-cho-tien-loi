@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { UnitConverter } from "@/lib/units";
-import { normalizeText, daysUntil } from "@/lib/utils";
-import { RecommendationPostProcessor } from "@/services/ai/post-processor";
+import { daysUntil, normalizeText } from "@/lib/utils";
 import { MealRecommendationFacade } from "@/services/ai/facade";
+import { RecommendationPostProcessor } from "@/services/ai/post-processor";
 import type {
   FridgeContextItem,
   IRecommendationStrategy,
@@ -157,12 +157,9 @@ describe("MealRecommendationFacade fallback behavior", () => {
       },
     };
 
-    const facade = new MealRecommendationFacade(
-      failingPrimary,
-      mockFallback,
-      undefined,
-      { disablePersistence: true }
-    );
+    const facade = new MealRecommendationFacade(failingPrimary, mockFallback, undefined, {
+      disablePersistence: true,
+    });
 
     const context: RecommendationContext = {
       householdId: "00000000-0000-0000-0000-000000000001",

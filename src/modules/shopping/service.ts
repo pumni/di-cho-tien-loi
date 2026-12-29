@@ -60,9 +60,7 @@ export class ShoppingService {
     const [list] = await db
       .select()
       .from(shoppingLists)
-      .where(
-        and(eq(shoppingLists.id, listId), eq(shoppingLists.householdId, householdId))
-      )
+      .where(and(eq(shoppingLists.id, listId), eq(shoppingLists.householdId, householdId)))
       .limit(1);
 
     if (!list) {
@@ -70,11 +68,7 @@ export class ShoppingService {
     }
 
     if (userId && !list.isShared && list.createdBy !== userId) {
-      throw new AppError(
-        403,
-        "FORBIDDEN",
-        "Danh sách mua sắm này đang ở chế độ riêng tư."
-      );
+      throw new AppError(403, "FORBIDDEN", "Danh sách mua sắm này đang ở chế độ riêng tư.");
     }
 
     const items = await db
@@ -116,10 +110,7 @@ export class ShoppingService {
     const overrideMap = new Map(overrides.map((o) => [o.itemId, o]));
 
     const targets = detail.items.filter(
-      (i) =>
-        i.isPurchased &&
-        !i.movedToFridge &&
-        (overrides.length === 0 || overrideMap.has(i.id))
+      (i) => i.isPurchased && !i.movedToFridge && (overrides.length === 0 || overrideMap.has(i.id))
     );
 
     if (targets.length === 0) {
@@ -137,8 +128,7 @@ export class ShoppingService {
 
       for (const item of targets) {
         const meta = overrideMap.get(item.id);
-        const expiryDate =
-          meta?.expiryDate ?? addDaysISO(today, item.defaultShelfLifeDays || 7);
+        const expiryDate = meta?.expiryDate ?? addDaysISO(today, item.defaultShelfLifeDays || 7);
         const storageLocation = meta?.storageLocation ?? "cooler";
 
         const [fridgeRow] = await tx

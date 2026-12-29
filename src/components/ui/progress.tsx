@@ -4,24 +4,21 @@ import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
-const indicatorVariants = cva(
-  "h-full rounded-full transition-all duration-300 ease-out",
-  {
-    variants: {
-      variant: {
-        default: "bg-primary",
-        success: "bg-success",
-        warning: "bg-warning",
-        danger: "bg-destructive",
-        warm: "bg-warm",
-        ai: "bg-ai",
-      },
+const indicatorVariants = cva("h-full rounded-full transition-all duration-300 ease-out", {
+  variants: {
+    variant: {
+      default: "bg-primary",
+      success: "bg-success",
+      warning: "bg-warning",
+      danger: "bg-destructive",
+      warm: "bg-warm",
+      ai: "bg-ai",
     },
-    defaultVariants: {
-      variant: "default",
-    },
-  }
-);
+  },
+  defaultVariants: {
+    variant: "default",
+  },
+});
 
 export interface ProgressProps
   extends Omit<ProgressPrimitive.Root.Props, "children">,
@@ -38,11 +35,7 @@ export function Progress({
   ...props
 }: ProgressProps) {
   return (
-    <ProgressPrimitive.Root
-      data-slot="progress"
-      className={cn("w-full", className)}
-      {...props}
-    >
+    <ProgressPrimitive.Root data-slot="progress" className={cn("w-full", className)} {...props}>
       <ProgressPrimitive.Track
         data-slot="progress-track"
         className={cn(

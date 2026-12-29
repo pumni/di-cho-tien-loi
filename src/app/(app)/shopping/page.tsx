@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Circle,
@@ -13,30 +12,7 @@ import {
   ShoppingCart,
   Trash2,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  Input,
-  Label,
-  PageHeader,
-  Progress,
-  Select,
-  Skeleton,
-  toast,
-} from "@/components/ui/primitives";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,6 +23,30 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
+import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { addDaysISO, formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
 
 interface Category {
@@ -118,10 +118,7 @@ export default function ShoppingPage() {
   const [moveDrafts, setMoveDrafts] = useState<MoveDraft[]>([]);
 
   const loadCatalog = useCallback(async () => {
-    const [catRes, famRes] = await Promise.all([
-      fetch("/api/catalog"),
-      fetch("/api/family"),
-    ]);
+    const [catRes, famRes] = await Promise.all([fetch("/api/catalog"), fetch("/api/family")]);
     if (catRes.ok) {
       const json = await catRes.json();
       setCategories(json.data.categories);
@@ -381,7 +378,9 @@ export default function ShoppingPage() {
   }
 
   const grouped = items.reduce<Record<string, ShoppingItem[]>>((acc, item) => {
-    (acc[item.categoryName] ??= []).push(item);
+    const group = acc[item.categoryName] ?? [];
+    group.push(item);
+    acc[item.categoryName] = group;
     return acc;
   }, {});
 
@@ -406,9 +405,9 @@ export default function ShoppingPage() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left: Lists sidebar */}
-        <Card className="lg:col-span-4 h-fit">
+        <Card className="h-fit lg:col-span-4">
           <CardHeader>
             <CardTitle>Các danh sách ({lists.length})</CardTitle>
             <CardDescription>
@@ -432,14 +431,22 @@ export default function ShoppingPage() {
               />
               <div className="flex gap-2">
                 <Select
-                  aria-label="Chu kỳ mua sắm"
                   value={newListPeriod}
-                  onChange={(e) =>
-                    setNewListPeriod(e.target.value as "daily" | "weekly")
-                  }
+                  items={{
+                    daily: "Theo ngày",
+                    weekly: "Theo tuần",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setNewListPeriod(val as "daily" | "weekly");
+                  }}
                 >
-                  <option value="daily">Theo ngày</option>
-                  <option value="weekly">Theo tuần</option>
+                  <SelectTrigger aria-label="Chu kỳ mua sắm">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="daily">Theo ngày</SelectItem>
+                    <SelectItem value="weekly">Theo tuần</SelectItem>
+                  </SelectContent>
                 </Select>
                 <Button type="submit" disabled={creatingList}>
                   <Plus className="h-4 w-4" />
@@ -465,9 +472,7 @@ export default function ShoppingPage() {
               <div className="space-y-2">
                 {lists.map((l) => {
                   const pct =
-                    l.totalItems > 0
-                      ? Math.round((l.purchasedCount / l.totalItems) * 100)
-                      : 0;
+                    l.totalItems > 0 ? Math.round((l.purchasedCount / l.totalItems) * 100) : 0;
                   const active = selectedId === l.id;
                   const done = l.totalItems > 0 && l.purchasedCount === l.totalItems;
 
@@ -484,20 +489,20 @@ export default function ShoppingPage() {
                         <button
                           type="button"
                           onClick={() => setSelectedId(l.id)}
-                          className="text-left flex-1 min-w-0 cursor-pointer outline-none"
+                          className="min-w-0 flex-1 cursor-pointer text-left outline-none"
                         >
                           <div className="flex items-center gap-1.5">
-                            <p className="text-sm font-semibold text-foreground truncate">
+                            <p className="truncate text-sm font-semibold text-foreground">
                               {l.title}
                             </p>
                             {l.isShared && (
                               <Share2
-                                className="h-3 w-3 text-success shrink-0"
+                                className="h-3 w-3 shrink-0 text-success"
                                 aria-label="Đang chia sẻ"
                               />
                             )}
                           </div>
-                          <p className="text-xs text-muted-foreground mt-0.5">
+                          <p className="mt-0.5 text-xs text-muted-foreground">
                             {l.periodType === "weekly" ? "Tuần" : "Ngày"} ·{" "}
                             {formatDateVN(l.targetDate)}
                           </p>
@@ -508,7 +513,7 @@ export default function ShoppingPage() {
                           aria-label={`Xóa danh sách ${l.title}`}
                           title="Xóa danh sách"
                           onClick={() => setDeleteListTarget(l)}
-                          className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                          className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -538,9 +543,9 @@ export default function ShoppingPage() {
         {/* Right: Active list detail */}
         <Card className="lg:col-span-8">
           <CardHeader className="space-y-3">
-            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-              <div className="space-y-1 min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <CardTitle className="text-lg">
                     {activeList?.title ?? "Chi tiết danh sách"}
                   </CardTitle>
@@ -561,19 +566,15 @@ export default function ShoppingPage() {
                 {activeList && (
                   <CardDescription>
                     {activeList.periodType === "weekly" ? "Danh sách tuần" : "Danh sách ngày"} ·{" "}
-                    {formatDateVN(activeList.targetDate)} · {activePurchasedCount}/
-                    {items.length} mặt hàng đã mua
+                    {formatDateVN(activeList.targetDate)} · {activePurchasedCount}/{items.length}{" "}
+                    mặt hàng đã mua
                   </CardDescription>
                 )}
               </div>
 
               {activeList && (
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => toggleShare(activeList)}
-                  >
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <Button size="sm" variant="outline" onClick={() => toggleShare(activeList)}>
                     <Share2 className="h-3.5 w-3.5" />
                     {activeList.isShared ? "Tắt chia sẻ" : "Chia sẻ nhóm"}
                   </Button>
@@ -594,9 +595,7 @@ export default function ShoppingPage() {
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
                   <span>Tiến độ hoàn thành</span>
-                  <span className="font-semibold text-foreground">
-                    {activeProgress}%
-                  </span>
+                  <span className="font-semibold text-foreground">{activeProgress}%</span>
                 </div>
                 <Progress
                   value={activeProgress}
@@ -619,7 +618,7 @@ export default function ShoppingPage() {
                 {/* Add item form */}
                 <form
                   onSubmit={handleAddItem}
-                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3"
+                  className="grid grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3 sm:grid-cols-12"
                 >
                   <Input
                     className="sm:col-span-4"
@@ -629,7 +628,7 @@ export default function ShoppingPage() {
                     onChange={(e) => setItemName(e.target.value)}
                     required
                   />
-                  <div className="sm:col-span-3 flex gap-1.5">
+                  <div className="flex gap-1.5 sm:col-span-3">
                     <Input
                       className="w-20 shrink-0"
                       aria-label="Số lượng"
@@ -641,34 +640,43 @@ export default function ShoppingPage() {
                       required
                     />
                     <Select
-                      aria-label="Đơn vị"
                       value={itemUnitId}
-                      onChange={(e) => setItemUnitId(e.target.value)}
+                      items={units.map((u) => ({ value: u.id, label: u.label }))}
+                      onValueChange={(val) => {
+                        if (val) setItemUnitId(val);
+                      }}
                     >
-                      {units.map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.label}
-                        </option>
-                      ))}
+                      <SelectTrigger aria-label="Đơn vị">
+                        <SelectValue placeholder="Đơn vị" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {units.map((u) => (
+                          <SelectItem key={u.id} value={u.id}>
+                            {u.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
                     </Select>
                   </div>
                   <Select
-                    className="sm:col-span-3"
-                    aria-label="Danh mục"
                     value={itemCatId}
-                    onChange={(e) => setItemCatId(e.target.value)}
+                    items={categories.map((c) => ({ value: c.id, label: c.name }))}
+                    onValueChange={(val) => {
+                      if (val) setItemCatId(val);
+                    }}
                   >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
+                    <SelectTrigger className="sm:col-span-3" aria-label="Danh mục">
+                      <SelectValue placeholder="Danh mục" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
                   </Select>
-                  <Button
-                    type="submit"
-                    className="sm:col-span-2"
-                    disabled={addingItem}
-                  >
+                  <Button type="submit" className="sm:col-span-2" disabled={addingItem}>
                     <Plus className="h-4 w-4" />
                     Thêm
                   </Button>
@@ -692,25 +700,27 @@ export default function ShoppingPage() {
                     {Object.entries(grouped).map(([categoryName, catItems]) => (
                       <div key={categoryName} className="space-y-2">
                         <div className="flex items-center justify-between px-1">
-                          <h4 className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                          <h4 className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">
                             {categoryName}
                           </h4>
                           <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
                             {catItems.filter((i) => i.isPurchased).length}/{catItems.length}
                           </span>
                         </div>
-                        <ul className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-card overflow-hidden">
+                        <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle bg-card">
                           {catItems.map((item) => (
                             <li
                               key={item.id}
-                              className={`px-3.5 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 transition-colors ${
-                                item.isPurchased ? "bg-surface-sunken/45" : "hover:bg-surface-sunken/30"
+                              className={`flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 transition-colors sm:flex-nowrap ${
+                                item.isPurchased
+                                  ? "bg-surface-sunken/45"
+                                  : "hover:bg-surface-sunken/30"
                               }`}
                             >
                               <button
                                 type="button"
                                 onClick={() => togglePurchased(item)}
-                                className="flex items-center gap-3 text-left flex-1 min-w-[160px] cursor-pointer outline-none"
+                                className="flex min-w-[160px] flex-1 cursor-pointer items-center gap-3 text-left outline-none"
                                 aria-label={
                                   item.isPurchased
                                     ? `Bỏ đánh dấu đã mua ${item.itemName}`
@@ -718,15 +728,15 @@ export default function ShoppingPage() {
                                 }
                               >
                                 {item.isPurchased ? (
-                                  <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
+                                  <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
                                 ) : (
-                                  <Circle className="h-5 w-5 text-muted-foreground/70 shrink-0" />
+                                  <Circle className="h-5 w-5 shrink-0 text-muted-foreground/70" />
                                 )}
                                 <div className="min-w-0">
                                   <p
-                                    className={`text-sm font-medium truncate ${
+                                    className={`truncate text-sm font-medium ${
                                       item.isPurchased
-                                        ? "line-through text-muted-foreground"
+                                        ? "text-muted-foreground line-through"
                                         : "text-foreground"
                                     }`}
                                   >
@@ -738,35 +748,46 @@ export default function ShoppingPage() {
                                 </div>
                               </button>
 
-                              <div className="flex items-center gap-2 shrink-0 ml-auto">
+                              <div className="ml-auto flex shrink-0 items-center gap-2">
                                 {members.length > 0 && !item.movedToFridge && (
                                   <Select
-                                    uiSize="sm"
-                                    className="w-32"
-                                    aria-label={`Phân công người mua cho ${item.itemName}`}
-                                    value={item.assignedTo ?? ""}
-                                    onChange={(e) =>
-                                      assignItem(item.id, e.target.value || null)
+                                    value={item.assignedTo ?? "__none__"}
+                                    items={[
+                                      { value: "__none__", label: "Chưa giao" },
+                                      ...members.map((m) => ({
+                                        value: m.userId,
+                                        label: m.fullName,
+                                      })),
+                                    ]}
+                                    onValueChange={(val) =>
+                                      assignItem(item.id, !val || val === "__none__" ? null : val)
                                     }
                                   >
-                                    <option value="">Chưa giao</option>
-                                    {members.map((m) => (
-                                      <option key={m.userId} value={m.userId}>
-                                        {m.fullName}
-                                      </option>
-                                    ))}
+                                    <SelectTrigger
+                                      uiSize="sm"
+                                      className="w-32"
+                                      aria-label={`Phân công người mua cho ${item.itemName}`}
+                                    >
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="__none__">Chưa giao</SelectItem>
+                                      {members.map((m) => (
+                                        <SelectItem key={m.userId} value={m.userId}>
+                                          {m.fullName}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
                                   </Select>
                                 )}
-                                {item.movedToFridge && (
-                                  <Badge variant="success">Đã vào tủ</Badge>
-                                )}
+                                {item.movedToFridge && <Badge variant="success">Đã vào tủ</Badge>}
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
                                   aria-label={`Xóa ${item.itemName}`}
                                   title="Xóa mặt hàng"
                                   onClick={() => deleteItem(item)}
-                                  className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                                  className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -786,7 +807,7 @@ export default function ShoppingPage() {
 
       {/* Dialog: Xác nhận chuyển vào tủ lạnh kèm hạn dùng & vị trí */}
       <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
-        <DialogContent className="max-w-lg max-h-[82vh] overflow-y-auto">
+        <DialogContent className="max-h-[82vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Chuyển thực phẩm vào tủ lạnh</DialogTitle>
             <DialogDescription>
@@ -797,11 +818,9 @@ export default function ShoppingPage() {
             {moveDrafts.map((draft, idx) => (
               <div
                 key={draft.itemId}
-                className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center rounded-xl border border-border-subtle bg-surface-sunken/70 p-2.5"
+                className="grid grid-cols-1 items-center gap-2 rounded-xl border border-border-subtle bg-surface-sunken/70 p-2.5 sm:grid-cols-3"
               >
-                <span className="text-sm font-semibold truncate px-1">
-                  {draft.itemName}
-                </span>
+                <span className="truncate px-1 text-sm font-semibold">{draft.itemName}</span>
                 <Input
                   type="date"
                   aria-label={`Hạn sử dụng cho ${draft.itemName}`}
@@ -815,29 +834,33 @@ export default function ShoppingPage() {
                   }}
                 />
                 <Select
-                  aria-label={`Vị trí lưu trữ cho ${draft.itemName}`}
                   value={draft.storageLocation}
-                  onChange={(e) => {
-                    const val = e.target.value as "cooler" | "freezer" | "pantry";
+                  items={{
+                    cooler: "Ngăn mát",
+                    freezer: "Ngăn đông",
+                    pantry: "Kệ khô",
+                  }}
+                  onValueChange={(val) => {
+                    if (!val) return;
+                    const loc = val as "cooler" | "freezer" | "pantry";
                     setMoveDrafts((prev) =>
-                      prev.map((d, i) =>
-                        i === idx ? { ...d, storageLocation: val } : d
-                      )
+                      prev.map((d, i) => (i === idx ? { ...d, storageLocation: loc } : d))
                     );
                   }}
                 >
-                  <option value="cooler">Ngăn mát</option>
-                  <option value="freezer">Ngăn đông</option>
-                  <option value="pantry">Kệ khô</option>
+                  <SelectTrigger aria-label={`Vị trí lưu trữ cho ${draft.itemName}`}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cooler">Ngăn mát</SelectItem>
+                    <SelectItem value="freezer">Ngăn đông</SelectItem>
+                    <SelectItem value="pantry">Kệ khô</SelectItem>
+                  </SelectContent>
                 </Select>
               </div>
             ))}
             <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setMoveOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setMoveOpen(false)}>
                 Hủy
               </Button>
               <Button type="submit" disabled={moving}>
@@ -857,15 +880,13 @@ export default function ShoppingPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Xóa danh sách mua sắm?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn chắc chắn muốn xóa &ldquo;{deleteListTarget?.title}&rdquo; và toàn
-              bộ mặt hàng bên trong?
+              Bạn chắc chắn muốn xóa &ldquo;{deleteListTarget?.title}&rdquo; và toàn bộ mặt hàng bên
+              trong?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDeleteList}>
-              Xóa danh sách
-            </AlertDialogAction>
+            <AlertDialogAction onClick={confirmDeleteList}>Xóa danh sách</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

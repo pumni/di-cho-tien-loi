@@ -1,23 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, KeyRound, UserPlus, Users } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Avatar,
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  Input,
-  Label,
-  PageHeader,
-  Skeleton,
-  toast,
-} from "@/components/ui/primitives";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 
 interface FamilyData {
   household: { id: string; name: string };
@@ -129,7 +123,7 @@ export default function FamilyPage() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Thành viên ({data?.members.length ?? 0})</CardTitle>
@@ -158,19 +152,17 @@ export default function FamilyPage() {
                     key={m.userId}
                     className="flex items-center justify-between gap-3 rounded-xl border border-border-subtle bg-surface-sunken/40 p-3"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex min-w-0 items-center gap-3">
                       <Avatar
                         name={m.fullName}
                         size="md"
                         tone={m.role === "owner" ? "primary" : "warm"}
                       />
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-foreground truncate">
+                        <p className="truncate text-sm font-semibold text-foreground">
                           {m.fullName}
                         </p>
-                        <p className="text-xs text-muted-foreground truncate">
-                          {m.email}
-                        </p>
+                        <p className="truncate text-xs text-muted-foreground">{m.email}</p>
                       </div>
                     </div>
                     <Badge variant={m.role === "owner" ? "success" : "default"}>
@@ -187,9 +179,7 @@ export default function FamilyPage() {
           <Card>
             <CardHeader>
               <CardTitle>Mã mời đang hiệu lực</CardTitle>
-              <CardDescription>
-                Chạm nút sao chép để gửi nhanh cho thành viên mới.
-              </CardDescription>
+              <CardDescription>Chạm nút sao chép để gửi nhanh cho thành viên mới.</CardDescription>
             </CardHeader>
             <CardContent>
               {loading ? (
@@ -214,7 +204,7 @@ export default function FamilyPage() {
                           <span className="font-mono text-base font-bold tracking-[0.14em] text-foreground">
                             {inv.code}
                           </span>
-                          <p className="text-[11px] text-muted-foreground mt-0.5">
+                          <p className="mt-0.5 text-[11px] text-muted-foreground">
                             HSD: {new Date(inv.expiresAt).toLocaleDateString("vi-VN")}
                           </p>
                         </div>

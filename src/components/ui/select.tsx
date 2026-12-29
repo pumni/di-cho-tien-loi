@@ -1,11 +1,10 @@
 "use client";
 
-import * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const SelectRoot = SelectPrimitive.Root;
+const Select = SelectPrimitive.Root;
 const SelectGroup = SelectPrimitive.Group;
 const SelectValue = SelectPrimitive.Value;
 
@@ -21,17 +20,15 @@ function SelectTrigger({
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex w-full items-center justify-between gap-2 whitespace-nowrap border border-input bg-card text-foreground shadow-soft transition-colors outline-none cursor-pointer focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-50 data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
-        uiSize === "sm"
-          ? "h-8.5 rounded-lg px-2.5 text-xs"
-          : "h-9.5 rounded-xl px-3 text-sm",
+        "flex w-full cursor-pointer items-center justify-between gap-2 border border-input bg-card whitespace-nowrap text-foreground shadow-soft outline-hidden transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        uiSize === "sm" ? "h-8.5 rounded-lg px-2.5 text-xs" : "h-9.5 rounded-xl px-3 text-sm",
         className
       )}
       {...props}
     >
-      {children}
+      <span className="truncate">{children}</span>
       <SelectPrimitive.Icon>
-        <ChevronDown className="h-4 w-4 text-muted-foreground" />
+        <ChevronDown className="size-4 text-muted-foreground" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
@@ -41,17 +38,23 @@ function SelectContent({
   className,
   children,
   sideOffset = 4,
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props & {
   sideOffset?: number;
+  alignItemWithTrigger?: boolean;
 }) {
   return (
     <SelectPrimitive.Portal>
-      <SelectPrimitive.Positioner sideOffset={sideOffset} className="z-50">
+      <SelectPrimitive.Positioner
+        sideOffset={sideOffset}
+        alignItemWithTrigger={alignItemWithTrigger}
+        className="z-50"
+      >
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            "min-w-32 max-h-72 overflow-y-auto rounded-xl border border-border-subtle bg-popover p-1 text-popover-foreground shadow-elevated outline-none transition-all duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
+            "max-h-72 min-w-(--anchor-width) overflow-y-auto rounded-xl border border-border-subtle bg-popover p-1 text-popover-foreground shadow-elevated outline-hidden transition-all duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
             className
           )}
           {...props}
@@ -63,33 +66,22 @@ function SelectContent({
   );
 }
 
-function SelectItem({
-  className,
-  children,
-  ...props
-}: SelectPrimitive.Item.Props) {
+function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Props) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex w-full cursor-pointer select-none items-center rounded-md py-1.5 pl-2.5 pr-8 text-sm outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
+        "relative flex w-full cursor-pointer items-center rounded-md py-1.5 pr-8 pl-2.5 text-sm outline-hidden select-none data-disabled:pointer-events-none data-disabled:opacity-50 data-highlighted:bg-accent data-highlighted:text-accent-foreground",
         className
       )}
       {...props}
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
-      <SelectPrimitive.ItemIndicator className="absolute right-2 flex h-4 w-4 items-center justify-center text-primary">
-        <Check className="h-3.5 w-3.5" />
+      <SelectPrimitive.ItemIndicator className="absolute right-2 flex size-4 items-center justify-center text-primary">
+        <Check className="size-3.5" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );
 }
 
-export {
-  SelectRoot,
-  SelectGroup,
-  SelectValue,
-  SelectTrigger,
-  SelectContent,
-  SelectItem,
-};
+export { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue };

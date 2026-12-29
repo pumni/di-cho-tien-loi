@@ -3,7 +3,9 @@
 Ứng dụng web fullstack hỗ trợ lập danh sách mua sắm gia đình, quản lý thực phẩm tủ lạnh (cảnh báo hạn dùng trước 3 ngày), lên kế hoạch bữa ăn tuần, **gợi ý món ăn thông minh bằng Gemini AI** (kèm hậu xử lý đối chiếu kho thực tế, lọc dị ứng cứng & fallback rule-based) và báo cáo thống kê giảm lãng phí.
 
 ## Tech Stack
-- **Runtime / Package Manager:** Bun + TypeScript
+
+- **Runtime / Package Manager:** Bun + TypeScript 7
+- **Lint / Format:** Biome 2 (`biome.json`)
 - **Framework:** Next.js 16 (App Router, Turbopack)
 - **UI:** Tailwind CSS v4 + shadcn/ui (Base UI, `base-nova`) + Lucide Icons + Recharts 3
 - **Database:** PostgreSQL 16 + Drizzle ORM (lược đồ chuẩn hóa 3NF)
@@ -12,52 +14,65 @@
 ## Hướng dẫn cài đặt & chạy nhanh
 
 ### 1. Cài đặt dependencies
+
 ```bash
 bun install
 ```
 
 ### 2. Tạo file cấu hình `.env`
+
 Sao chép từ tệp mẫu:
+
 ```bash
 cp .env.example .env
 ```
 Cập nhật các biến quan trọng trong `.env`:
+
 - `DATABASE_URL`: chuỗi kết nối PostgreSQL
 - `AUTH_SECRET`: chuỗi bí mật ngẫu nhiên (≥ 32 ký tự)
 - `GEMINI_API_KEY`: API key Google Gemini (để trống nếu muốn thử nghiệm chế độ **Rule-based Fallback**)
 
 ### 3. Khởi động PostgreSQL (qua Docker Compose)
+
 ```bash
 docker compose up -d
 ```
 
 ### 4. Đẩy lược đồ CSDL & nạp dữ liệu mẫu (seed)
+
 ```bash
 bun run db:push
 bun run db:seed
 ```
 
 Tài khoản mẫu sau khi seed:
-| Vai trò | Email | Mật khẩu |
-|---|---|---|
-| Owner (Chủ hộ) | `demo@dichotienloi.local` | `Demo@123` |
-| Member (Thành viên) | `member@dichotienloi.local` | `Demo@123` |
-| Admin (Quản trị) | `admin@dichotienloi.local` | `Admin@123` |
+
+| Vai trò             | Email                       | Mật khẩu    |
+| ------------------- | --------------------------- | ----------- |
+| Owner (Chủ hộ)      | `demo@dichotienloi.local`   | `Demo@123`  |
+| Member (Thành viên) | `member@dichotienloi.local` | `Demo@123`  |
+| Admin (Quản trị)    | `admin@dichotienloi.local`  | `Admin@123` |
 
 ### 5. Chạy ứng dụng
+
 ```bash
 bun run dev
 ```
 Mở trình duyệt tại `http://localhost:3000`.
 
 ## Lệnh hữu ích
+
 ```bash
-bun run typecheck   # Kiểm tra TypeScript strict
-bun test            # Chạy unit test (logic đổi đơn vị, hậu xử lý AI, fallback)
+bun run typecheck   # Kiểm tra TypeScript 7 strict
+bun run lint        # Kiểm tra lint, format & Tailwind class order (Biome 2)
+bun run format      # Định dạng code tự động (Biome 2)
+bun run check       # Chạy typecheck + lint
+bun test            # Chạy unit & integration test (tự skip integration nếu không có DB)
 bun run build       # Build production Next.js
 ```
 
 ## Bộ tài liệu dự án (D1–D6)
+
 - [D1 — Đặc tả yêu cầu & Phân tích](./docs/D1/00-tong-quan-du-an.md)
 - [D2 — Thiết kế hệ thống](./docs/D2/01-kien-truc-phan-mem.md)
 - [D4 — Kế hoạch kiểm thử & Kết quả](./docs/D4/test-plan-va-ket-qua.md)

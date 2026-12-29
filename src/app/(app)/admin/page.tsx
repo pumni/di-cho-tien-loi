@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   FolderOpen,
@@ -11,33 +10,8 @@ import {
   Trash2,
   Users,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Alert,
-  Avatar,
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  Input,
-  KpiValue,
-  Label,
-  PageHeader,
-  Select,
-  Skeleton,
-  Textarea,
-  toast,
-} from "@/components/ui/primitives";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { useCallback, useEffect, useState } from "react";
+import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -48,6 +22,31 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { KpiValue, PageHeader } from "@/components/ui/page-header";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 
 interface Metrics {
   totalUsers: number;
@@ -96,16 +95,10 @@ export default function AdminPage() {
         fetch("/api/admin/categories"),
       ]);
       if (mRes.status === 403 || uRes.status === 403) {
-        setError(
-          "Bạn không có quyền truy cập trang quản trị (cần vai trò quản trị viên)."
-        );
+        setError("Bạn không có quyền truy cập trang quản trị (cần vai trò quản trị viên).");
         return;
       }
-      const [mJson, uJson, cJson] = await Promise.all([
-        mRes.json(),
-        uRes.json(),
-        cRes.json(),
-      ]);
+      const [mJson, uJson, cJson] = await Promise.all([mRes.json(), uRes.json(), cRes.json()]);
       setMetrics(mJson.data);
       setUsers(uJson.data);
       setCategories(cJson.data ?? []);
@@ -213,8 +206,7 @@ export default function AdminPage() {
     } else {
       setDeleteCat(null);
       toast.error(
-        json?.error?.message ??
-          "Không thể xóa danh mục (có thể đang được thực phẩm tham chiếu)."
+        json?.error?.message ?? "Không thể xóa danh mục (có thể đang được thực phẩm tham chiếu)."
       );
     }
   }
@@ -231,7 +223,7 @@ export default function AdminPage() {
       />
 
       {/* Metrics */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
@@ -297,10 +289,7 @@ export default function AdminPage() {
             {loading ? (
               <Skeleton className="h-8 w-28" />
             ) : (
-              <p
-                className="text-2xl font-bold tracking-tight tabular-nums text-foreground"
-                style={{ fontFamily: "var(--font-heading)" }}
-              >
+              <p className="font-heading text-2xl font-bold tracking-tight text-foreground tabular-nums">
                 {metrics?.aiCalls.gemini ?? 0} / {metrics?.aiCalls.cache ?? 0} /{" "}
                 {metrics?.aiCalls.fallback ?? 0}
               </p>
@@ -327,7 +316,7 @@ export default function AdminPage() {
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-border-subtle text-left text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <tr className="border-b border-border-subtle text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                   <th className="py-2.5 pr-4">Người dùng</th>
                   <th className="py-2.5 pr-4">Email</th>
                   <th className="py-2.5 pr-4">Vai trò</th>
@@ -337,7 +326,7 @@ export default function AdminPage() {
               </thead>
               <tbody className="divide-y divide-border-subtle">
                 {users.map((u) => (
-                  <tr key={u.id} className="hover:bg-surface-sunken/35 transition-colors">
+                  <tr key={u.id} className="transition-colors hover:bg-surface-sunken/35">
                     <td className="py-3 pr-4">
                       <div className="flex items-center gap-2.5">
                         <Avatar
@@ -345,7 +334,7 @@ export default function AdminPage() {
                           size="sm"
                           tone={u.role === "admin" ? "warm" : "primary"}
                         />
-                        <span className="font-semibold text-foreground whitespace-nowrap">
+                        <span className="font-semibold whitespace-nowrap text-foreground">
                           {u.fullName}
                         </span>
                       </div>
@@ -353,19 +342,31 @@ export default function AdminPage() {
                     <td className="py-3 pr-4 text-muted-foreground">{u.email}</td>
                     <td className="py-3 pr-4">
                       <Select
-                        uiSize="sm"
-                        className="w-36"
-                        aria-label={`Vai trò của ${u.fullName}`}
                         value={u.role}
-                        onChange={(e) =>
+                        items={{
+                          owner: "Chủ hộ",
+                          member: "Thành viên",
+                          admin: "Quản trị viên",
+                        }}
+                        onValueChange={(val) => {
+                          if (!val) return;
                           updateUser(u.id, {
-                            role: e.target.value as "owner" | "member" | "admin",
-                          })
-                        }
+                            role: val as "owner" | "member" | "admin",
+                          });
+                        }}
                       >
-                        <option value="owner">Chủ hộ</option>
-                        <option value="member">Thành viên</option>
-                        <option value="admin">Quản trị viên</option>
+                        <SelectTrigger
+                          uiSize="sm"
+                          className="w-36"
+                          aria-label={`Vai trò của ${u.fullName}`}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="owner">Chủ hộ</SelectItem>
+                          <SelectItem value="member">Thành viên</SelectItem>
+                          <SelectItem value="admin">Quản trị viên</SelectItem>
+                        </SelectContent>
                       </Select>
                     </td>
                     <td className="py-3 pr-4">
@@ -401,7 +402,7 @@ export default function AdminPage() {
         <CardContent className="space-y-4">
           <form
             onSubmit={createCategory}
-            className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3"
+            className="grid grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3 sm:grid-cols-12"
           >
             <Input
               className="sm:col-span-3"
@@ -430,11 +431,7 @@ export default function AdminPage() {
               onChange={(e) => setCatDays(e.target.value)}
               title="Hạn dùng mặc định (ngày)"
             />
-            <Button
-              type="submit"
-              className="sm:col-span-2"
-              disabled={creatingCat}
-            >
+            <Button type="submit" className="sm:col-span-2" disabled={creatingCat}>
               <Plus className="h-4 w-4" />
               Thêm
             </Button>
@@ -454,19 +451,17 @@ export default function AdminPage() {
               description="Thêm danh mục đầu tiên để phân loại thực phẩm."
             />
           ) : (
-            <ul className="divide-y divide-border-subtle rounded-2xl border border-border-subtle overflow-hidden">
+            <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
               {categories.map((c) => (
                 <li
                   key={c.id}
-                  className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-card hover:bg-surface-sunken/35 transition-colors"
+                  className="flex flex-col gap-2 bg-card px-4 py-3 transition-colors hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-foreground">{c.name}</p>
-                    <p className="text-xs text-muted-foreground leading-relaxed">
-                      {c.storageTip}
-                    </p>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{c.storageTip}</p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex shrink-0 items-center gap-2">
                     <Badge variant="muted" className="tabular-nums">
                       Mặc định {c.defaultShelfLifeDays} ngày
                     </Badge>
@@ -483,7 +478,7 @@ export default function AdminPage() {
                       size="icon-sm"
                       aria-label={`Xóa danh mục ${c.name}`}
                       onClick={() => setDeleteCat(c)}
-                      className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                      className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                     >
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -496,10 +491,7 @@ export default function AdminPage() {
       </Card>
 
       {/* Dialog: Sửa danh mục */}
-      <Dialog
-        open={editCat !== null}
-        onOpenChange={(open) => !open && setEditCat(null)}
-      >
+      <Dialog open={editCat !== null} onOpenChange={(open) => !open && setEditCat(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Sửa danh mục thực phẩm</DialogTitle>
@@ -539,11 +531,7 @@ export default function AdminPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditCat(null)}
-              >
+              <Button type="button" variant="outline" onClick={() => setEditCat(null)}>
                 Hủy
               </Button>
               <Button type="submit" disabled={savingCat}>
@@ -555,23 +543,18 @@ export default function AdminPage() {
       </Dialog>
 
       {/* AlertDialog: Xác nhận xóa danh mục */}
-      <AlertDialog
-        open={deleteCat !== null}
-        onOpenChange={(open) => !open && setDeleteCat(null)}
-      >
+      <AlertDialog open={deleteCat !== null} onOpenChange={(open) => !open && setDeleteCat(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Xóa danh mục thực phẩm?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn chắc chắn muốn xóa danh mục &ldquo;{deleteCat?.name}&rdquo;? Thao
-              tác có thể bị từ chối nếu đang có thực phẩm sử dụng danh mục này.
+              Bạn chắc chắn muốn xóa danh mục &ldquo;{deleteCat?.name}&rdquo;? Thao tác có thể bị từ
+              chối nếu đang có thực phẩm sử dụng danh mục này.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDeleteCategory}>
-              Xóa danh mục
-            </AlertDialogAction>
+            <AlertDialogAction onClick={confirmDeleteCategory}>Xóa danh mục</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

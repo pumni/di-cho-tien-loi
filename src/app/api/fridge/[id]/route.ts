@@ -9,14 +9,14 @@ const patchFridgeSchema = z.object({
   itemName: z.string().min(1).max(140).optional(),
   quantity: z.coerce.number().min(0).optional(),
   storageLocation: z.enum(["cooler", "freezer", "pantry"]).optional(),
-  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  expiryDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   reason: z.string().max(255).optional(),
 });
 
-export async function PATCH(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(req: Request, context: RouteContext<"/api/fridge/[id]">) {
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
@@ -84,10 +84,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(_req: Request, context: RouteContext<"/api/fridge/[id]">) {
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;

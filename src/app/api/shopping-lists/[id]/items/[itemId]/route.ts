@@ -13,11 +13,7 @@ const patchItemSchema = z.object({
   note: z.string().max(255).nullable().optional(),
 });
 
-async function assertListOwnership(
-  listId: string,
-  householdId: string,
-  userId: string
-) {
+async function assertListOwnership(listId: string, householdId: string, userId: string) {
   const [list] = await db
     .select({
       id: shoppingLists.id,
@@ -29,17 +25,13 @@ async function assertListOwnership(
     .limit(1);
   if (!list) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
   if (!list.isShared && list.createdBy !== userId) {
-    throw new AppError(
-      403,
-      "FORBIDDEN",
-      "Danh sách mua sắm này đang ở chế độ riêng tư."
-    );
+    throw new AppError(403, "FORBIDDEN", "Danh sách mua sắm này đang ở chế độ riêng tư.");
   }
 }
 
 export async function PATCH(
   req: Request,
-  context: { params: Promise<{ id: string; itemId: string }> }
+  context: RouteContext<"/api/shopping-lists/[id]/items/[itemId]">
 ) {
   try {
     const auth = await requireHousehold();
@@ -97,7 +89,7 @@ export async function PATCH(
 
 export async function DELETE(
   _req: Request,
-  context: { params: Promise<{ id: string; itemId: string }> }
+  context: RouteContext<"/api/shopping-lists/[id]/items/[itemId]">
 ) {
   try {
     const auth = await requireHousehold();

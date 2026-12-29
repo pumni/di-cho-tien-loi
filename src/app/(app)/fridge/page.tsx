@@ -1,26 +1,10 @@
 "use client";
 
+import { Info, Plus, Refrigerator, Search, Trash2, Utensils } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  Info,
-  Plus,
-  Refrigerator,
-  Search,
-  Trash2,
-  Utensils,
-} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Badge,
-  Card,
-  EmptyState,
-  Input,
-  Label,
-  PageHeader,
-  Select,
-  Skeleton,
-  toast,
-} from "@/components/ui/primitives";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -28,13 +12,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
 import {
-  addDaysISO,
-  cn,
-  formatDateISO,
-  formatDateVN,
-  formatQuantity,
-} from "@/lib/utils";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
+import { addDaysISO, cn, formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
 
 interface FridgeItem {
   id: string;
@@ -83,9 +74,7 @@ export default function FridgePage() {
   const [categoryId, setCategoryId] = useState("");
   const [unitId, setUnitId] = useState("");
   const [storageLocation, setStorageLocation] = useState("cooler");
-  const [expiryDate, setExpiryDate] = useState(
-    addDaysISO(formatDateISO(new Date()), 5)
-  );
+  const [expiryDate, setExpiryDate] = useState(addDaysISO(formatDateISO(new Date()), 5));
 
   // Action dialogs
   const [consumeTarget, setConsumeTarget] = useState<FridgeItem | null>(null);
@@ -285,9 +274,9 @@ export default function FridgePage() {
 
       {/* Search & Filters — clean single toolbar */}
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col sm:flex-row gap-2.5">
+        <div className="flex flex-col gap-2.5 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="pl-9"
               aria-label="Tìm thực phẩm theo tên"
@@ -297,16 +286,25 @@ export default function FridgePage() {
             />
           </div>
           <Select
-            className="sm:w-52"
-            aria-label="Lọc theo vị trí ngăn tủ"
             value={locationFilter}
-            onChange={(e) => setLocationFilter(e.target.value)}
+            items={locationChips.map((chip) => ({
+              value: chip.key,
+              label: `${chip.label} (${chip.count})`,
+            }))}
+            onValueChange={(val) => {
+              if (val) setLocationFilter(val);
+            }}
           >
-            {locationChips.map((chip) => (
-              <option key={chip.key} value={chip.key}>
-                {chip.label} ({chip.count})
-              </option>
-            ))}
+            <SelectTrigger className="sm:w-52" aria-label="Lọc theo vị trí ngăn tủ">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {locationChips.map((chip) => (
+                <SelectItem key={chip.key} value={chip.key}>
+                  {chip.label} ({chip.count})
+                </SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
 
@@ -319,7 +317,7 @@ export default function FridgePage() {
                 type="button"
                 onClick={() => setExpiryFilter(chip.key)}
                 className={cn(
-                  "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                  "cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors",
                   active
                     ? "border-primary/25 bg-secondary text-secondary-foreground"
                     : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
@@ -336,8 +334,8 @@ export default function FridgePage() {
       {loading ? (
         <Card className="divide-y divide-border-subtle">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="p-4 flex items-center justify-between gap-4">
-              <div className="space-y-2 flex-1">
+            <div key={i} className="flex items-center justify-between gap-4 p-4">
+              <div className="flex-1 space-y-2">
                 <Skeleton className="h-4 w-44" />
                 <Skeleton className="h-3 w-64" />
               </div>
@@ -389,29 +387,25 @@ export default function FridgePage() {
               return (
                 <li
                   key={item.id}
-                  className="px-4 py-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 transition-colors hover:bg-surface-sunken/35"
+                  className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between sm:px-5"
                 >
                   {/* Item info */}
                   <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "h-2 w-2 rounded-full shrink-0",
-                          isExpired
-                            ? "bg-destructive"
-                            : isExpiring
-                              ? "bg-warning"
-                              : "bg-success/60"
+                          "h-2 w-2 shrink-0 rounded-full",
+                          isExpired ? "bg-destructive" : isExpiring ? "bg-warning" : "bg-success/60"
                         )}
                       />
-                      <p className="font-semibold text-sm sm:text-[15px] text-foreground">
+                      <p className="text-sm font-semibold text-foreground sm:text-[15px]">
                         {item.itemName}
                       </p>
                       {(isExpired || isExpiring) && (
                         <Badge
                           variant={isExpired ? "danger" : "warning"}
-                          className="tabular-nums text-[11px] py-0 px-2"
+                          className="px-2 py-0 text-[11px] tabular-nums"
                         >
                           {item.daysLeft < 0
                             ? `Quá hạn ${Math.abs(item.daysLeft)} ngày`
@@ -427,25 +421,21 @@ export default function FridgePage() {
                       )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground pl-4">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 text-xs text-muted-foreground">
                       <span>{item.categoryName}</span>
                       <span aria-hidden="true">·</span>
-                      <span>
-                        {locationLabel[item.storageLocation] ?? item.storageLocation}
-                      </span>
+                      <span>{locationLabel[item.storageLocation] ?? item.storageLocation}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">
-                        HSD {formatDateVN(item.expiryDate)}
-                      </span>
+                      <span className="tabular-nums">HSD {formatDateVN(item.expiryDate)}</span>
                       <button
                         type="button"
                         onClick={() => setTipTarget(item)}
-                        className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors cursor-pointer ml-1"
+                        className="ml-1 inline-flex cursor-pointer items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
                         title={item.storageTip}
                         aria-label={`Xem mẹo bảo quản ${item.itemName}`}
                       >
                         <Info className="h-3.5 w-3.5" />
-                        <span className="hidden md:inline underline decoration-border underline-offset-2">
+                        <span className="hidden underline decoration-border underline-offset-2 md:inline">
                           Bảo quản
                         </span>
                       </button>
@@ -453,16 +443,12 @@ export default function FridgePage() {
                   </div>
 
                   {/* Quantity + actions */}
-                  <div className="flex items-center justify-between sm:justify-end gap-3 pl-4 sm:pl-0 shrink-0">
+                  <div className="flex shrink-0 items-center justify-between gap-3 pl-4 sm:justify-end sm:pl-0">
                     <span className="text-sm font-semibold text-foreground tabular-nums sm:min-w-[84px] sm:text-right">
                       {formatQuantity(item.quantity)} {item.unitLabel}
                     </span>
                     <div className="flex items-center gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => openConsumeDialog(item)}
-                      >
+                      <Button size="sm" variant="outline" onClick={() => openConsumeDialog(item)}>
                         <Utensils className="h-3.5 w-3.5" />
                         Đã dùng
                       </Button>
@@ -472,7 +458,7 @@ export default function FridgePage() {
                         onClick={() => setWasteTarget(item)}
                         aria-label={`Bỏ đi ${item.itemName}`}
                         title="Đánh dấu lãng phí / bỏ đi"
-                        className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                        className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -486,25 +472,19 @@ export default function FridgePage() {
       )}
 
       {/* Dialog: Mẹo bảo quản */}
-      <Dialog
-        open={tipTarget !== null}
-        onOpenChange={(open) => !open && setTipTarget(null)}
-      >
+      <Dialog open={tipTarget !== null} onOpenChange={(open) => !open && setTipTarget(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Mẹo bảo quản · {tipTarget?.itemName}</DialogTitle>
             <DialogDescription>
               {tipTarget
                 ? `${tipTarget.categoryName} · ${
-                    locationLabel[tipTarget.storageLocation] ??
-                    tipTarget.storageLocation
+                    locationLabel[tipTarget.storageLocation] ?? tipTarget.storageLocation
                   }`
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          <p className="text-sm text-foreground leading-relaxed">
-            {tipTarget?.storageTip}
-          </p>
+          <p className="text-sm leading-relaxed text-foreground">{tipTarget?.storageTip}</p>
           <div className="flex justify-end pt-2">
             <Button variant="outline" onClick={() => setTipTarget(null)}>
               Đóng
@@ -550,44 +530,69 @@ export default function FridgePage() {
               <div className="space-y-1.5">
                 <Label htmlFor="fridge-add-unit">Đơn vị</Label>
                 <Select
-                  id="fridge-add-unit"
                   value={unitId}
-                  onChange={(e) => setUnitId(e.target.value)}
+                  items={units.map((u) => ({ value: u.id, label: u.label }))}
+                  onValueChange={(val) => {
+                    if (val) setUnitId(val);
+                  }}
                 >
-                  {units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.label}
-                    </option>
-                  ))}
+                  <SelectTrigger id="fridge-add-unit">
+                    <SelectValue placeholder="Chọn đơn vị" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {units.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor="fridge-add-cat">Danh mục</Label>
                 <Select
-                  id="fridge-add-cat"
                   value={categoryId}
-                  onChange={(e) => setCategoryId(e.target.value)}
+                  items={categories.map((c) => ({ value: c.id, label: c.name }))}
+                  onValueChange={(val) => {
+                    if (val) setCategoryId(val);
+                  }}
                 >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                  <SelectTrigger id="fridge-add-cat">
+                    <SelectValue placeholder="Chọn danh mục" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
                 </Select>
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="fridge-add-loc">Vị trí bảo quản</Label>
                 <Select
-                  id="fridge-add-loc"
                   value={storageLocation}
-                  onChange={(e) => setStorageLocation(e.target.value)}
+                  items={{
+                    cooler: "Ngăn mát",
+                    freezer: "Ngăn đông",
+                    pantry: "Kệ khô",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setStorageLocation(val);
+                  }}
                 >
-                  <option value="cooler">Ngăn mát</option>
-                  <option value="freezer">Ngăn đông</option>
-                  <option value="pantry">Kệ khô</option>
+                  <SelectTrigger id="fridge-add-loc">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cooler">Ngăn mát</SelectItem>
+                    <SelectItem value="freezer">Ngăn đông</SelectItem>
+                    <SelectItem value="pantry">Kệ khô</SelectItem>
+                  </SelectContent>
                 </Select>
               </div>
             </div>
@@ -604,11 +609,7 @@ export default function FridgePage() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAddOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
                 Hủy
               </Button>
               <Button type="submit" disabled={adding}>
@@ -635,9 +636,7 @@ export default function FridgePage() {
           </DialogHeader>
           <form onSubmit={confirmConsume} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="consume-qty">
-                Số lượng sử dụng ({consumeTarget?.unitLabel})
-              </Label>
+              <Label htmlFor="consume-qty">Số lượng sử dụng ({consumeTarget?.unitLabel})</Label>
               <Input
                 id="consume-qty"
                 type="number"
@@ -649,11 +648,7 @@ export default function FridgePage() {
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setConsumeTarget(null)}
-              >
+              <Button type="button" variant="outline" onClick={() => setConsumeTarget(null)}>
                 Hủy
               </Button>
               <Button type="submit" disabled={consuming}>
@@ -665,10 +660,7 @@ export default function FridgePage() {
       </Dialog>
 
       {/* Dialog: Đánh dấu lãng phí */}
-      <Dialog
-        open={wasteTarget !== null}
-        onOpenChange={(open) => !open && setWasteTarget(null)}
-      >
+      <Dialog open={wasteTarget !== null} onOpenChange={(open) => !open && setWasteTarget(null)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Đánh dấu thực phẩm lãng phí</DialogTitle>
@@ -689,11 +681,7 @@ export default function FridgePage() {
               />
             </div>
             <div className="flex justify-end gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setWasteTarget(null)}
-              >
+              <Button type="button" variant="outline" onClick={() => setWasteTarget(null)}>
                 Hủy
               </Button>
               <Button type="submit" variant="destructive" disabled={wasting}>

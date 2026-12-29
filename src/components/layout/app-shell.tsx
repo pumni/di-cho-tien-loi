@@ -1,8 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   BookOpen,
@@ -18,8 +15,12 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import type { Route } from "next";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import { BrandLogo } from "@/components/brand/logo";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,7 +32,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { NotificationBell } from "@/components/layout/notification-bell";
+import { cn } from "@/lib/utils";
 
 interface NavUser {
   fullName: string;
@@ -40,10 +41,9 @@ interface NavUser {
 }
 
 interface NavItem {
-  href: string;
+  href: Route;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  accent?: "ai";
 }
 
 interface NavGroup {
@@ -113,13 +113,7 @@ function getCurrentRouteMeta(pathname: string) {
   return { group: "Không gian gia đình", title: "Đi Chợ Tiện Lợi" };
 }
 
-export function AppShell({
-  user,
-  children,
-}: {
-  user: NavUser;
-  children: React.ReactNode;
-}) {
+export function AppShell({ user, children }: { user: NavUser; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -139,31 +133,27 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-background">
+    <div className="flex min-h-screen flex-col bg-background md:flex-row">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-border-subtle bg-surface-sidebar">
-        <div className="flex items-center px-4 h-16 border-b border-border-subtle shrink-0">
+      <aside className="hidden border-r border-border-subtle bg-surface-sidebar md:fixed md:inset-y-0 md:flex md:w-64 md:flex-col">
+        <div className="flex h-16 shrink-0 items-center border-b border-border-subtle px-4">
           <Link
             href="/dashboard"
-            className="rounded-xl p-1 -ml-1 transition-opacity hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/35 outline-none"
+            className="-ml-1 rounded-xl p-1 transition-opacity outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/35"
           >
             <BrandLogo subtitle="Bếp thông minh & AI" />
           </Link>
         </div>
 
-        <nav
-          aria-label="Điều hướng chính"
-          className="flex-1 overflow-y-auto px-3 py-4 space-y-5"
-        >
+        <nav aria-label="Điều hướng chính" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
           {navGroups.map((group) => (
             <div key={group.label} className="space-y-1">
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+              <p className="px-3 pb-1 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
                 {group.label}
               </p>
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = isRouteActive(pathname, item.href);
-                const isAi = item.accent === "ai";
 
                 return (
                   <Link
@@ -177,13 +167,8 @@ export function AppShell({
                         : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
                     )}
                   >
-                    <Icon
-                      className={cn(
-                        "h-4.5 w-4.5 shrink-0",
-                        active && "text-primary"
-                      )}
-                    />
-                    <span className="truncate flex-1">{item.label}</span>
+                    <Icon className={cn("h-4.5 w-4.5 shrink-0", active && "text-primary")} />
+                    <span className="flex-1 truncate">{item.label}</span>
                   </Link>
                 );
               })}
@@ -191,8 +176,8 @@ export function AppShell({
           ))}
 
           {user.role === "admin" && (
-            <div className="space-y-1 pt-2 border-t border-border-subtle">
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted-foreground/80">
+            <div className="space-y-1 border-t border-border-subtle pt-2">
+              <p className="px-3 pb-1 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
                 Hệ thống
               </p>
               <Link
@@ -218,7 +203,7 @@ export function AppShell({
         </nav>
 
         {/* User footer card */}
-        <div className="p-3 border-t border-border-subtle shrink-0">
+        <div className="shrink-0 border-t border-border-subtle p-3">
           <div className="flex items-center gap-2.5 rounded-2xl border border-border-subtle bg-card p-2.5 shadow-soft">
             <Avatar
               name={user.fullName}
@@ -226,12 +211,10 @@ export function AppShell({
               tone={user.role === "admin" ? "warm" : "primary"}
             />
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold text-foreground leading-tight truncate">
+              <p className="truncate text-sm leading-tight font-semibold text-foreground">
                 {user.fullName}
               </p>
-              <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                {roleLabel}
-              </p>
+              <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{roleLabel}</p>
             </div>
             <Button
               variant="ghost"
@@ -239,7 +222,7 @@ export function AppShell({
               onClick={handleLogout}
               aria-label="Đăng xuất"
               title="Đăng xuất"
-              className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+              className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
             >
               <LogOut className="h-4 w-4" />
             </Button>
@@ -248,29 +231,24 @@ export function AppShell({
       </aside>
 
       {/* Main area */}
-      <div className="flex-1 md:pl-64 flex flex-col min-h-screen pb-20 md:pb-0">
+      <div className="flex min-h-screen flex-1 flex-col pb-20 md:pb-0 md:pl-64">
         {/* Desktop Topbar */}
-        <header className="hidden md:flex sticky top-0 z-30 h-16 items-center justify-between gap-4 border-b border-border bg-card px-6">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-medium text-muted-foreground">
-              {routeMeta.group}
-            </span>
-            <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 shrink-0" />
-            <span
-              className="text-sm font-semibold text-foreground truncate"
-              style={{ fontFamily: "var(--font-heading)" }}
-            >
+        <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-border bg-card px-6 md:flex">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-xs font-medium text-muted-foreground">{routeMeta.group}</span>
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+            <span className="truncate font-heading text-sm font-semibold text-foreground">
               {routeMeta.title}
             </span>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex shrink-0 items-center gap-2">
             <NotificationBell compact />
           </div>
         </header>
 
         {/* Mobile Header */}
-        <header className="md:hidden sticky top-0 z-30 flex items-center justify-between h-14 px-4 border-b border-border bg-card">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card px-4 md:hidden">
           <Link href="/dashboard" className="min-w-0">
             <BrandLogo size="sm" subtitle="" />
           </Link>
@@ -280,7 +258,7 @@ export function AppShell({
               type="button"
               onClick={() => setMoreOpen(true)}
               aria-label="Mở menu tài khoản và chức năng khác"
-              className="rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/35 cursor-pointer"
+              className="cursor-pointer rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/35"
             >
               <Avatar
                 name={user.fullName}
@@ -291,7 +269,7 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-5 md:px-6 md:py-7 max-w-6xl w-full mx-auto">
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-5 md:px-6 md:py-7">
           {children}
         </main>
       </div>
@@ -299,7 +277,7 @@ export function AppShell({
       {/* Mobile Bottom Nav */}
       <nav
         aria-label="Điều hướng di động"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 grid grid-cols-5 border-t border-border bg-card pb-safe"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-card pb-safe md:hidden"
       >
         {mobilePrimaryNav.map((item) => {
           const Icon = item.icon;
@@ -311,9 +289,7 @@ export function AppShell({
               aria-current={active ? "page" : undefined}
               className={cn(
                 "flex flex-col items-center justify-center gap-1 pt-2 pb-1 text-[11px] transition-colors",
-                active
-                  ? "text-primary font-semibold"
-                  : "text-muted-foreground font-medium"
+                active ? "font-semibold text-primary" : "font-medium text-muted-foreground"
               )}
             >
               <span
@@ -324,7 +300,7 @@ export function AppShell({
               >
                 <Icon className="h-4.5 w-4.5" />
               </span>
-              <span className="truncate max-w-full px-0.5">{item.label}</span>
+              <span className="max-w-full truncate px-0.5">{item.label}</span>
             </Link>
           );
         })}
@@ -334,10 +310,10 @@ export function AppShell({
           onClick={() => setMoreOpen(true)}
           aria-expanded={moreOpen}
           className={cn(
-            "flex flex-col items-center justify-center gap-1 pt-2 pb-1 text-[11px] transition-colors cursor-pointer",
+            "flex cursor-pointer flex-col items-center justify-center gap-1 pt-2 pb-1 text-[11px] transition-colors",
             isMoreRouteActive || moreOpen
-              ? "text-primary font-semibold"
-              : "text-muted-foreground font-medium"
+              ? "font-semibold text-primary"
+              : "font-medium text-muted-foreground"
           )}
         >
           <span
@@ -370,24 +346,20 @@ export function AppShell({
                 tone={user.role === "admin" ? "warm" : "primary"}
               />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-foreground truncate">
-                  {user.fullName}
-                </p>
-                <p className="text-xs text-muted-foreground truncate">
-                  {user.email}
-                </p>
+                <p className="truncate text-sm font-semibold text-foreground">{user.fullName}</p>
+                <p className="truncate text-xs text-muted-foreground">{user.email}</p>
               </div>
-              <Badge variant={user.role === "admin" ? "warm" : "default"}>
-                {roleLabel}
-              </Badge>
+              <Badge variant={user.role === "admin" ? "warm" : "default"}>{roleLabel}</Badge>
             </div>
 
             {/* Secondary routes grid */}
             <div className="grid grid-cols-2 gap-2">
-              {[
-                { href: "/ai-suggest", label: "Gợi ý AI", icon: Sparkles },
-                ...mobileSecondaryNav,
-              ].map((item) => {
+              {(
+                [
+                  { href: "/ai-suggest", label: "Gợi ý AI", icon: Sparkles },
+                  ...mobileSecondaryNav,
+                ] satisfies NavItem[]
+              ).map((item) => {
                 const Icon = item.icon;
                 const active = isRouteActive(pathname, item.href);
                 return (
@@ -427,7 +399,7 @@ export function AppShell({
 
             <Button
               variant="outline"
-              className="w-full justify-center text-destructive border-destructive/25 hover:bg-destructive-subtle"
+              className="w-full justify-center border-destructive/25 text-destructive hover:bg-destructive-subtle"
               onClick={handleLogout}
             >
               <LogOut className="h-4 w-4" />

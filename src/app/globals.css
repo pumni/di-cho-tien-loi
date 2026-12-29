@@ -17,7 +17,7 @@
   /* Brand — Forest & Herb Green */
   --primary: oklch(0.46 0.135 148);
   --primary-foreground: oklch(0.992 0.004 120);
-  --primary-hover: oklch(0.40 0.128 148);
+  --primary-hover: oklch(0.4 0.128 148);
   --secondary: oklch(0.942 0.036 142);
   --secondary-foreground: oklch(0.29 0.085 148);
   --muted: oklch(0.95 0.012 102);
@@ -47,7 +47,7 @@
   --warning-subtle: oklch(0.966 0.042 82);
 
   /* Storage locations */
-  --storage-cooler: oklch(0.50 0.115 228);
+  --storage-cooler: oklch(0.5 0.115 228);
   --storage-cooler-subtle: oklch(0.952 0.028 224);
   --storage-freezer: oklch(0.48 0.125 252);
   --storage-freezer-subtle: oklch(0.948 0.032 248);
@@ -69,8 +69,8 @@
 
   /* Minimal, honest elevation shadows (no foggy SaaS blur) */
   --shadow-soft: 0 1px 2px 0 oklch(0.26 0.03 120 / 0.04);
-  --shadow-card: 0 1px 2px 0 oklch(0.26 0.03 120 / 0.04);
-  --shadow-elevated: 0 10px 28px -12px oklch(0.22 0.03 130 / 0.14), 0 2px 6px -2px oklch(0.22 0.03 130 / 0.05);
+  --shadow-elevated:
+    0 10px 28px -12px oklch(0.22 0.03 130 / 0.14), 0 2px 6px -2px oklch(0.22 0.03 130 / 0.05);
 }
 
 @theme inline {
@@ -129,7 +129,6 @@
   --radius-2xl: calc(var(--radius) + 8px);
 
   --shadow-soft: var(--shadow-soft);
-  --shadow-card: var(--shadow-card);
   --shadow-elevated: var(--shadow-elevated);
 
   --font-sans: var(--font-inter), system-ui, -apple-system, sans-serif;
@@ -142,8 +141,13 @@
   }
 
   html {
-    scroll-behavior: smooth;
     color-scheme: light;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
   }
 
   body {
@@ -163,24 +167,6 @@
   }
 }
 
-@layer utilities {
-  .surface-glass {
-    background-color: var(--card);
-  }
-
-  .shadow-soft {
-    box-shadow: var(--shadow-soft);
-  }
-
-  .shadow-card {
-    box-shadow: var(--shadow-card);
-  }
-
-  .shadow-elevated {
-    box-shadow: var(--shadow-elevated);
-  }
-
-  .pb-safe {
-    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-  }
+@utility pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }

@@ -1,4 +1,4 @@
-import { eq, gt, and } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { householdInvites, householdMembers } from "@/db/schema";
@@ -18,12 +18,7 @@ export async function POST(req: Request) {
     const [invite] = await db
       .select()
       .from(householdInvites)
-      .where(
-        and(
-          eq(householdInvites.code, code),
-          gt(householdInvites.expiresAt, new Date())
-        )
-      )
+      .where(and(eq(householdInvites.code, code), gt(householdInvites.expiresAt, new Date())))
       .limit(1);
 
     if (!invite) {

@@ -4,10 +4,7 @@ import { favoriteRecipes } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
 
-export async function POST(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(_req: Request, context: RouteContext<"/api/recipes/[id]/favorite">) {
   try {
     const auth = await requireAuth();
     const { id } = await context.params;
@@ -15,17 +12,13 @@ export async function POST(
     const [existing] = await db
       .select()
       .from(favoriteRecipes)
-      .where(
-        and(eq(favoriteRecipes.userId, auth.userId), eq(favoriteRecipes.recipeId, id))
-      )
+      .where(and(eq(favoriteRecipes.userId, auth.userId), eq(favoriteRecipes.recipeId, id)))
       .limit(1);
 
     if (existing) {
       await db
         .delete(favoriteRecipes)
-        .where(
-          and(eq(favoriteRecipes.userId, auth.userId), eq(favoriteRecipes.recipeId, id))
-        );
+        .where(and(eq(favoriteRecipes.userId, auth.userId), eq(favoriteRecipes.recipeId, id)));
       return jsonOk({ isFavorite: false });
     }
 

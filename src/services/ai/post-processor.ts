@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { normalizeText } from "@/lib/utils";
 import { UnitConverter } from "@/lib/units";
+import { normalizeText } from "@/lib/utils";
 import {
-  rawMealSuggestionSchema,
   type FridgeContextItem,
   type RawMealSuggestion,
+  rawMealSuggestionSchema,
   type VerifiedMealSuggestion,
 } from "./types";
 
@@ -99,8 +99,8 @@ export class RecommendationPostProcessor {
           ? Number(
               (
                 (s.ingredients.length -
-                  missingIngredients.filter((m) =>
-                    !availableIngredients.some((a) => a.name === m.name)
+                  missingIngredients.filter(
+                    (m) => !availableIngredients.some((a) => a.name === m.name)
                   ).length) /
                 s.ingredients.length
               ).toFixed(2)
@@ -126,9 +126,7 @@ export class RecommendationPostProcessor {
     suggestions: VerifiedMealSuggestion[],
     allergies: string[]
   ): VerifiedMealSuggestion[] {
-    const normalizedAllergies = allergies
-      .map((a) => normalizeText(a))
-      .filter((a) => a.length > 0);
+    const normalizedAllergies = allergies.map((a) => normalizeText(a)).filter((a) => a.length > 0);
 
     if (normalizedAllergies.length === 0) return suggestions;
 
@@ -140,9 +138,7 @@ export class RecommendationPostProcessor {
         ...s.missingIngredients.map((i) => normalizeText(i.name)),
       ];
 
-      return !normalizedAllergies.some((allergen) =>
-        haystacks.some((h) => h.includes(allergen))
-      );
+      return !normalizedAllergies.some((allergen) => haystacks.some((h) => h.includes(allergen)));
     });
   }
 }

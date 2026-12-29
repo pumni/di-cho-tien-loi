@@ -1,21 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { Save } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Input,
-  Label,
-  PageHeader,
   Select,
-  Skeleton,
-  toast,
-} from "@/components/ui/primitives";
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 const ALLERGY_PRESETS = [
@@ -29,14 +29,7 @@ const ALLERGY_PRESETS = [
   "đậu nành",
 ];
 
-const CUISINE_PRESETS = [
-  "Việt Nam",
-  "Nhật Bản",
-  "Hàn Quốc",
-  "Thái Lan",
-  "Âu",
-  "Chay",
-];
+const CUISINE_PRESETS = ["Việt Nam", "Nhật Bản", "Hàn Quốc", "Thái Lan", "Âu", "Chay"];
 
 const DIET_OPTIONS = [
   { value: "balanced", label: "Cân bằng (Mặc định)" },
@@ -115,7 +108,7 @@ export default function SettingsPage() {
   const cuisineTokens = parseList(favoriteCuisines).map((s) => s.toLowerCase());
 
   return (
-    <div className="space-y-6 max-w-2xl">
+    <div className="max-w-2xl space-y-6">
       <PageHeader
         title="Cài đặt hồ sơ ăn uống"
         description="Thông tin này được dùng làm ràng buộc khi AI gợi ý món ăn — dị ứng luôn là bộ lọc cứng không thể bỏ qua."
@@ -139,9 +132,7 @@ export default function SettingsPage() {
             <form onSubmit={save} className="space-y-5">
               {/* Favorite Cuisines */}
               <div className="space-y-2">
-                <Label htmlFor="settings-cuisines">
-                  Ẩm thực / khẩu vị yêu thích
-                </Label>
+                <Label htmlFor="settings-cuisines">Ẩm thực / khẩu vị yêu thích</Label>
                 <Input
                   id="settings-cuisines"
                   value={favoriteCuisines}
@@ -155,13 +146,9 @@ export default function SettingsPage() {
                       <button
                         key={preset}
                         type="button"
-                        onClick={() =>
-                          setFavoriteCuisines((prev) =>
-                            toggleListToken(prev, preset)
-                          )
-                        }
+                        onClick={() => setFavoriteCuisines((prev) => toggleListToken(prev, preset))}
                         className={cn(
-                          "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                          "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                           active
                             ? "border-primary/30 bg-secondary text-secondary-foreground"
                             : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
@@ -192,11 +179,9 @@ export default function SettingsPage() {
                       <button
                         key={preset}
                         type="button"
-                        onClick={() =>
-                          setAllergies((prev) => toggleListToken(prev, preset))
-                        }
+                        onClick={() => setAllergies((prev) => toggleListToken(prev, preset))}
                         className={cn(
-                          "rounded-full border px-2.5 py-1 text-xs font-medium capitalize transition-colors cursor-pointer",
+                          "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium capitalize transition-colors",
                           active
                             ? "border-destructive/30 bg-destructive-subtle text-destructive"
                             : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
@@ -210,28 +195,38 @@ export default function SettingsPage() {
               </div>
 
               {/* Diet & Servings */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="settings-diet">Chế độ ăn</Label>
                   <Select
-                    id="settings-diet"
                     value={dietType}
-                    onChange={(e) => setDietType(e.target.value)}
+                    items={[
+                      ...(!DIET_OPTIONS.some((o) => o.value === dietType)
+                        ? [{ value: dietType, label: dietType }]
+                        : []),
+                      ...DIET_OPTIONS,
+                    ]}
+                    onValueChange={(val) => {
+                      if (val) setDietType(val);
+                    }}
                   >
-                    {!DIET_OPTIONS.some((o) => o.value === dietType) && (
-                      <option value={dietType}>{dietType}</option>
-                    )}
-                    {DIET_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
+                    <SelectTrigger id="settings-diet">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {!DIET_OPTIONS.some((o) => o.value === dietType) && (
+                        <SelectItem value={dietType}>{dietType}</SelectItem>
+                      )}
+                      {DIET_OPTIONS.map((opt) => (
+                        <SelectItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
                   </Select>
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="settings-servings">
-                    Số khẩu phần mặc định
-                  </Label>
+                  <Label htmlFor="settings-servings">Số khẩu phần mặc định</Label>
                   <Input
                     id="settings-servings"
                     type="number"

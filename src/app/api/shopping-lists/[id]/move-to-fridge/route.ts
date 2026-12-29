@@ -8,7 +8,10 @@ const moveSchema = z.object({
     .array(
       z.object({
         itemId: z.uuid(),
-        expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        expiryDate: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
         storageLocation: z.enum(["cooler", "freezer", "pantry"]).optional(),
       })
     )
@@ -18,7 +21,7 @@ const moveSchema = z.object({
 
 export async function POST(
   req: Request,
-  context: { params: Promise<{ id: string }> }
+  context: RouteContext<"/api/shopping-lists/[id]/move-to-fridge">
 ) {
   try {
     const auth = await requireHousehold();

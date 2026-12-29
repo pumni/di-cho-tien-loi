@@ -1,20 +1,20 @@
+import { sql } from "drizzle-orm";
 import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
   pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
   uuid,
   varchar,
-  text,
-  boolean,
-  integer,
-  numeric,
-  date,
-  timestamp,
-  jsonb,
-  primaryKey,
-  uniqueIndex,
-  index,
-  check,
 } from "drizzle-orm/pg-core";
-import { sql } from "drizzle-orm";
 
 // ------------------------------------------------------------
 // 1. Users, Preferences & Households
@@ -37,10 +37,7 @@ export const userPreferences = pgTable("user_preferences", {
     .array()
     .notNull()
     .default(sql`ARRAY['Việt Nam']::text[]`),
-  allergies: text("allergies")
-    .array()
-    .notNull()
-    .default(sql`ARRAY[]::text[]`),
+  allergies: text("allergies").array().notNull().default(sql`ARRAY[]::text[]`),
   dietType: varchar("diet_type", { length: 50 }).notNull().default("balanced"),
   defaultServings: integer("default_servings").notNull().default(2),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
@@ -125,10 +122,7 @@ export const ingredients = pgTable("ingredients", {
   defaultUnitId: uuid("default_unit_id")
     .notNull()
     .references(() => units.id, { onDelete: "restrict" }),
-  aliases: text("aliases")
-    .array()
-    .notNull()
-    .default(sql`ARRAY[]::text[]`),
+  aliases: text("aliases").array().notNull().default(sql`ARRAY[]::text[]`),
   isVerified: boolean("is_verified").notNull().default(true),
 });
 
@@ -204,20 +198,14 @@ export const fridgeItems = pgTable(
     unitId: uuid("unit_id")
       .notNull()
       .references(() => units.id, { onDelete: "restrict" }),
-    storageLocation: varchar("storage_location", { length: 20 })
-      .notNull()
-      .default("cooler"), // cooler | freezer | pantry
+    storageLocation: varchar("storage_location", { length: 20 }).notNull().default("cooler"), // cooler | freezer | pantry
     purchasedDate: date("purchased_date").notNull(),
     expiryDate: date("expiry_date").notNull(),
     status: varchar("status", { length: 20 }).notNull().default("active"), // active | consumed | wasted
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [
-    index("idx_fridge_household_status_expiry").on(
-      t.householdId,
-      t.status,
-      t.expiryDate
-    ),
+    index("idx_fridge_household_status_expiry").on(t.householdId, t.status, t.expiryDate),
     check("chk_fridge_qty_non_negative", sql`${t.quantity} >= 0`),
   ]
 );
@@ -250,13 +238,7 @@ export const inventoryTransactions = pgTable(
     reason: varchar("reason", { length: 255 }),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [
-    index("idx_inventory_tx_household_type_date").on(
-      t.householdId,
-      t.txType,
-      t.occurredAt
-    ),
-  ]
+  (t) => [index("idx_inventory_tx_household_type_date").on(t.householdId, t.txType, t.occurredAt)]
 );
 
 // ------------------------------------------------------------
@@ -269,14 +251,8 @@ export const recipes = pgTable("recipes", {
   instructions: text("instructions").notNull(),
   prepMinutes: integer("prep_minutes").notNull().default(30),
   servings: integer("servings").notNull().default(2),
-  cuisineTags: text("cuisine_tags")
-    .array()
-    .notNull()
-    .default(sql`ARRAY['Việt Nam']::text[]`),
-  allergenTags: text("allergen_tags")
-    .array()
-    .notNull()
-    .default(sql`ARRAY[]::text[]`),
+  cuisineTags: text("cuisine_tags").array().notNull().default(sql`ARRAY['Việt Nam']::text[]`),
+  allergenTags: text("allergen_tags").array().notNull().default(sql`ARRAY[]::text[]`),
   isSystem: boolean("is_system").notNull().default(false),
   isApproved: boolean("is_approved").notNull().default(true),
   createdBy: uuid("created_by").references(() => users.id, {
@@ -389,9 +365,7 @@ export const aiRecommendationCache = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [
-    uniqueIndex("uq_ai_cache_household_hash").on(t.householdId, t.contextHash),
-  ]
+  (t) => [uniqueIndex("uq_ai_cache_household_hash").on(t.householdId, t.contextHash)]
 );
 
 export const aiCallLogs = pgTable("ai_call_logs", {

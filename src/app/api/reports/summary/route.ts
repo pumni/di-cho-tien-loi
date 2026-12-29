@@ -70,13 +70,9 @@ export async function GET(req: Request) {
       range,
       totals,
       wasteRate:
-        totals.purchase > 0
-          ? Number(((totals.waste / totals.purchase) * 100).toFixed(1))
-          : 0,
+        totals.purchase > 0 ? Number(((totals.waste / totals.purchase) * 100).toFixed(1)) : 0,
       byCategory: Array.from(byCategory.values()),
-      timeline: Array.from(byDate.values()).sort((a, b) =>
-        a.date.localeCompare(b.date)
-      ),
+      timeline: Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date)),
     });
   } catch (err) {
     return handleApiError(err);

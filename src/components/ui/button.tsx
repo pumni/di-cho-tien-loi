@@ -5,22 +5,17 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-150 outline-none select-none cursor-pointer active:scale-[0.98] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/35 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 disabled:pointer-events-none disabled:opacity-50 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "inline-flex shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl text-sm font-medium whitespace-nowrap outline-hidden transition-all duration-150 select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/35 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default:
-          "bg-primary text-primary-foreground shadow-soft hover:bg-primary-hover",
-        secondary:
-          "bg-secondary text-secondary-foreground hover:bg-accent",
-        warm:
-          "bg-warm text-warm-foreground shadow-soft hover:bg-warm/90",
-        ai:
-          "bg-primary text-primary-foreground shadow-soft hover:bg-primary-hover",
+        default: "bg-primary text-primary-foreground shadow-soft hover:bg-primary-hover",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-accent",
+        warm: "bg-warm text-warm-foreground shadow-soft hover:bg-warm/90",
+        ai: "bg-ai text-ai-foreground shadow-soft hover:bg-ai/90",
         outline:
-          "border border-border bg-card text-foreground shadow-soft hover:bg-surface-sunken hover:border-input",
-        ghost:
-          "text-foreground hover:bg-surface-sunken",
+          "border border-border bg-card text-foreground shadow-soft hover:border-input hover:bg-surface-sunken",
+        ghost: "text-foreground hover:bg-surface-sunken",
         destructive:
           "bg-destructive text-destructive-foreground shadow-soft hover:bg-destructive/90",
       },
@@ -40,9 +35,7 @@ const buttonVariants = cva(
   }
 );
 
-export interface ButtonProps
-  extends ButtonPrimitive.Props,
-    VariantProps<typeof buttonVariants> {}
+export interface ButtonProps extends ButtonPrimitive.Props, VariantProps<typeof buttonVariants> {}
 
 export function Button({ className, variant, size, ...props }: ButtonProps) {
   return (

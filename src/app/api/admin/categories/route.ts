@@ -15,10 +15,7 @@ const createCatSchema = z.object({
 export async function GET() {
   try {
     await requireAdmin();
-    const rows = await db
-      .select()
-      .from(foodCategories)
-      .orderBy(asc(foodCategories.name));
+    const rows = await db.select().from(foodCategories).orderBy(asc(foodCategories.name));
     return jsonOk(rows);
   } catch (err) {
     return handleApiError(err);

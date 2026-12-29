@@ -1,12 +1,8 @@
 import { GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
-import { buildRecommendationPrompt } from "../prompt-builder";
 import { RecommendationPostProcessor } from "../post-processor";
-import type {
-  IRecommendationStrategy,
-  RawMealSuggestion,
-  RecommendationContext,
-} from "../types";
+import { buildRecommendationPrompt } from "../prompt-builder";
+import type { IRecommendationStrategy, RawMealSuggestion, RecommendationContext } from "../types";
 
 const MEAL_SUGGESTIONS_JSON_SCHEMA = {
   type: "array",

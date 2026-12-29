@@ -1,15 +1,16 @@
-import { Card, CardContent, CardHeader, Skeleton } from "@/components/ui/primitives";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 
 export default function AppLoading() {
   return (
-    <div className="space-y-6" aria-busy="true" aria-label="Đang tải nội dung">
+    <output className="block space-y-6" aria-busy="true" aria-label="Đang tải nội dung">
       <div className="space-y-2.5">
         <Skeleton className="h-3 w-24 rounded-full" />
         <Skeleton className="h-8 w-64" />
         <Skeleton className="h-4 w-96 max-w-full" />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {[1, 2, 3].map((i) => (
           <Card key={i}>
             <CardHeader>
@@ -33,6 +34,6 @@ export default function AppLoading() {
           ))}
         </CardContent>
       </Card>
-    </div>
+    </output>
   );
 }

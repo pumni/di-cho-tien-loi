@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   Check,
@@ -16,27 +15,10 @@ import {
   Trash2,
   UtensilsCrossed,
 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  Input,
-  Label,
-  PageHeader,
-  Progress,
-  Select,
-  Skeleton,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  toast,
-} from "@/components/ui/primitives";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -44,13 +26,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
+import { Progress } from "@/components/ui/progress";
 import {
-  addDaysISO,
-  cn,
-  formatDateISO,
-  formatDateVN,
-  formatQuantity,
-} from "@/lib/utils";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { toast } from "@/components/ui/toast";
+import { addDaysISO, cn, formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
 
 interface MealEntry {
   id: string;
@@ -80,7 +71,12 @@ interface MissingItem {
 }
 
 const SLOTS = [
-  { key: "breakfast", label: "Bữa sáng", icon: Coffee, tone: "text-muted-foreground bg-surface-sunken" },
+  {
+    key: "breakfast",
+    label: "Bữa sáng",
+    icon: Coffee,
+    tone: "text-muted-foreground bg-surface-sunken",
+  },
   { key: "lunch", label: "Bữa trưa", icon: Sun, tone: "text-muted-foreground bg-surface-sunken" },
   { key: "dinner", label: "Bữa tối", icon: Moon, tone: "text-muted-foreground bg-surface-sunken" },
   { key: "snack", label: "Bữa phụ", icon: Cookie, tone: "text-muted-foreground bg-surface-sunken" },
@@ -94,15 +90,7 @@ const slotLabelMap: Record<string, string> = {
 };
 
 const weekdayShort = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
-const weekdayLong = [
-  "Chủ nhật",
-  "Thứ hai",
-  "Thứ ba",
-  "Thứ tư",
-  "Thứ năm",
-  "Thứ sáu",
-  "Thứ bảy",
-];
+const weekdayLong = ["Chủ nhật", "Thứ hai", "Thứ ba", "Thứ tư", "Thứ năm", "Thứ sáu", "Thứ bảy"];
 
 function getDateRange(startDate: string, endDate: string): string[] {
   const result: string[] = [];
@@ -145,10 +133,7 @@ export default function MealPlanPage() {
 
   const load = useCallback(async () => {
     try {
-      const [pRes, rRes] = await Promise.all([
-        fetch("/api/meal-plans"),
-        fetch("/api/recipes"),
-      ]);
+      const [pRes, rRes] = await Promise.all([fetch("/api/meal-plans"), fetch("/api/recipes")]);
       if (pRes.ok) {
         const pj = await pRes.json();
         setPlan(pj.data);
@@ -185,8 +170,7 @@ export default function MealPlanPage() {
 
   const totalEntries = plan?.entries.length ?? 0;
   const cookedEntries = plan?.entries.filter((e) => e.isCooked).length ?? 0;
-  const cookedPct =
-    totalEntries > 0 ? Math.round((cookedEntries / totalEntries) * 100) : 0;
+  const cookedPct = totalEntries > 0 ? Math.round((cookedEntries / totalEntries) * 100) : 0;
 
   function openAddDialog(presetDate?: string, presetSlot?: string) {
     setMealDate(presetDate ?? todayISO);
@@ -326,15 +310,13 @@ export default function MealPlanPage() {
 
       {/* Week progress summary */}
       <Card className="p-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-card text-primary shadow-soft shrink-0">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card text-primary shadow-soft">
               <CalendarDays className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-sm font-bold text-foreground">
-                Tiến độ thực đơn tuần này
-              </p>
+              <p className="text-sm font-bold text-foreground">Tiến độ thực đơn tuần này</p>
               <p className="text-xs text-muted-foreground tabular-nums">
                 {cookedEntries}/{totalEntries} món đã nấu xong
               </p>
@@ -347,17 +329,14 @@ export default function MealPlanPage() {
               variant={cookedPct === 100 && totalEntries > 0 ? "success" : "default"}
               aria-label="Tiến độ nấu ăn trong tuần"
             />
-            <span className="text-xs font-bold text-foreground tabular-nums shrink-0">
+            <span className="shrink-0 text-xs font-bold text-foreground tabular-nums">
               {cookedPct}%
             </span>
           </div>
         </div>
       </Card>
 
-      <Tabs
-        value={viewMode}
-        onValueChange={(val) => setViewMode(val as "calendar" | "list")}
-      >
+      <Tabs value={viewMode} onValueChange={(val) => setViewMode(val as "calendar" | "list")}>
         <div className="flex items-center justify-between gap-2">
           <TabsList>
             <TabsTrigger value="calendar">
@@ -386,7 +365,7 @@ export default function MealPlanPage() {
                       gridTemplateColumns: `112px repeat(${weekDates.length}, minmax(110px, 1fr))`,
                     }}
                   >
-                    <div className="p-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground flex items-center">
+                    <div className="flex items-center p-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
                       Buổi ăn
                     </div>
                     {weekDates.map((iso) => {
@@ -395,13 +374,13 @@ export default function MealPlanPage() {
                         <div
                           key={iso}
                           className={cn(
-                            "p-2.5 text-center border-l border-border-subtle",
+                            "border-l border-border-subtle p-2.5 text-center",
                             isToday && "bg-secondary/75"
                           )}
                         >
                           <p
                             className={cn(
-                              "text-[11px] font-semibold uppercase tracking-wider",
+                              "text-[11px] font-semibold tracking-wider uppercase",
                               isToday ? "text-primary" : "text-muted-foreground"
                             )}
                           >
@@ -409,7 +388,7 @@ export default function MealPlanPage() {
                           </p>
                           <p
                             className={cn(
-                              "text-xs font-bold mt-0.5 tabular-nums",
+                              "mt-0.5 text-xs font-bold tabular-nums",
                               isToday ? "text-primary" : "text-foreground"
                             )}
                           >
@@ -434,7 +413,7 @@ export default function MealPlanPage() {
                           gridTemplateColumns: `112px repeat(${weekDates.length}, minmax(110px, 1fr))`,
                         }}
                       >
-                        <div className="p-3 flex items-center gap-2 bg-card">
+                        <div className="flex items-center gap-2 bg-card p-3">
                           <span
                             className={cn(
                               "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
@@ -449,15 +428,14 @@ export default function MealPlanPage() {
                         </div>
 
                         {weekDates.map((iso) => {
-                          const cellEntries =
-                            entriesByCell.get(`${iso}__${slot.key}`) ?? [];
+                          const cellEntries = entriesByCell.get(`${iso}__${slot.key}`) ?? [];
                           const isToday = iso === todayISO;
 
                           return (
                             <div
                               key={iso}
                               className={cn(
-                                "group relative min-h-[92px] border-l border-border-subtle p-1.5 flex flex-col gap-1.5",
+                                "group relative flex min-h-[92px] flex-col gap-1.5 border-l border-border-subtle p-1.5",
                                 isToday ? "bg-secondary/25" : "bg-card"
                               )}
                             >
@@ -465,13 +443,13 @@ export default function MealPlanPage() {
                                 <div
                                   key={entry.id}
                                   className={cn(
-                                    "rounded-xl border p-2 text-xs space-y-1 transition-colors",
+                                    "space-y-1 rounded-xl border p-2 text-xs transition-colors",
                                     entry.isCooked
                                       ? "border-success/25 bg-success-subtle/60"
                                       : "border-border-subtle bg-surface-sunken/70"
                                   )}
                                 >
-                                  <p className="font-semibold text-foreground leading-snug line-clamp-2">
+                                  <p className="line-clamp-2 leading-snug font-semibold text-foreground">
                                     {entry.recipeTitle}
                                   </p>
                                   <div className="flex items-center justify-between gap-1 text-[10px] text-muted-foreground">
@@ -491,7 +469,7 @@ export default function MealPlanPage() {
                                           onClick={() => markCooked(entry.id)}
                                           title="Đánh dấu đã nấu"
                                           aria-label={`Đánh dấu đã nấu ${entry.recipeTitle}`}
-                                          className="rounded p-0.5 text-primary hover:bg-secondary cursor-pointer"
+                                          className="cursor-pointer rounded p-0.5 text-primary hover:bg-secondary"
                                         >
                                           <Check className="h-3.5 w-3.5" />
                                         </button>
@@ -501,7 +479,7 @@ export default function MealPlanPage() {
                                         onClick={() => deleteEntry(entry.id)}
                                         title="Xóa món"
                                         aria-label={`Xóa ${entry.recipeTitle}`}
-                                        className="rounded p-0.5 text-muted-foreground hover:text-destructive hover:bg-destructive-subtle cursor-pointer"
+                                        className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                                       >
                                         <Trash2 className="h-3 w-3" />
                                       </button>
@@ -515,7 +493,7 @@ export default function MealPlanPage() {
                                 onClick={() => openAddDialog(iso, slot.key)}
                                 aria-label={`Thêm món ${slot.label} ngày ${formatDateVN(iso)}`}
                                 className={cn(
-                                  "mt-auto flex items-center justify-center rounded-lg border border-dashed border-transparent py-1 text-[11px] text-muted-foreground transition-all cursor-pointer",
+                                  "mt-auto flex cursor-pointer items-center justify-center rounded-lg border border-dashed border-transparent py-1 text-[11px] text-muted-foreground transition-all",
                                   cellEntries.length === 0
                                     ? "h-full min-h-[68px] hover:border-primary/35 hover:bg-secondary/40 hover:text-primary"
                                     : "opacity-0 group-hover:opacity-100 hover:border-primary/35 hover:bg-secondary/40 hover:text-primary"
@@ -541,9 +519,7 @@ export default function MealPlanPage() {
             <CardHeader>
               <CardTitle>
                 Danh sách món{" "}
-                {plan
-                  ? `${formatDateVN(plan.startDate)} – ${formatDateVN(plan.endDate)}`
-                  : ""}
+                {plan ? `${formatDateVN(plan.startDate)} – ${formatDateVN(plan.endDate)}` : ""}
               </CardTitle>
               <CardDescription>
                 Hiển thị dạng danh sách gọn gàng để dễ thao tác trên điện thoại.
@@ -574,28 +550,21 @@ export default function MealPlanPage() {
                   {plan.entries.map((entry) => (
                     <li
                       key={entry.id}
-                      className="py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                      className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between"
                     >
                       <div className="min-w-0">
-                        <p className="text-sm font-semibold text-foreground">
-                          {entry.recipeTitle}
-                        </p>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {getWeekdayLabel(entry.mealDate)},{" "}
-                          {formatDateVN(entry.mealDate)} ·{" "}
-                          {slotLabelMap[entry.mealSlot] ?? entry.mealSlot} ·{" "}
-                          {entry.prepMinutes} phút
+                        <p className="text-sm font-semibold text-foreground">{entry.recipeTitle}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {getWeekdayLabel(entry.mealDate)}, {formatDateVN(entry.mealDate)} ·{" "}
+                          {slotLabelMap[entry.mealSlot] ?? entry.mealSlot} · {entry.prepMinutes}{" "}
+                          phút
                         </p>
                       </div>
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex shrink-0 items-center gap-2">
                         {entry.isCooked ? (
                           <Badge variant="success">Đã nấu xong</Badge>
                         ) : (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => markCooked(entry.id)}
-                          >
+                          <Button size="sm" variant="outline" onClick={() => markCooked(entry.id)}>
                             <Check className="h-4 w-4" />
                             Đánh dấu đã nấu
                           </Button>
@@ -606,7 +575,7 @@ export default function MealPlanPage() {
                           aria-label={`Xóa ${entry.recipeTitle}`}
                           title="Xóa món khỏi thực đơn"
                           onClick={() => deleteEntry(entry.id)}
-                          className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                          className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>
@@ -644,29 +613,48 @@ export default function MealPlanPage() {
               <div className="space-y-1.5">
                 <Label htmlFor="meal-slot">Buổi ăn</Label>
                 <Select
-                  id="meal-slot"
                   value={mealSlot}
-                  onChange={(e) => setMealSlot(e.target.value)}
+                  items={{
+                    breakfast: "Bữa sáng",
+                    lunch: "Bữa trưa",
+                    dinner: "Bữa tối",
+                    snack: "Bữa phụ",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setMealSlot(val);
+                  }}
                 >
-                  <option value="breakfast">Bữa sáng</option>
-                  <option value="lunch">Bữa trưa</option>
-                  <option value="dinner">Bữa tối</option>
-                  <option value="snack">Bữa phụ</option>
+                  <SelectTrigger id="meal-slot">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="breakfast">Bữa sáng</SelectItem>
+                    <SelectItem value="lunch">Bữa trưa</SelectItem>
+                    <SelectItem value="dinner">Bữa tối</SelectItem>
+                    <SelectItem value="snack">Bữa phụ</SelectItem>
+                  </SelectContent>
                 </Select>
               </div>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="meal-recipe">Công thức món ăn</Label>
               <Select
-                id="meal-recipe"
                 value={recipeId}
-                onChange={(e) => setRecipeId(e.target.value)}
+                items={recipes.map((r) => ({ value: r.id, label: r.title }))}
+                onValueChange={(val) => {
+                  if (val) setRecipeId(val);
+                }}
               >
-                {recipes.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {r.title}
-                  </option>
-                ))}
+                <SelectTrigger id="meal-recipe">
+                  <SelectValue placeholder="Chọn công thức" />
+                </SelectTrigger>
+                <SelectContent>
+                  {recipes.map((r) => (
+                    <SelectItem key={r.id} value={r.id}>
+                      {r.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
@@ -682,11 +670,7 @@ export default function MealPlanPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setAddOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
                 Hủy
               </Button>
               <Button type="submit" disabled={adding || !recipeId}>
@@ -699,7 +683,7 @@ export default function MealPlanPage() {
 
       {/* Dialog: Xem trước nguyên liệu còn thiếu */}
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Nguyên liệu còn thiếu so với tủ lạnh</DialogTitle>
             <DialogDescription>
@@ -722,10 +706,10 @@ export default function MealPlanPage() {
             />
           ) : (
             <ul className="divide-y divide-border-subtle text-sm">
-              {missingItems.map((m, idx) => (
+              {missingItems.map((m) => (
                 <li
-                  key={idx}
-                  className="py-2.5 flex items-center justify-between gap-2"
+                  key={`${m.name}-${m.unitLabel}`}
+                  className="flex items-center justify-between gap-2 py-2.5"
                 >
                   <div>
                     <p className="font-semibold text-foreground">{m.name}</p>

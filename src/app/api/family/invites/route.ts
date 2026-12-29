@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { db } from "@/db";
 import { householdInvites } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";

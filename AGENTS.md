@@ -30,13 +30,15 @@ bun run db:seed                  # idempotent seed (owner/member/admin + catalog
 
 # Dev & verification
 bun run dev                      # http://localhost:3000 (Next.js 16 Turbopack)
-bun run typecheck                # tsc --noEmit
+bun run typecheck                # tsc --noEmit (TypeScript 7)
+bun run lint                     # biome check . (Biome 2)
+bun run check                    # typecheck && lint
 bun test tests/core.test.ts      # unit tests only (no Docker or API key needed)
 bun test                         # full suite incl. live PostgreSQL + Gemini E2E (tests/integration.test.ts)
 bun run build                    # production build (run after UI, config, or routing changes)
 ```
 
-> Run `bun run typecheck && bun test tests/core.test.ts` after logic/API changes (and `bun test` when Docker is running). Do not rely on `AGENTS.md` alone for hard enforcement — pair critical checks with tests and `.gitignore`.
+> Run `bun run check && bun test tests/core.test.ts` after logic/API changes (and `bun test` when Docker is running). Do not rely on `AGENTS.md` alone for hard enforcement — pair critical checks with tests and `.gitignore`.
 
 ## Canonical Patterns
 

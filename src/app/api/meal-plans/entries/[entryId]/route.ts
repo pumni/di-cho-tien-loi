@@ -6,7 +6,7 @@ import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 
 export async function DELETE(
   _req: Request,
-  context: { params: Promise<{ entryId: string }> }
+  context: RouteContext<"/api/meal-plans/entries/[entryId]">
 ) {
   try {
     const auth = await requireHousehold();

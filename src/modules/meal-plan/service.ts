@@ -82,12 +82,7 @@ export class MealPlanService {
     const entries = await db
       .select()
       .from(mealPlanEntries)
-      .where(
-        and(
-          eq(mealPlanEntries.mealPlanId, planId),
-          eq(mealPlanEntries.isCooked, false)
-        )
-      );
+      .where(and(eq(mealPlanEntries.mealPlanId, planId), eq(mealPlanEntries.isCooked, false)));
 
     if (entries.length === 0) return [];
 
@@ -164,11 +159,7 @@ export class MealPlanService {
         if (m.unitCode === req.unitCode) {
           available += Number(m.quantity);
         } else if (unitConverter.canConvert(m.unitCode, req.unitCode)) {
-          available += unitConverter.convert(
-            Number(m.quantity),
-            m.unitCode,
-            req.unitCode
-          );
+          available += unitConverter.convert(Number(m.quantity), m.unitCode, req.unitCode);
         }
       }
 
@@ -189,18 +180,10 @@ export class MealPlanService {
     return missing;
   }
 
-  async generateShoppingListFromMissing(
-    planId: string,
-    householdId: string,
-    userId: string
-  ) {
+  async generateShoppingListFromMissing(planId: string, householdId: string, userId: string) {
     const missing = await this.computeMissingIngredients(planId, householdId);
     if (missing.length === 0) {
-      throw new AppError(
-        400,
-        "NO_MISSING_ITEMS",
-        "Tủ lạnh đã đủ nguyên liệu cho thực đơn này."
-      );
+      throw new AppError(400, "NO_MISSING_ITEMS", "Tủ lạnh đã đủ nguyên liệu cho thực đơn này.");
     }
 
     const [defaultCat] = await db.select().from(foodCategories).limit(1);
@@ -279,12 +262,7 @@ export class MealPlanService {
         })
         .from(fridgeItems)
         .innerJoin(units, eq(fridgeItems.unitId, units.id))
-        .where(
-          and(
-            eq(fridgeItems.householdId, householdId),
-            eq(fridgeItems.status, "active")
-          )
-        );
+        .where(and(eq(fridgeItems.householdId, householdId), eq(fridgeItems.status, "active")));
 
       let deductedCount = 0;
 

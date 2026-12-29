@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -11,23 +10,16 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
+import { useState } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Alert,
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  Checkbox,
-  EmptyState,
-  Input,
-  Label,
-  PageHeader,
-  Skeleton,
-  toast,
-} from "@/components/ui/primitives";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
 import {
   Sheet,
   SheetBody,
@@ -36,6 +28,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 interface VerifiedSuggestion {
@@ -73,8 +67,7 @@ export default function AiSuggestPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [disclaimer, setDisclaimer] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<VerifiedSuggestion[]>([]);
-  const [activeSuggestion, setActiveSuggestion] =
-    useState<VerifiedSuggestion | null>(null);
+  const [activeSuggestion, setActiveSuggestion] = useState<VerifiedSuggestion | null>(null);
   const [addingTitle, setAddingTitle] = useState<string | null>(null);
 
   async function fetchSuggestions(forceRefresh = false) {
@@ -178,21 +171,15 @@ export default function AiSuggestPage() {
       {/* Constraints card */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>Tùy chỉnh ràng buộc bữa ăn</CardTitle>
-              <CardDescription>
-                Dị ứng lưu trong Cài đặt luôn được áp dụng tự động.
-              </CardDescription>
+              <CardDescription>Dị ứng lưu trong Cài đặt luôn được áp dụng tự động.</CardDescription>
             </div>
             {source && (
               <Badge
                 variant={
-                  source === "gemini"
-                    ? "success"
-                    : source === "cache"
-                      ? "default"
-                      : "warning"
+                  source === "gemini" ? "success" : source === "cache" ? "default" : "warning"
                 }
               >
                 Nguồn:{" "}
@@ -206,7 +193,7 @@ export default function AiSuggestPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="space-y-1.5">
               <Label htmlFor="ai-servings">Khẩu phần (người)</Label>
               <Input
@@ -249,7 +236,7 @@ export default function AiSuggestPage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground mr-1">
+            <span className="mr-1 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
               Gợi ý nhanh:
             </span>
             {CUISINE_PRESETS.map((preset) => {
@@ -260,7 +247,7 @@ export default function AiSuggestPage() {
                   type="button"
                   onClick={() => setCuisinePreference(preset)}
                   className={cn(
-                    "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                    "cursor-pointer rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                     active
                       ? "border-primary/30 bg-secondary text-secondary-foreground"
                       : "border-border bg-card text-muted-foreground hover:text-foreground"
@@ -272,9 +259,13 @@ export default function AiSuggestPage() {
             })}
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2 border-t border-border-subtle">
-            <label className="flex items-center gap-2.5 text-sm text-foreground cursor-pointer select-none">
+          <div className="flex flex-col justify-between gap-3 border-t border-border-subtle pt-2 sm:flex-row sm:items-center">
+            <label
+              htmlFor="prioritize-expiring"
+              className="flex cursor-pointer items-center gap-2.5 text-sm text-foreground select-none"
+            >
               <Checkbox
+                id="prioritize-expiring"
                 checked={prioritizeExpiring}
                 onCheckedChange={(checked) => setPrioritizeExpiring(checked)}
               />
@@ -290,11 +281,7 @@ export default function AiSuggestPage() {
                 <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
                 Gợi ý mới (bỏ cache)
               </Button>
-              <Button
-                size="sm"
-                disabled={loading}
-                onClick={() => fetchSuggestions(false)}
-              >
+              <Button size="sm" disabled={loading} onClick={() => fetchSuggestions(false)}>
                 <Sparkles className="h-4 w-4" />
                 {loading ? "Đang phân tích tủ lạnh..." : "Gợi ý món ăn"}
               </Button>
@@ -313,11 +300,11 @@ export default function AiSuggestPage() {
       {/* States: Loading / Initial Empty / Results */}
       {loading ? (
         <div className="space-y-3">
-          <p className="text-xs font-medium text-muted-foreground flex items-center gap-2">
-            <Sparkles className="h-3.5 w-3.5 text-primary animate-pulse" />
+          <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <Sparkles className="h-3.5 w-3.5 animate-pulse text-primary" />
             Đang đối chiếu tủ lạnh thực tế và lọc an toàn dị ứng...
           </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {[1, 2, 3, 4].map((i) => (
               <Card key={i}>
                 <CardHeader className="space-y-2">
@@ -351,13 +338,13 @@ export default function AiSuggestPage() {
           description="Thử nới lỏng thời gian chế biến, khẩu vị hoặc bấm Gợi ý mới (bỏ cache)."
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {suggestions.map((s) => (
-            <Card key={s.title} className="flex flex-col hover:shadow-elevated transition-shadow">
+            <Card key={s.title} className="flex flex-col transition-shadow hover:shadow-elevated">
               <CardHeader className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-lg leading-snug">{s.title}</CardTitle>
-                  <div className="flex items-center gap-2.5 text-xs text-muted-foreground shrink-0 pt-0.5 tabular-nums">
+                  <div className="flex shrink-0 items-center gap-2.5 pt-0.5 text-xs text-muted-foreground tabular-nums">
                     <span className="inline-flex items-center gap-1">
                       <Clock className="h-3.5 w-3.5" /> {s.prepMinutes}p
                     </span>
@@ -366,9 +353,7 @@ export default function AiSuggestPage() {
                     </span>
                   </div>
                 </div>
-                <CardDescription className="line-clamp-2">
-                  {s.description}
-                </CardDescription>
+                <CardDescription className="line-clamp-2">{s.description}</CardDescription>
 
                 {s.usesExpiringItems.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -381,21 +366,17 @@ export default function AiSuggestPage() {
                 )}
               </CardHeader>
 
-              <CardContent className="space-y-3 mt-auto">
+              <CardContent className="mt-auto space-y-3">
                 <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3 text-xs">
                   <span className="text-muted-foreground tabular-nums">
                     Đang có{" "}
-                    <strong className="text-foreground">
-                      {s.availableIngredients.length}
-                    </strong>{" "}
+                    <strong className="text-foreground">{s.availableIngredients.length}</strong>{" "}
                     nguyên liệu
                   </span>
                   <span
                     className={cn(
                       "font-medium tabular-nums",
-                      s.missingIngredients.length === 0
-                        ? "text-success"
-                        : "text-warning"
+                      s.missingIngredients.length === 0 ? "text-success" : "text-warning"
                     )}
                   >
                     {s.missingIngredients.length === 0
@@ -417,9 +398,7 @@ export default function AiSuggestPage() {
                   <Button
                     size="sm"
                     variant={s.missingIngredients.length > 0 ? "secondary" : "ghost"}
-                    disabled={
-                      addingTitle === s.title || s.missingIngredients.length === 0
-                    }
+                    disabled={addingTitle === s.title || s.missingIngredients.length === 0}
                     onClick={() => addMissingToShopping(s)}
                   >
                     <ShoppingCart className="h-4 w-4" />
@@ -436,11 +415,7 @@ export default function AiSuggestPage() {
         </div>
       )}
 
-      {disclaimer && (
-        <p className="text-xs text-muted-foreground text-center pt-1">
-          {disclaimer}
-        </p>
-      )}
+      {disclaimer && <p className="pt-1 text-center text-xs text-muted-foreground">{disclaimer}</p>}
 
       {/* Sheet: Full Recipe Suggestion Detail */}
       <Sheet
@@ -450,7 +425,7 @@ export default function AiSuggestPage() {
         <SheetContent side="right" className="max-w-lg">
           {activeSuggestion && (
             <>
-              <SheetHeader className="pr-12 border-b border-border-subtle">
+              <SheetHeader className="border-b border-border-subtle pr-12">
                 <div className="flex flex-wrap items-center gap-2 pb-1">
                   <Badge variant="default">
                     <Sparkles className="h-3 w-3" /> Gợi ý AI
@@ -462,13 +437,11 @@ export default function AiSuggestPage() {
                     <Users className="h-3.5 w-3.5" /> {activeSuggestion.servings} khẩu phần
                   </span>
                 </div>
-                <SheetTitle className="text-xl">
-                  {activeSuggestion.title}
-                </SheetTitle>
+                <SheetTitle className="text-xl">{activeSuggestion.title}</SheetTitle>
                 <SheetDescription>{activeSuggestion.description}</SheetDescription>
               </SheetHeader>
 
-              <SheetBody className="py-5 space-y-5">
+              <SheetBody className="space-y-5 py-5">
                 {activeSuggestion.usesExpiringItems.length > 0 && (
                   <div className="flex flex-wrap gap-1.5">
                     {activeSuggestion.usesExpiringItems.map((name) => (
@@ -480,7 +453,7 @@ export default function AiSuggestPage() {
                 )}
 
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-success">
+                  <h4 className="text-xs font-semibold tracking-wider text-success uppercase">
                     Nguyên liệu đang có ({activeSuggestion.availableIngredients.length})
                   </h4>
                   {activeSuggestion.availableIngredients.length === 0 ? (
@@ -503,7 +476,7 @@ export default function AiSuggestPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-warning">
+                  <h4 className="text-xs font-semibold tracking-wider text-warning uppercase">
                     Nguyên liệu cần mua thêm ({activeSuggestion.missingIngredients.length})
                   </h4>
                   {activeSuggestion.missingIngredients.length === 0 ? (
@@ -529,13 +502,13 @@ export default function AiSuggestPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-foreground">
+                  <h4 className="text-xs font-semibold tracking-wider text-foreground uppercase">
                     Các bước chế biến
                   </h4>
                   <ol className="space-y-2.5">
                     {activeSuggestion.steps.map((step, idx) => (
-                      <li key={idx} className="flex gap-3 text-sm leading-relaxed">
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary tabular-nums mt-0.5">
+                      <li key={step} className="flex gap-3 text-sm leading-relaxed">
+                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary tabular-nums">
                           {idx + 1}
                         </span>
                         <span className="text-foreground/90">{step}</span>

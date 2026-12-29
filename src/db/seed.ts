@@ -1,4 +1,6 @@
 import { eq } from "drizzle-orm";
+import { hashPassword } from "../lib/auth";
+import { addDaysISO, formatDateISO, normalizeText } from "../lib/utils";
 import { db, pool } from "./index";
 import {
   foodCategories,
@@ -16,8 +18,6 @@ import {
   userPreferences,
   users,
 } from "./schema";
-import { hashPassword } from "../lib/auth";
-import { addDaysISO, formatDateISO, normalizeText } from "../lib/utils";
 
 async function seed() {
   console.log("🌱 Bắt đầu nạp dữ liệu mẫu (seed)...");
@@ -62,7 +62,8 @@ async function seed() {
     {
       name: "Rau củ quả",
       slug: "rau-cu-qua",
-      storageTip: "Bọc giấy thấm ẩm trước khi cho vào ngăn rau mát (4–8°C). Không rửa trước khi cất.",
+      storageTip:
+        "Bọc giấy thấm ẩm trước khi cho vào ngăn rau mát (4–8°C). Không rửa trước khi cất.",
       defaultShelfLifeDays: 5,
     },
     {
@@ -80,7 +81,8 @@ async function seed() {
     {
       name: "Trứng & Sữa",
       slug: "trung-sua",
-      storageTip: "Bảo quản ở kệ giữa ngăn mát (không để ở cánh cửa tủ lạnh nơi nhiệt độ thay đổi).",
+      storageTip:
+        "Bảo quản ở kệ giữa ngăn mát (không để ở cánh cửa tủ lạnh nơi nhiệt độ thay đổi).",
       defaultShelfLifeDays: 7,
     },
     {

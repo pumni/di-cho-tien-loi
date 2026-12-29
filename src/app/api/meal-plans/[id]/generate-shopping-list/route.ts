@@ -4,7 +4,7 @@ import { mealPlanService } from "@/modules/meal-plan/service";
 
 export async function POST(
   _req: Request,
-  context: { params: Promise<{ id: string }> }
+  context: RouteContext<"/api/meal-plans/[id]/generate-shopping-list">
 ) {
   try {
     const auth = await requireHousehold();

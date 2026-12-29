@@ -12,10 +12,7 @@ const patchCategorySchema = z.object({
   defaultShelfLifeDays: z.coerce.number().int().min(1).max(365).optional(),
 });
 
-export async function PATCH(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(req: Request, context: RouteContext<"/api/admin/categories/[id]">) {
   try {
     await requireAdmin();
     const { id } = await context.params;
@@ -51,18 +48,12 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(_req: Request, context: RouteContext<"/api/admin/categories/[id]">) {
   try {
     await requireAdmin();
     const { id } = await context.params;
 
-    const [deleted] = await db
-      .delete(foodCategories)
-      .where(eq(foodCategories.id, id))
-      .returning();
+    const [deleted] = await db.delete(foodCategories).where(eq(foodCategories.id, id)).returning();
 
     if (!deleted) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh mục thực phẩm.");

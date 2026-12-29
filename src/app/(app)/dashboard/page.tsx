@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,23 +8,17 @@ import {
   ShoppingCart,
   Sparkles,
 } from "lucide-react";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { KpiValue, PageHeader } from "@/components/ui/page-header";
+import { Progress } from "@/components/ui/progress";
 import { requireAuth } from "@/lib/auth";
+import { formatDateVN, formatQuantity } from "@/lib/utils";
 import { fridgeService } from "@/modules/fridge/service";
 import { shoppingService } from "@/modules/shopping/service";
-import {
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  KpiValue,
-  PageHeader,
-  Progress,
-} from "@/components/ui/primitives";
-import { Button } from "@/components/ui/button";
-import { formatDateVN, formatQuantity } from "@/lib/utils";
 
 const locationLabel: Record<string, string> = {
   cooler: "Ngăn mát",
@@ -53,9 +46,7 @@ export default async function DashboardPage() {
   const totalShoppingItems = lists.reduce((sum, l) => sum + l.totalItems, 0);
   const purchasedTotal = lists.reduce((sum, l) => sum + l.purchasedCount, 0);
   const overallProgress =
-    totalShoppingItems > 0
-      ? Math.round((purchasedTotal / totalShoppingItems) * 100)
-      : 0;
+    totalShoppingItems > 0 ? Math.round((purchasedTotal / totalShoppingItems) * 100) : 0;
 
   const coolerCount = fridge.filter((i) => i.storageLocation === "cooler").length;
   const freezerCount = fridge.filter((i) => i.storageLocation === "freezer").length;
@@ -85,10 +76,10 @@ export default async function DashboardPage() {
       />
 
       {/* KPI Cards — calm, hairline, clickable */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Link
           href="/fridge"
-          className="group outline-none focus-visible:ring-3 focus-visible:ring-ring/35 rounded-xl"
+          className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/35"
         >
           <Card variant="interactive" className="h-full">
             <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
@@ -103,7 +94,7 @@ export default async function DashboardPage() {
                 <span>
                   {coolerCount} mát · {freezerCount} đông · {pantryCount} khô
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100 group-hover:text-primary" />
+                <ArrowRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
               </div>
             </CardContent>
           </Card>
@@ -111,7 +102,7 @@ export default async function DashboardPage() {
 
         <Link
           href="/fridge?expiryState=expiring"
-          className="group outline-none focus-visible:ring-3 focus-visible:ring-ring/35 rounded-xl"
+          className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/35"
         >
           <Card variant="interactive" className="h-full">
             <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
@@ -136,7 +127,7 @@ export default async function DashboardPage() {
                       ? "cần ưu tiên sử dụng"
                       : "tất cả đều còn hạn tốt"}
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 opacity-60 group-hover:opacity-100 group-hover:text-primary" />
+                <ArrowRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
               </div>
             </CardContent>
           </Card>
@@ -144,13 +135,11 @@ export default async function DashboardPage() {
 
         <Link
           href="/shopping"
-          className="group outline-none focus-visible:ring-3 focus-visible:ring-ring/35 rounded-xl"
+          className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/35"
         >
           <Card variant="interactive" className="h-full">
             <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium text-muted-foreground">
-                Cần mua
-              </CardTitle>
+              <CardTitle className="text-sm font-medium text-muted-foreground">Cần mua</CardTitle>
               <ShoppingCart className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent className="space-y-2.5">
@@ -163,11 +152,7 @@ export default async function DashboardPage() {
               <Progress
                 value={overallProgress}
                 size="sm"
-                variant={
-                  overallProgress === 100 && totalShoppingItems > 0
-                    ? "success"
-                    : "default"
-                }
+                variant={overallProgress === 100 && totalShoppingItems > 0 ? "success" : "default"}
                 aria-label="Tiến độ mua sắm tổng thể"
               />
             </CardContent>
@@ -176,19 +161,17 @@ export default async function DashboardPage() {
       </div>
 
       {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Expiring Alerts — clean hairline rows with subtle status dot */}
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <div>
               <CardTitle>Sắp hết hạn</CardTitle>
-              <CardDescription>
-                Ưu tiên chế biến trước để tránh lãng phí.
-              </CardDescription>
+              <CardDescription>Ưu tiên chế biến trước để tránh lãng phí.</CardDescription>
             </div>
             <Link
               href="/fridge?expiryState=expiring"
-              className="text-xs font-medium text-primary hover:underline shrink-0"
+              className="shrink-0 text-xs font-medium text-primary hover:underline"
             >
               Xem tủ lạnh
             </Link>
@@ -206,31 +189,28 @@ export default async function DashboardPage() {
                 {expiring.slice(0, 6).map((item) => {
                   const isExpired = item.daysLeft < 0;
                   return (
-                    <li
-                      key={item.id}
-                      className="flex items-center justify-between gap-3 py-3"
-                    >
-                      <div className="flex items-start gap-2.5 min-w-0">
+                    <li key={item.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="flex min-w-0 items-start gap-2.5">
                         <span
                           aria-hidden="true"
-                          className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${
+                          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
                             isExpired ? "bg-destructive" : "bg-warning"
                           }`}
                         />
                         <div className="min-w-0">
-                          <p className="text-sm font-medium text-foreground truncate">
+                          <p className="truncate text-sm font-medium text-foreground">
                             {item.itemName}
                           </p>
-                          <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
+                          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                             {formatQuantity(item.quantity)} {item.unitLabel} ·{" "}
-                            {locationLabel[item.storageLocation] ?? item.storageLocation} ·{" "}
-                            HSD {formatDateVN(item.expiryDate)}
+                            {locationLabel[item.storageLocation] ?? item.storageLocation} · HSD{" "}
+                            {formatDateVN(item.expiryDate)}
                           </p>
                         </div>
                       </div>
                       <Badge
                         variant={isExpired ? "danger" : "warning"}
-                        className="tabular-nums shrink-0"
+                        className="shrink-0 tabular-nums"
                       >
                         {isExpired
                           ? `Quá hạn ${Math.abs(item.daysLeft)}n`
@@ -251,13 +231,11 @@ export default async function DashboardPage() {
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <div>
               <CardTitle>Danh sách mua sắm</CardTitle>
-              <CardDescription>
-                Tiến độ mua sắm gần đây của gia đình.
-              </CardDescription>
+              <CardDescription>Tiến độ mua sắm gần đây của gia đình.</CardDescription>
             </div>
             <Link
               href="/shopping"
-              className="text-xs font-medium text-primary hover:underline shrink-0"
+              className="shrink-0 text-xs font-medium text-primary hover:underline"
             >
               Quản lý
             </Link>
@@ -285,8 +263,7 @@ export default async function DashboardPage() {
                     list.totalItems > 0
                       ? Math.round((list.purchasedCount / list.totalItems) * 100)
                       : 0;
-                  const done =
-                    list.totalItems > 0 && list.purchasedCount === list.totalItems;
+                  const done = list.totalItems > 0 && list.purchasedCount === list.totalItems;
                   return (
                     <li key={list.id} className="py-3 first:pt-1 last:pb-1">
                       <Link
@@ -295,16 +272,16 @@ export default async function DashboardPage() {
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground truncate">
+                            <p className="truncate text-sm font-medium text-foreground">
                               {list.title}
                             </p>
-                            <p className="text-xs text-muted-foreground mt-0.5 tabular-nums">
+                            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                               {list.periodType === "weekly" ? "Theo tuần" : "Theo ngày"} ·{" "}
                               {formatDateVN(list.targetDate)}
                             </p>
                           </div>
                           <span
-                            className={`text-xs font-medium tabular-nums shrink-0 ${
+                            className={`shrink-0 text-xs font-medium tabular-nums ${
                               done ? "text-success" : "text-muted-foreground"
                             }`}
                           >
@@ -328,13 +305,13 @@ export default async function DashboardPage() {
       </div>
 
       {/* Quiet quick links bar (replaces loud AI promo card) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5 shadow-soft">
+      <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5 shadow-soft sm:flex-row sm:items-center">
         <p className="text-sm text-muted-foreground">
           {expiring.length > 0
             ? `Có ${expiring.length} nguyên liệu sắp hết hạn — bạn có thể xem gợi ý món ăn phù hợp hoặc xếp vào thực đơn tuần.`
             : "Lên lịch nấu ăn cho cả tuần hoặc để AI gợi ý món mới từ tủ lạnh hiện có."}
         </p>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex shrink-0 items-center gap-2">
           <Link href="/meal-plan">
             <Button variant="outline" size="sm">
               <CalendarDays className="h-4 w-4" />

@@ -15,9 +15,9 @@ import {
   users,
 } from "@/db/schema";
 import { addDaysISO, formatDateISO } from "@/lib/utils";
-import { shoppingService } from "@/modules/shopping/service";
 import { fridgeService } from "@/modules/fridge/service";
 import { mealPlanService } from "@/modules/meal-plan/service";
+import { shoppingService } from "@/modules/shopping/service";
 import { MealRecommendationFacade } from "@/services/ai/facade";
 
 describe("Integration E2E flows (PostgreSQL)", () => {
@@ -135,11 +135,7 @@ describe("Integration E2E flows (PostgreSQL)", () => {
       addDaysISO(today, 6)
     );
 
-    const [recipe] = await db
-      .select()
-      .from(recipes)
-      .where(eq(recipes.isApproved, true))
-      .limit(1);
+    const [recipe] = await db.select().from(recipes).where(eq(recipes.isApproved, true)).limit(1);
 
     const [entry] = await db
       .insert(mealPlanEntries)
@@ -152,17 +148,10 @@ describe("Integration E2E flows (PostgreSQL)", () => {
       })
       .returning();
 
-    const missing = await mealPlanService.computeMissingIngredients(
-      plan.id,
-      testHouseholdId
-    );
+    const missing = await mealPlanService.computeMissingIngredients(plan.id, testHouseholdId);
     expect(Array.isArray(missing)).toBe(true);
 
-    const cookRes = await mealPlanService.markEntryCooked(
-      entry.id,
-      testHouseholdId,
-      testUserId
-    );
+    const cookRes = await mealPlanService.markEntryCooked(entry.id, testHouseholdId, testUserId);
     expect(cookRes.alreadyCooked).toBe(false);
 
     // Run AI facade with allergy filtering & expiring item priority

@@ -32,9 +32,8 @@ export function BrandMark({
       <svg
         viewBox="0 0 64 64"
         fill="none"
-        className={cn(
-          size === "lg" ? "h-8 w-8" : size === "sm" ? "h-5 w-5" : "h-6 w-6"
-        )}
+        aria-hidden="true"
+        className={cn(size === "lg" ? "h-8 w-8" : size === "sm" ? "h-5 w-5" : "h-6 w-6")}
       >
         <path
           d="M35.5 22.5C38.5 15 45.5 12.5 50 13.5C49 18.5 45.5 24 38.5 25.5C36.8 25.9 35 24.4 35.5 22.5Z"
@@ -68,20 +67,15 @@ export function BrandLogo({
   className,
 }: BrandLogoProps) {
   return (
-    <div className={cn("inline-flex items-center gap-2.5 min-w-0", className)}>
+    <div className={cn("inline-flex min-w-0 items-center gap-2.5", className)}>
       <BrandMark size={size} />
       {!compact && (
         <div className="min-w-0">
-          <p
-            className="font-bold text-foreground leading-none tracking-tight truncate"
-            style={{ fontFamily: "var(--font-heading)" }}
-          >
-            <span className={size === "sm" ? "text-sm" : "text-[15px]"}>
-              Đi Chợ Tiện Lợi
-            </span>
+          <p className="truncate font-heading leading-none font-bold tracking-tight text-foreground">
+            <span className={size === "sm" ? "text-sm" : "text-[15px]"}>Đi Chợ Tiện Lợi</span>
           </p>
           {subtitle && (
-            <p className="text-[11px] text-muted-foreground mt-1 leading-none truncate">
+            <p className="mt-1 truncate text-[11px] leading-none text-muted-foreground">
               {subtitle}
             </p>
           )}

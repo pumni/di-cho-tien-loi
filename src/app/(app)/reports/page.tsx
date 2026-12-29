@@ -1,14 +1,7 @@
 "use client";
 
+import { BarChart3, Flame, ShoppingCart, Trash2, TrendingUp, Utensils } from "lucide-react";
 import { useEffect, useState } from "react";
-import {
-  BarChart3,
-  Flame,
-  ShoppingCart,
-  Trash2,
-  TrendingUp,
-  Utensils,
-} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -21,20 +14,11 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  KpiValue,
-  PageHeader,
-  Skeleton,
-  Tabs,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/primitives";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { KpiValue, PageHeader } from "@/components/ui/page-header";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 interface SummaryData {
   range: string;
@@ -90,10 +74,7 @@ export default function ReportsPage() {
         title="Báo cáo & Thống kê"
         description="Theo dõi số lượt mua sắm, tiêu thụ và tỷ lệ thực phẩm lãng phí do hết hạn theo thời gian."
         action={
-          <Tabs
-            value={range}
-            onValueChange={(v) => setRange(v as "week" | "month")}
-          >
+          <Tabs value={range} onValueChange={(v) => setRange(v as "week" | "month")}>
             <TabsList>
               <TabsTrigger value="week">7 ngày</TabsTrigger>
               <TabsTrigger value="month">30 ngày</TabsTrigger>
@@ -103,12 +84,10 @@ export default function ReportsPage() {
       />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Đã mua
-            </CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">Đã mua</CardTitle>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-secondary text-primary">
               <ShoppingCart className="h-4 w-4" />
             </span>
@@ -117,18 +96,14 @@ export default function ReportsPage() {
             {loading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <KpiValue className="text-primary">
-                {data?.totals.purchase ?? 0}
-              </KpiValue>
+              <KpiValue className="text-primary">{data?.totals.purchase ?? 0}</KpiValue>
             )}
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Đã tiêu thụ
-            </CardTitle>
+            <CardTitle className="text-xs font-medium text-muted-foreground">Đã tiêu thụ</CardTitle>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-storage-cooler-subtle text-storage-cooler">
               <Utensils className="h-4 w-4" />
             </span>
@@ -137,9 +112,7 @@ export default function ReportsPage() {
             {loading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <KpiValue className="text-storage-cooler">
-                {data?.totals.consume ?? 0}
-              </KpiValue>
+              <KpiValue className="text-storage-cooler">{data?.totals.consume ?? 0}</KpiValue>
             )}
           </CardContent>
         </Card>
@@ -157,9 +130,7 @@ export default function ReportsPage() {
             {loading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <KpiValue className="text-destructive">
-                {data?.totals.waste ?? 0}
-              </KpiValue>
+              <KpiValue className="text-destructive">{data?.totals.waste ?? 0}</KpiValue>
             )}
           </CardContent>
         </Card>

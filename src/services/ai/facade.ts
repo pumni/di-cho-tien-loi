@@ -1,4 +1,4 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { aiCallLogs, aiRecommendationCache } from "@/db/schema";
@@ -93,21 +93,11 @@ export class MealRecommendationFacade {
             expiresAt,
           })
           .onConflictDoUpdate({
-            target: [
-              aiRecommendationCache.householdId,
-              aiRecommendationCache.contextHash,
-            ],
+            target: [aiRecommendationCache.householdId, aiRecommendationCache.contextHash],
             set: { responsePayload: safe, source: "gemini", expiresAt },
           });
 
-        await this.logCall(
-          context.householdId,
-          userId,
-          "gemini",
-          Date.now() - start,
-          true,
-          null
-        );
+        await this.logCall(context.householdId, userId, "gemini", Date.now() - start, true, null);
       }
 
       return {
@@ -121,14 +111,8 @@ export class MealRecommendationFacade {
 
       // 3. Fallback strategy (Rule-based)
       const fallbackRaw = await this.fallbackStrategy.recommend(context);
-      const fallbackMatched = this.postProcessor.matchWithFridge(
-        fallbackRaw,
-        context.fridgeItems
-      );
-      const fallbackSafe = this.postProcessor.filterAllergies(
-        fallbackMatched,
-        context.allergies
-      );
+      const fallbackMatched = this.postProcessor.matchWithFridge(fallbackRaw, context.fridgeItems);
+      const fallbackSafe = this.postProcessor.filterAllergies(fallbackMatched, context.allergies);
 
       if (!this.options.disablePersistence) {
         await this.logCall(

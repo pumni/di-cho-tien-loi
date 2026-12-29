@@ -23,7 +23,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
     <TabsPrimitive.Tab
       data-slot="tabs-trigger"
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs sm:text-sm font-medium text-muted-foreground transition-all outline-none cursor-pointer",
+        "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-hidden transition-all sm:text-sm",
         "hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/35",
         "data-active:bg-card data-active:text-foreground data-active:shadow-soft",
         "disabled:pointer-events-none disabled:opacity-50",
@@ -38,10 +38,10 @@ function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"
-      className={cn("mt-3 outline-none", className)}
+      className={cn("mt-3 outline-hidden", className)}
       {...props}
     />
   );
 }
 
-export { Tabs, TabsList, TabsTrigger, TabsContent };
+export { Tabs, TabsContent, TabsList, TabsTrigger };

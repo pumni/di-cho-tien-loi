@@ -41,16 +41,13 @@ export class FridgeService {
       .from(fridgeItems)
       .innerJoin(foodCategories, eq(fridgeItems.categoryId, foodCategories.id))
       .innerJoin(units, eq(fridgeItems.unitId, units.id))
-      .where(
-        and(eq(fridgeItems.householdId, householdId), eq(fridgeItems.status, "active"))
-      )
+      .where(and(eq(fridgeItems.householdId, householdId), eq(fridgeItems.status, "active")))
       .orderBy(asc(fridgeItems.expiryDate));
 
     return rows
       .map((r) => {
         const dLeft = daysUntil(r.expiryDate);
-        const expiryState =
-          dLeft < 0 ? "expired" : dLeft <= 3 ? "expiring" : "fresh";
+        const expiryState = dLeft < 0 ? "expired" : dLeft <= 3 ? "expiring" : "fresh";
         return { ...r, daysLeft: dLeft, expiryState };
       })
       .filter((r) => {
@@ -86,12 +83,10 @@ export class FridgeService {
         })
         .from(fridgeItems)
         .innerJoin(units, eq(fridgeItems.unitId, units.id))
-        .where(
-          and(eq(fridgeItems.id, itemId), eq(fridgeItems.householdId, householdId))
-        )
+        .where(and(eq(fridgeItems.id, itemId), eq(fridgeItems.householdId, householdId)))
         .limit(1);
 
-      if (!row || row.item.status !== "active") {
+      if (row?.item.status !== "active") {
         throw new AppError(404, "NOT_FOUND", "Không tìm thấy thực phẩm còn tồn trong kho.");
       }
 
@@ -142,22 +137,15 @@ export class FridgeService {
     });
   }
 
-  async markWasted(
-    itemId: string,
-    householdId: string,
-    actorId: string,
-    reason?: string
-  ) {
+  async markWasted(itemId: string, householdId: string, actorId: string, reason?: string) {
     return db.transaction(async (tx) => {
       const [item] = await tx
         .select()
         .from(fridgeItems)
-        .where(
-          and(eq(fridgeItems.id, itemId), eq(fridgeItems.householdId, householdId))
-        )
+        .where(and(eq(fridgeItems.id, itemId), eq(fridgeItems.householdId, householdId)))
         .limit(1);
 
-      if (!item || item.status !== "active") {
+      if (item?.status !== "active") {
         throw new AppError(404, "NOT_FOUND", "Không tìm thấy thực phẩm trong kho.");
       }
 

@@ -60,17 +60,13 @@ export async function PATCH(req: Request) {
       }
     }
 
-    const [updated] = await db
-      .update(users)
-      .set(updates)
-      .where(eq(users.id, body.id))
-      .returning({
-        id: users.id,
-        email: users.email,
-        fullName: users.fullName,
-        role: users.role,
-        isActive: users.isActive,
-      });
+    const [updated] = await db.update(users).set(updates).where(eq(users.id, body.id)).returning({
+      id: users.id,
+      email: users.email,
+      fullName: users.fullName,
+      role: users.role,
+      isActive: users.isActive,
+    });
 
     if (!updated) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy người dùng.");

@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import {
   BookOpen,
   CheckCircle2,
@@ -14,39 +13,7 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Badge,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  Input,
-  Label,
-  PageHeader,
-  Progress,
-  Select,
-  Skeleton,
-  Textarea,
-  toast,
-} from "@/components/ui/primitives";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  Sheet,
-  SheetBody,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
+import { useCallback, useEffect, useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -57,6 +24,39 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeader } from "@/components/ui/page-header";
+import { Progress } from "@/components/ui/progress";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import { formatQuantity } from "@/lib/utils";
 
 interface RecipeItem {
@@ -91,6 +91,7 @@ interface CurrentUser {
 }
 
 interface IngredientDraft {
+  id: string;
   displayName: string;
   quantity: string;
   unitId: string;
@@ -130,16 +131,15 @@ export default function RecipesPage() {
   const [deleteTarget, setDeleteTarget] = useState<RecipeItem | null>(null);
 
   const loadMeta = useCallback(async () => {
-    const [catRes, meRes] = await Promise.all([
-      fetch("/api/catalog"),
-      fetch("/api/auth/me"),
-    ]);
+    const [catRes, meRes] = await Promise.all([fetch("/api/catalog"), fetch("/api/auth/me")]);
     if (catRes.ok) {
       const catJson = await catRes.json();
       const loadedUnits: UnitOption[] = catJson.data?.units ?? [];
       setUnits(loadedUnits);
       if (loadedUnits.length > 0 && ingDrafts.length === 0) {
-        setIngDrafts([{ displayName: "", quantity: "100", unitId: loadedUnits[0].id }]);
+        setIngDrafts([
+          { id: crypto.randomUUID(), displayName: "", quantity: "100", unitId: loadedUnits[0].id },
+        ]);
       }
     }
     if (meRes.ok) {
@@ -180,9 +180,7 @@ export default function RecipesPage() {
     if (res.ok) {
       await load();
       if (detailTarget?.id === id) {
-        setDetailTarget((prev) =>
-          prev ? { ...prev, isFavorite: !prev.isFavorite } : null
-        );
+        setDetailTarget((prev) => (prev ? { ...prev, isFavorite: !prev.isFavorite } : null));
       }
     } else {
       toast.error("Không thể cập nhật yêu thích.");
@@ -203,9 +201,7 @@ export default function RecipesPage() {
           : `Đã chuyển "${recipe.title}" về trạng thái chờ duyệt.`
       );
       if (detailTarget?.id === recipe.id) {
-        setDetailTarget((prev) =>
-          prev ? { ...prev, isApproved: !recipe.isApproved } : null
-        );
+        setDetailTarget((prev) => (prev ? { ...prev, isApproved: !recipe.isApproved } : null));
       }
       await load();
     } else {
@@ -215,9 +211,7 @@ export default function RecipesPage() {
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    const validIngs = ingDrafts.filter(
-      (i) => i.displayName.trim() && Number(i.quantity) > 0
-    );
+    const validIngs = ingDrafts.filter((i) => i.displayName.trim() && Number(i.quantity) > 0);
     if (validIngs.length === 0) {
       toast.error("Vui lòng nhập ít nhất 1 nguyên liệu hợp lệ.");
       return;
@@ -250,12 +244,12 @@ export default function RecipesPage() {
         setPrepMinutes("30");
         setServings("2");
         if (units.length > 0) {
-          setIngDrafts([{ displayName: "", quantity: "100", unitId: units[0].id }]);
+          setIngDrafts([
+            { id: crypto.randomUUID(), displayName: "", quantity: "100", unitId: units[0].id },
+          ]);
         }
         toast.success(
-          currentUser?.role === "admin"
-            ? "Đã tạo và duyệt công thức mới."
-            : "Đã gửi công thức mới",
+          currentUser?.role === "admin" ? "Đã tạo và duyệt công thức mới." : "Đã gửi công thức mới",
           currentUser?.role === "admin"
             ? undefined
             : "Đang chờ quản trị viên duyệt trước khi hiển thị chung."
@@ -341,9 +335,9 @@ export default function RecipesPage() {
       />
 
       {/* Search & Favorites bar */}
-      <div className="flex flex-col sm:flex-row gap-2.5">
+      <div className="flex flex-col gap-2.5 sm:flex-row">
         <div className="relative flex-1">
-          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="pl-9"
             aria-label="Tìm công thức"
@@ -363,7 +357,7 @@ export default function RecipesPage() {
 
       {/* Recipe grid */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
             <Card key={i}>
               <CardHeader className="space-y-2">
@@ -381,9 +375,7 @@ export default function RecipesPage() {
         <EmptyState
           icon={BookOpen}
           title={
-            q || favoritesOnly
-              ? "Không tìm thấy công thức phù hợp"
-              : "Kho công thức đang trống"
+            q || favoritesOnly ? "Không tìm thấy công thức phù hợp" : "Kho công thức đang trống"
           }
           description={
             q || favoritesOnly
@@ -411,21 +403,16 @@ export default function RecipesPage() {
           }
         />
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {recipes.map((r) => {
             const matchPct = Math.round(r.matchRatio * 100);
             return (
-              <Card
-                key={r.id}
-                className="flex flex-col hover:shadow-elevated transition-shadow"
-              >
+              <Card key={r.id} className="flex flex-col transition-shadow hover:shadow-elevated">
                 <CardHeader className="space-y-2 pb-3">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <CardTitle className="text-base leading-snug">
-                          {r.title}
-                        </CardTitle>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <CardTitle className="text-base leading-snug">{r.title}</CardTitle>
                         {!r.isApproved && (
                           <Badge variant="warning" className="text-[10px]">
                             Chờ duyệt
@@ -442,9 +429,7 @@ export default function RecipesPage() {
                     >
                       <Heart
                         className={`h-4 w-4 ${
-                          r.isFavorite
-                            ? "fill-warm text-warm"
-                            : "text-muted-foreground"
+                          r.isFavorite ? "fill-warm text-warm" : "text-muted-foreground"
                         }`}
                       />
                     </Button>
@@ -475,11 +460,7 @@ export default function RecipesPage() {
                       value={matchPct}
                       size="sm"
                       variant={
-                        r.matchRatio >= 0.7
-                          ? "success"
-                          : r.matchRatio >= 0.35
-                            ? "warm"
-                            : "default"
+                        r.matchRatio >= 0.7 ? "success" : r.matchRatio >= 0.35 ? "warm" : "default"
                       }
                       aria-label={`Độ khớp tủ lạnh của ${r.title}`}
                     />
@@ -538,24 +519,16 @@ export default function RecipesPage() {
       )}
 
       {/* Sheet: Xem chi tiết công thức */}
-      <Sheet
-        open={detailTarget !== null}
-        onOpenChange={(open) => !open && setDetailTarget(null)}
-      >
+      <Sheet open={detailTarget !== null} onOpenChange={(open) => !open && setDetailTarget(null)}>
         <SheetContent side="right" className="max-w-lg">
           {detailTarget && (
             <>
-              <SheetHeader className="pr-12 border-b border-border-subtle">
+              <SheetHeader className="border-b border-border-subtle pr-12">
                 <div className="flex flex-wrap items-center gap-2 pb-1">
-                  <Badge
-                    variant={detailTarget.matchRatio >= 0.7 ? "success" : "default"}
-                  >
-                    Khớp tủ lạnh: {detailTarget.matchedCount}/
-                    {detailTarget.ingredients.length}
+                  <Badge variant={detailTarget.matchRatio >= 0.7 ? "success" : "default"}>
+                    Khớp tủ lạnh: {detailTarget.matchedCount}/{detailTarget.ingredients.length}
                   </Badge>
-                  {!detailTarget.isApproved && (
-                    <Badge variant="warning">Chờ duyệt</Badge>
-                  )}
+                  {!detailTarget.isApproved && <Badge variant="warning">Chờ duyệt</Badge>}
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
                     <Clock className="h-3.5 w-3.5" /> {detailTarget.prepMinutes} phút
                   </span>
@@ -567,18 +540,14 @@ export default function RecipesPage() {
                 <SheetDescription>{detailTarget.description}</SheetDescription>
               </SheetHeader>
 
-              <SheetBody className="py-5 space-y-5">
+              <SheetBody className="space-y-5 py-5">
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     variant={detailTarget.isFavorite ? "warm" : "outline"}
                     onClick={() => toggleFavorite(detailTarget.id)}
                   >
-                    <Heart
-                      className={`h-4 w-4 ${
-                        detailTarget.isFavorite ? "fill-current" : ""
-                      }`}
-                    />
+                    <Heart className={`h-4 w-4 ${detailTarget.isFavorite ? "fill-current" : ""}`} />
                     {detailTarget.isFavorite ? "Đã yêu thích" : "Yêu thích"}
                   </Button>
                   {currentUser?.role === "admin" && (
@@ -592,11 +561,7 @@ export default function RecipesPage() {
                     </Button>
                   )}
                   {canManage(detailTarget) && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => openEdit(detailTarget)}
-                    >
+                    <Button size="sm" variant="outline" onClick={() => openEdit(detailTarget)}>
                       <Pencil className="h-4 w-4" />
                       Chỉnh sửa
                     </Button>
@@ -604,18 +569,16 @@ export default function RecipesPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                     Nguyên liệu ({detailTarget.ingredients.length})
                   </h4>
-                  <ul className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-surface-sunken/50 overflow-hidden">
-                    {detailTarget.ingredients.map((i, idx) => (
+                  <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle bg-surface-sunken/50">
+                    {detailTarget.ingredients.map((i) => (
                       <li
-                        key={idx}
+                        key={`${i.displayName}-${i.unitLabel}-${i.quantity}`}
                         className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
                       >
-                        <span className="font-medium text-foreground">
-                          {i.displayName}
-                        </span>
+                        <span className="font-medium text-foreground">{i.displayName}</span>
                         <span className="text-xs text-muted-foreground tabular-nums">
                           {formatQuantity(i.quantity)} {i.unitLabel}
                         </span>
@@ -625,10 +588,10 @@ export default function RecipesPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
                     Hướng dẫn chế biến
                   </h4>
-                  <div className="rounded-2xl border border-border-subtle bg-card p-4 text-sm text-foreground/90 whitespace-pre-line leading-relaxed">
+                  <div className="rounded-2xl border border-border-subtle bg-card p-4 text-sm leading-relaxed whitespace-pre-line text-foreground/90">
                     {detailTarget.instructions}
                   </div>
                 </div>
@@ -640,7 +603,7 @@ export default function RecipesPage() {
 
       {/* Dialog: Thêm công thức mới */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Thêm công thức mới</DialogTitle>
             <DialogDescription>
@@ -708,6 +671,7 @@ export default function RecipesPage() {
                     setIngDrafts((prev) => [
                       ...prev,
                       {
+                        id: crypto.randomUUID(),
                         displayName: "",
                         quantity: "1",
                         unitId: units[0]?.id ?? "",
@@ -719,7 +683,7 @@ export default function RecipesPage() {
                 </Button>
               </div>
               {ingDrafts.map((draft, idx) => (
-                <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
+                <div key={draft.id} className="grid grid-cols-12 items-center gap-1.5">
                   <Input
                     className="col-span-5"
                     placeholder="Tên nguyên liệu"
@@ -749,21 +713,28 @@ export default function RecipesPage() {
                     }}
                   />
                   <Select
-                    className="col-span-3"
-                    aria-label={`Đơn vị nguyên liệu ${idx + 1}`}
                     value={draft.unitId}
-                    onChange={(e) => {
-                      const val = e.target.value;
+                    items={units.map((u) => ({ value: u.id, label: u.label }))}
+                    onValueChange={(val) => {
+                      if (!val) return;
                       setIngDrafts((prev) =>
                         prev.map((d, i) => (i === idx ? { ...d, unitId: val } : d))
                       );
                     }}
                   >
-                    {units.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.label}
-                      </option>
-                    ))}
+                    <SelectTrigger
+                      className="col-span-3"
+                      aria-label={`Đơn vị nguyên liệu ${idx + 1}`}
+                    >
+                      <SelectValue placeholder="Đơn vị" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
                   </Select>
                   <Button
                     type="button"
@@ -772,9 +743,7 @@ export default function RecipesPage() {
                     className="col-span-1"
                     disabled={ingDrafts.length <= 1}
                     aria-label="Xóa dòng nguyên liệu"
-                    onClick={() =>
-                      setIngDrafts((prev) => prev.filter((_, i) => i !== idx))
-                    }
+                    onClick={() => setIngDrafts((prev) => prev.filter((_, i) => i !== idx))}
                   >
                     <X className="h-3.5 w-3.5" />
                   </Button>
@@ -795,11 +764,7 @@ export default function RecipesPage() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setCreateOpen(false)}
-              >
+              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
                 Hủy
               </Button>
               <Button type="submit" disabled={creating}>
@@ -811,11 +776,8 @@ export default function RecipesPage() {
       </Dialog>
 
       {/* Dialog: Sửa công thức */}
-      <Dialog
-        open={editTarget !== null}
-        onOpenChange={(open) => !open && setEditTarget(null)}
-      >
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+      <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
+        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Sửa công thức</DialogTitle>
             <DialogDescription>
@@ -878,11 +840,7 @@ export default function RecipesPage() {
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setEditTarget(null)}
-              >
+              <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
                 Hủy
               </Button>
               <Button type="submit" disabled={savingEdit}>
@@ -902,15 +860,13 @@ export default function RecipesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Xóa công thức nấu ăn?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn chắc chắn muốn xóa &ldquo;{deleteTarget?.title}&rdquo;? Thao tác
-              này không thể hoàn tác.
+              Bạn chắc chắn muốn xóa &ldquo;{deleteTarget?.title}&rdquo;? Thao tác này không thể
+              hoàn tác.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete}>
-              Xóa công thức
-            </AlertDialogAction>
+            <AlertDialogAction onClick={handleConfirmDelete}>Xóa công thức</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

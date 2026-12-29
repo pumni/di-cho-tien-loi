@@ -2,20 +2,13 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { recipeIngredients, recipes, units } from "@/db/schema";
 import { normalizeText } from "@/lib/utils";
-import type {
-  IRecommendationStrategy,
-  RawMealSuggestion,
-  RecommendationContext,
-} from "../types";
+import type { IRecommendationStrategy, RawMealSuggestion, RecommendationContext } from "../types";
 
 export class RuleBasedFallbackStrategy implements IRecommendationStrategy {
   readonly name = "fallback_rule_based" as const;
 
   async recommend(context: RecommendationContext): Promise<RawMealSuggestion[]> {
-    const approvedRecipes = await db
-      .select()
-      .from(recipes)
-      .where(eq(recipes.isApproved, true));
+    const approvedRecipes = await db.select().from(recipes).where(eq(recipes.isApproved, true));
 
     if (approvedRecipes.length === 0) {
       return [];

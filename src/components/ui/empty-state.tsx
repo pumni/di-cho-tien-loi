@@ -1,4 +1,4 @@
-import * as React from "react";
+import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 interface EmptyStateProps {
@@ -23,7 +23,7 @@ export function EmptyState({
       data-slot="empty-state"
       className={cn(
         "flex flex-col items-center justify-center rounded-2xl border border-dashed border-border bg-surface-sunken/60 text-center",
-        compact ? "px-4 py-7 gap-2" : "px-6 py-12 gap-3",
+        compact ? "gap-2 px-4 py-7" : "gap-3 px-6 py-12",
         className
       )}
     >
@@ -35,19 +35,12 @@ export function EmptyState({
       >
         <Icon className={compact ? "h-5 w-5" : "h-6 w-6"} />
       </div>
-      <div className="space-y-1 max-w-sm">
-        <p
-          className={cn(
-            "font-semibold text-foreground",
-            compact ? "text-sm" : "text-base"
-          )}
-        >
+      <div className="max-w-sm space-y-1">
+        <p className={cn("font-semibold text-foreground", compact ? "text-sm" : "text-base")}>
           {title}
         </p>
         {description && (
-          <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed">
-            {description}
-          </p>
+          <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">{description}</p>
         )}
       </div>
       {action && <div className="pt-1">{action}</div>}

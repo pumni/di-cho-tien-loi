@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
 import { Bell, BellOff, Check } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Badge, EmptyState } from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -12,6 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { EmptyState } from "@/components/ui/empty-state";
 
 interface NotificationItem {
   id: string;
@@ -66,7 +67,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
             className={
               compact
                 ? "relative border-border-subtle bg-card hover:bg-surface-sunken"
-                : "w-full justify-between relative"
+                : "relative w-full justify-between"
             }
             aria-label={
               unreadCount > 0
@@ -82,8 +83,8 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
               <span
                 className={
                   compact
-                    ? "absolute -top-1 -right-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-warm px-1 text-[10px] font-bold leading-none text-warm-foreground shadow-soft tabular-nums"
-                    : "inline-flex items-center rounded-full bg-warm-subtle px-1.5 py-0.5 text-[11px] font-semibold leading-none text-warm tabular-nums"
+                    ? "absolute -top-1 -right-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-warm px-1 text-[10px] leading-none font-bold text-warm-foreground tabular-nums shadow-soft"
+                    : "inline-flex items-center rounded-full bg-warm-subtle px-1.5 py-0.5 text-[11px] leading-none font-semibold text-warm tabular-nums"
                 }
               >
                 {unreadCount > 9 ? "9+" : unreadCount}
@@ -92,7 +93,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
           </Button>
         }
       />
-      <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+      <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <DialogTitle>Thông báo hạn sử dụng</DialogTitle>
@@ -119,12 +120,12 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
             {items.map((n) => (
               <li
                 key={n.id}
-                className={`py-3 flex items-start justify-between gap-3 transition-opacity ${
+                className={`flex items-start justify-between gap-3 py-3 transition-opacity ${
                   n.isRead ? "opacity-60" : ""
                 }`}
               >
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
                     <p className="text-sm font-semibold text-foreground">{n.title}</p>
                     <Badge
                       variant={
@@ -142,9 +143,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
                           : "Hệ thống"}
                     </Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground leading-relaxed">
-                    {n.message}
-                  </p>
+                  <p className="text-xs leading-relaxed text-muted-foreground">{n.message}</p>
                 </div>
                 {!n.isRead && (
                   <Button

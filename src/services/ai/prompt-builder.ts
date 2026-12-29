@@ -10,10 +10,7 @@ export function buildRecommendationPrompt(context: RecommendationContext): strin
     })
     .join("\n");
 
-  const allergyText =
-    context.allergies.length > 0
-      ? context.allergies.join(", ")
-      : "Không có";
+  const allergyText = context.allergies.length > 0 ? context.allergies.join(", ") : "Không có";
 
   return `Bạn là trợ lý ẩm thực gia đình Việt Nam. Hãy đề xuất tối đa 4 món ăn thực tế, dễ nấu dựa trên thực phẩm hiện có trong tủ lạnh dưới đây.
 

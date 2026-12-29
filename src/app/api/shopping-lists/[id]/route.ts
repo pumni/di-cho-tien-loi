@@ -12,10 +12,7 @@ const patchSchema = z.object({
   periodType: z.enum(["daily", "weekly"]).optional(),
 });
 
-export async function GET(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function GET(_req: Request, context: RouteContext<"/api/shopping-lists/[id]">) {
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
@@ -26,10 +23,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(req: Request, context: RouteContext<"/api/shopping-lists/[id]">) {
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
@@ -44,9 +38,7 @@ export async function PATCH(
     const [updated] = await db
       .update(shoppingLists)
       .set(body)
-      .where(
-        and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId))
-      )
+      .where(and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId)))
       .returning();
 
     if (!updated) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
@@ -56,10 +48,7 @@ export async function PATCH(
   }
 }
 
-export async function DELETE(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function DELETE(_req: Request, context: RouteContext<"/api/shopping-lists/[id]">) {
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
@@ -68,9 +57,7 @@ export async function DELETE(
 
     const [deleted] = await db
       .delete(shoppingLists)
-      .where(
-        and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId))
-      )
+      .where(and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId)))
       .returning();
 
     if (!deleted) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");

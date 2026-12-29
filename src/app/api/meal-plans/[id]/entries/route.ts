@@ -12,10 +12,7 @@ const addEntrySchema = z.object({
   servings: z.coerce.number().int().min(1).max(20).default(2),
 });
 
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function POST(req: Request, context: RouteContext<"/api/meal-plans/[id]/entries">) {
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;

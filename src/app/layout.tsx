@@ -25,14 +25,10 @@ export const metadata: Metadata = {
     "Hệ thống lập danh sách mua sắm gia đình, quản lý hạn dùng tủ lạnh, lên kế hoạch bữa ăn và gợi ý món ăn thông minh bằng Gemini AI.",
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="vi" className={`${inter.variable} ${beVietnamPro.variable}`}>
-      <body className="min-h-screen antialiased bg-background text-foreground">
+      <body className="min-h-screen bg-background text-foreground antialiased">
         <AppToaster>{children}</AppToaster>
       </body>
     </html>

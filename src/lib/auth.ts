@@ -1,7 +1,7 @@
-import crypto from "crypto";
+import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { cookies } from "next/headers";
 import { and, desc, eq } from "drizzle-orm";
+import { cookies } from "next/headers";
 import { db } from "@/db";
 import { householdMembers, users } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -37,10 +37,7 @@ export async function verifyPassword(plain: string, hash: string): Promise<boole
 }
 
 function sign(data: string): string {
-  return crypto
-    .createHmac("sha256", env.AUTH_SECRET)
-    .update(data)
-    .digest("base64url");
+  return crypto.createHmac("sha256", env.AUTH_SECRET).update(data).digest("base64url");
 }
 
 export function createSessionToken(
@@ -71,9 +68,7 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
   if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return null;
 
   try {
-    const parsed = JSON.parse(
-      Buffer.from(encoded, "base64url").toString("utf8")
-    ) as SessionPayload;
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as SessionPayload;
     if (!parsed.userId || !parsed.exp || parsed.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
@@ -122,7 +117,7 @@ export async function getSessionUser(): Promise<AuthContext | null> {
     .where(eq(users.id, payload.userId))
     .limit(1);
 
-  if (!user || !user.isActive) return null;
+  if (!user?.isActive) return null;
 
   let membership: { householdId: string; role: string } | undefined;
 
@@ -177,11 +172,7 @@ export async function requireAuth(): Promise<AuthContext> {
 export async function requireHousehold(): Promise<AuthContext & { householdId: string }> {
   const user = await requireAuth();
   if (!user.householdId) {
-    throw new AppError(
-      400,
-      "NO_HOUSEHOLD",
-      "Tài khoản của bạn chưa thuộc nhóm gia đình nào."
-    );
+    throw new AppError(400, "NO_HOUSEHOLD", "Tài khoản của bạn chưa thuộc nhóm gia đình nào.");
   }
   return { ...user, householdId: user.householdId };
 }
@@ -189,11 +180,7 @@ export async function requireHousehold(): Promise<AuthContext & { householdId: s
 export async function requireAdmin(): Promise<AuthContext> {
   const user = await requireAuth();
   if (user.role !== "admin") {
-    throw new AppError(
-      403,
-      "FORBIDDEN",
-      "Bạn không có quyền quản trị để truy cập tài nguyên này."
-    );
+    throw new AppError(403, "FORBIDDEN", "Bạn không có quyền quản trị để truy cập tài nguyên này.");
   }
   return user;
 }

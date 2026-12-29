@@ -45,9 +45,7 @@ export async function POST(req: Request) {
         isExpiringSoon: f.daysLeft <= 3,
       }));
 
-    const allergies = Array.from(
-      new Set([...(pref?.allergies ?? []), ...body.extraAllergies])
-    );
+    const allergies = Array.from(new Set([...(pref?.allergies ?? []), ...body.extraAllergies]));
 
     const facade = new MealRecommendationFacade();
     const result = await facade.getRecommendations(
@@ -56,8 +54,7 @@ export async function POST(req: Request) {
         fridgeItems: usableFridge,
         servings: body.servings ?? pref?.defaultServings ?? 2,
         maxPrepMinutes: body.maxPrepMinutes,
-        cuisinePreference:
-          body.cuisinePreference ?? pref?.favoriteCuisines?.[0] ?? "Việt Nam",
+        cuisinePreference: body.cuisinePreference ?? pref?.favoriteCuisines?.[0] ?? "Việt Nam",
         prioritizeExpiring: body.prioritizeExpiring,
         allergies,
       },

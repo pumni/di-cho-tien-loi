@@ -9,7 +9,10 @@ import { shoppingService } from "@/modules/shopping/service";
 const createListSchema = z.object({
   title: z.string().min(2).max(140),
   periodType: z.enum(["daily", "weekly"]).default("daily"),
-  targetDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  targetDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   isShared: z.boolean().default(true),
 });
 
