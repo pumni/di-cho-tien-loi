@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, Check } from "lucide-react";
+import { Bell, BellOff, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/primitives";
+import { Badge, EmptyState } from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -61,54 +61,71 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
       <DialogTrigger
         render={
           <Button
-            variant={compact ? "ghost" : "outline"}
+            variant="outline"
             size={compact ? "icon" : "sm"}
-            className={compact ? "relative" : "w-full justify-between relative"}
-            aria-label="Thông báo hạn dùng"
+            className={
+              compact
+                ? "relative border-border-subtle bg-card hover:bg-surface-sunken"
+                : "w-full justify-between relative"
+            }
+            aria-label={
+              unreadCount > 0
+                ? `Thông báo hạn dùng (${unreadCount} chưa đọc)`
+                : "Thông báo hạn dùng"
+            }
           >
             <span className="flex items-center gap-2">
-              <Bell className="h-4 w-4" />
+              <Bell className="h-4 w-4 text-foreground" />
               {!compact && <span>Thông báo</span>}
             </span>
             {unreadCount > 0 && (
-              <Badge
-                variant="warning"
+              <span
                 className={
                   compact
-                    ? "absolute -top-1 -right-1 h-4 min-w-4 px-1 text-xs leading-none justify-center tabular-nums"
-                    : "px-1.5 py-0 text-xs leading-none tabular-nums"
+                    ? "absolute -top-1 -right-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-warm px-1 text-[10px] font-bold leading-none text-warm-foreground shadow-soft tabular-nums"
+                    : "inline-flex items-center rounded-full bg-warm-subtle px-1.5 py-0.5 text-[11px] font-semibold leading-none text-warm tabular-nums"
                 }
               >
-                {unreadCount}
-              </Badge>
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
             )}
           </Button>
         }
       />
       <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Thông báo hạn sử dụng</DialogTitle>
+          <div className="flex items-center gap-2">
+            <DialogTitle>Thông báo hạn sử dụng</DialogTitle>
+            {unreadCount > 0 && (
+              <Badge variant="warm" className="tabular-nums">
+                {unreadCount} mới
+              </Badge>
+            )}
+          </div>
           <DialogDescription>
             Cảnh báo tự động cho thực phẩm sắp hết hạn trong vòng 3 ngày hoặc đã quá hạn.
           </DialogDescription>
         </DialogHeader>
 
         {items.length === 0 ? (
-          <p className="text-sm text-muted-foreground py-6 text-center">
-            Không có thông báo nào. Tủ lạnh của bạn đang ở trạng thái tốt!
-          </p>
+          <EmptyState
+            compact
+            icon={BellOff}
+            title="Chưa có thông báo nào"
+            description="Tủ lạnh của bạn đang ở trạng thái tốt, chưa có món nào sắp hết hạn."
+          />
         ) : (
-          <ul className="divide-y divide-border">
+          <ul className="divide-y divide-border-subtle">
             {items.map((n) => (
               <li
                 key={n.id}
-                className={`py-3 flex items-start justify-between gap-3 ${
+                className={`py-3 flex items-start justify-between gap-3 transition-opacity ${
                   n.isRead ? "opacity-60" : ""
                 }`}
               >
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-medium">{n.title}</p>
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <p className="text-sm font-semibold text-foreground">{n.title}</p>
                     <Badge
                       variant={
                         n.type === "expired"
@@ -125,16 +142,20 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
                           : "Hệ thống"}
                     </Badge>
                   </div>
-                  <p className="text-xs text-muted-foreground">{n.message}</p>
+                  <p className="text-xs text-muted-foreground leading-relaxed">
+                    {n.message}
+                  </p>
                 </div>
                 {!n.isRead && (
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
+                    aria-label="Đánh dấu đã đọc"
                     title="Đánh dấu đã đọc"
                     onClick={() => markRead(n.id)}
+                    className="shrink-0 text-primary hover:bg-secondary"
                   >
-                    <Check className="h-4 w-4 text-primary" />
+                    <Check className="h-4 w-4" />
                   </Button>
                 )}
               </li>

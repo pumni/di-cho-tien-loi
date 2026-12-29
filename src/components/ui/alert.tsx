@@ -3,14 +3,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm [&_svg]:shrink-0",
+  "flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         success: "border-success/25 bg-success-subtle text-success",
         warning: "border-warning/30 bg-warning-subtle text-warning",
         danger: "border-destructive/25 bg-destructive-subtle text-destructive",
-        muted: "border-border bg-muted text-foreground",
+        info: "border-ai/25 bg-ai-subtle text-ai",
+        warm: "border-warm/25 bg-warm-subtle text-warm",
+        muted: "border-border-subtle bg-surface-sunken text-foreground",
       },
     },
     defaultVariants: {
@@ -38,7 +40,7 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"h5">) {
   return (
     <h5
       data-slot="alert-title"
-      className={cn("font-medium leading-none tracking-tight", className)}
+      className={cn("font-semibold leading-none tracking-tight", className)}
       {...props}
     />
   );

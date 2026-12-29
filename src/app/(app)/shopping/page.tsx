@@ -4,13 +4,32 @@ import { useCallback, useEffect, useState } from "react";
 import {
   CheckCircle2,
   Circle,
+  Lock,
   PackagePlus,
   Plus,
+  RefreshCw,
   Share2,
+  ShoppingBasket,
+  ShoppingCart,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Input, PageHeader, Select } from "@/components/ui/primitives";
+import {
+  Badge,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  Input,
+  Label,
+  PageHeader,
+  Progress,
+  Select,
+  Skeleton,
+  toast,
+} from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -28,7 +47,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { addDaysISO, formatDateISO, formatQuantity } from "@/lib/utils";
+import { addDaysISO, formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
 
 interface Category {
   id: string;
@@ -78,19 +97,24 @@ export default function ShoppingPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
   const [members, setMembers] = useState<FamilyMember[]>([]);
-  const [message, setMessage] = useState<string | null>(null);
+  const [loadingLists, setLoadingLists] = useState(true);
+  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [syncTime, setSyncTime] = useState<string | null>(null);
 
   const [newListTitle, setNewListTitle] = useState("");
   const [newListPeriod, setNewListPeriod] = useState<"daily" | "weekly">("weekly");
+  const [creatingList, setCreatingList] = useState(false);
 
   const [itemName, setItemName] = useState("");
   const [itemQty, setItemQty] = useState("1");
   const [itemCatId, setItemCatId] = useState("");
   const [itemUnitId, setItemUnitId] = useState("");
+  const [addingItem, setAddingItem] = useState(false);
 
   // Dialog states
   const [deleteListTarget, setDeleteListTarget] = useState<ShoppingListSummary | null>(null);
   const [moveOpen, setMoveOpen] = useState(false);
+  const [moving, setMoving] = useState(false);
   const [moveDrafts, setMoveDrafts] = useState<MoveDraft[]>([]);
 
   const loadCatalog = useCallback(async () => {
@@ -116,20 +140,33 @@ export default function ShoppingPage() {
   }, [itemCatId, itemUnitId]);
 
   const loadLists = useCallback(async () => {
-    const res = await fetch("/api/shopping-lists");
-    if (!res.ok) return;
-    const json = await res.json();
-    setLists(json.data);
-    if (!selectedId && json.data.length > 0) {
-      setSelectedId(json.data[0].id);
+    try {
+      const res = await fetch("/api/shopping-lists");
+      if (!res.ok) return;
+      const json = await res.json();
+      setLists(json.data);
+      if (!selectedId && json.data.length > 0) {
+        setSelectedId(json.data[0].id);
+      }
+    } finally {
+      setLoadingLists(false);
     }
   }, [selectedId]);
 
-  const loadDetail = useCallback(async (id: string) => {
-    const res = await fetch(`/api/shopping-lists/${id}`);
-    if (!res.ok) return;
-    const json = await res.json();
-    setItems(json.data.items);
+  const loadDetail = useCallback(async (id: string, showSpinner = false) => {
+    if (showSpinner) setLoadingDetail(true);
+    try {
+      const res = await fetch(`/api/shopping-lists/${id}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      setItems(json.data.items);
+      const now = new Date();
+      setSyncTime(
+        `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+      );
+    } finally {
+      if (showSpinner) setLoadingDetail(false);
+    }
   }, []);
 
   useEffect(() => {
@@ -138,7 +175,7 @@ export default function ShoppingPage() {
   }, [loadCatalog, loadLists]);
 
   useEffect(() => {
-    if (selectedId) loadDetail(selectedId);
+    if (selectedId) loadDetail(selectedId, true);
     else setItems([]);
   }, [selectedId, loadDetail]);
 
@@ -146,7 +183,7 @@ export default function ShoppingPage() {
   useEffect(() => {
     if (!selectedId) return;
     const timer = setInterval(() => {
-      loadDetail(selectedId);
+      loadDetail(selectedId, false);
     }, 15000);
     return () => clearInterval(timer);
   }, [selectedId, loadDetail]);
@@ -154,66 +191,101 @@ export default function ShoppingPage() {
   async function handleCreateList(e: React.FormEvent) {
     e.preventDefault();
     if (!newListTitle.trim()) return;
-    const res = await fetch("/api/shopping-lists", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: newListTitle, periodType: newListPeriod }),
-    });
-    if (res.ok) {
+    setCreatingList(true);
+    try {
+      const res = await fetch("/api/shopping-lists", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: newListTitle.trim(), periodType: newListPeriod }),
+      });
       const json = await res.json();
-      setNewListTitle("");
-      setSelectedId(json.data.id);
-      await loadLists();
+      if (res.ok) {
+        setNewListTitle("");
+        setSelectedId(json.data.id);
+        toast.success("Đã tạo danh sách mới", json.data.title);
+        await loadLists();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể tạo danh sách mua sắm.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setCreatingList(false);
     }
   }
 
   async function toggleShare(list: ShoppingListSummary) {
-    const res = await fetch(`/api/shopping-lists/${list.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isShared: !list.isShared }),
-    });
-    if (res.ok) {
-      setMessage(
-        !list.isShared
-          ? `Đã bật chia sẻ nhóm cho "${list.title}".`
-          : `Đã chuyển "${list.title}" sang riêng tư.`
-      );
-      await loadLists();
+    try {
+      const res = await fetch(`/api/shopping-lists/${list.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isShared: !list.isShared }),
+      });
+      if (res.ok) {
+        toast.success(
+          !list.isShared
+            ? `Đã bật chia sẻ nhóm cho "${list.title}".`
+            : `Đã chuyển "${list.title}" sang riêng tư.`
+        );
+        await loadLists();
+      } else {
+        const json = await res.json();
+        toast.error(json?.error?.message ?? "Không thể thay đổi trạng thái chia sẻ.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
     }
   }
 
   async function confirmDeleteList() {
     if (!deleteListTarget) return;
-    const res = await fetch(`/api/shopping-lists/${deleteListTarget.id}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
-      if (selectedId === deleteListTarget.id) setSelectedId(null);
-      setMessage(`Đã xóa danh sách "${deleteListTarget.title}".`);
-      setDeleteListTarget(null);
-      await loadLists();
+    try {
+      const res = await fetch(`/api/shopping-lists/${deleteListTarget.id}`, {
+        method: "DELETE",
+      });
+      if (res.ok) {
+        const deletedTitle = deleteListTarget.title;
+        if (selectedId === deleteListTarget.id) setSelectedId(null);
+        setDeleteListTarget(null);
+        toast.success(`Đã xóa danh sách "${deletedTitle}".`);
+        await loadLists();
+      } else {
+        const json = await res.json();
+        toast.error(json?.error?.message ?? "Không thể xóa danh sách.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
     }
   }
 
   async function handleAddItem(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedId || !itemName.trim()) return;
-    const res = await fetch(`/api/shopping-lists/${selectedId}/items`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        itemName,
-        quantity: Number(itemQty),
-        categoryId: itemCatId,
-        unitId: itemUnitId,
-      }),
-    });
-    if (res.ok) {
-      setItemName("");
-      setItemQty("1");
-      await loadDetail(selectedId);
-      await loadLists();
+    setAddingItem(true);
+    try {
+      const res = await fetch(`/api/shopping-lists/${selectedId}/items`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemName: itemName.trim(),
+          quantity: Number(itemQty),
+          categoryId: itemCatId,
+          unitId: itemUnitId,
+        }),
+      });
+      if (res.ok) {
+        setItemName("");
+        setItemQty("1");
+        toast.success("Đã thêm mặt hàng vào danh sách.");
+        await Promise.all([loadDetail(selectedId), loadLists()]);
+      } else {
+        const json = await res.json();
+        toast.error(json?.error?.message ?? "Không thể thêm mặt hàng.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setAddingItem(false);
     }
   }
 
@@ -225,8 +297,10 @@ export default function ShoppingPage() {
       body: JSON.stringify({ isPurchased: !item.isPurchased }),
     });
     if (res.ok) {
-      await loadDetail(selectedId);
-      await loadLists();
+      await Promise.all([loadDetail(selectedId), loadLists()]);
+    } else {
+      const json = await res.json();
+      toast.error(json?.error?.message ?? "Không thể cập nhật trạng thái.");
     }
   }
 
@@ -238,18 +312,23 @@ export default function ShoppingPage() {
       body: JSON.stringify({ assignedTo }),
     });
     if (res.ok) {
+      toast.success("Đã cập nhật người phụ trách mua.");
       await loadDetail(selectedId);
+    } else {
+      toast.error("Không thể phân công người mua.");
     }
   }
 
-  async function deleteItem(itemId: string) {
+  async function deleteItem(item: ShoppingItem) {
     if (!selectedId) return;
-    const res = await fetch(`/api/shopping-lists/${selectedId}/items/${itemId}`, {
+    const res = await fetch(`/api/shopping-lists/${selectedId}/items/${item.id}`, {
       method: "DELETE",
     });
     if (res.ok) {
-      await loadDetail(selectedId);
-      await loadLists();
+      toast.success(`Đã xóa "${item.itemName}".`);
+      await Promise.all([loadDetail(selectedId), loadLists()]);
+    } else {
+      toast.error("Không thể xóa mặt hàng.");
     }
   }
 
@@ -270,26 +349,34 @@ export default function ShoppingPage() {
   async function confirmMoveToFridge(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedId) return;
-    setMessage(null);
-    const res = await fetch(`/api/shopping-lists/${selectedId}/move-to-fridge`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        items: moveDrafts.map((d) => ({
-          itemId: d.itemId,
-          expiryDate: d.expiryDate,
-          storageLocation: d.storageLocation,
-        })),
-      }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setMessage(`Đã chuyển ${json.data.movedCount} mặt hàng đã mua vào tủ lạnh.`);
-      setMoveOpen(false);
-      await loadDetail(selectedId);
-      await loadLists();
-    } else {
-      setMessage(json?.error?.message ?? "Không thể chuyển vào tủ lạnh.");
+    setMoving(true);
+    try {
+      const res = await fetch(`/api/shopping-lists/${selectedId}/move-to-fridge`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: moveDrafts.map((d) => ({
+            itemId: d.itemId,
+            expiryDate: d.expiryDate,
+            storageLocation: d.storageLocation,
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        toast.success(
+          "Nhập kho thành công",
+          `Đã chuyển ${json.data.movedCount} mặt hàng đã mua vào tủ lạnh.`
+        );
+        setMoveOpen(false);
+        await Promise.all([loadDetail(selectedId), loadLists()]);
+      } else {
+        toast.error(json?.error?.message ?? "Không thể chuyển vào tủ lạnh.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setMoving(false);
     }
   }
 
@@ -300,237 +387,398 @@ export default function ShoppingPage() {
 
   const readyToMoveCount = items.filter((i) => i.isPurchased && !i.movedToFridge).length;
   const activeList = lists.find((l) => l.id === selectedId) ?? null;
+  const activePurchasedCount = items.filter((i) => i.isPurchased).length;
+  const activeProgress =
+    items.length > 0 ? Math.round((activePurchasedCount / items.length) * 100) : 0;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Danh sách mua sắm"
-        description="Tạo danh sách theo ngày/tuần, chia sẻ nhóm gia đình và chuyển thẳng đồ đã mua vào tủ lạnh."
+        description="Lập danh sách theo ngày hoặc tuần, chia sẻ cùng cả nhà và chuyển thẳng đồ đã mua vào tủ lạnh."
+        action={
+          syncTime && activeList ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-card px-3 py-1 text-xs text-muted-foreground shadow-soft">
+              <RefreshCw className="h-3 w-3 text-primary" />
+              Đồng bộ lúc {syncTime}
+            </span>
+          ) : undefined
+        }
       />
 
-      {message && <Alert variant="success">{message}</Alert>}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Left: Lists */}
-        <Card className="lg:col-span-1">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left: Lists sidebar */}
+        <Card className="lg:col-span-4 h-fit">
           <CardHeader>
-            <CardTitle>Các danh sách</CardTitle>
+            <CardTitle>Các danh sách ({lists.length})</CardTitle>
+            <CardDescription>
+              Tạo mới hoặc chọn một danh sách để xem chi tiết mặt hàng.
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <form onSubmit={handleCreateList} className="space-y-2">
+          <CardContent className="space-y-4">
+            <form
+              onSubmit={handleCreateList}
+              className="space-y-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3"
+            >
+              <Label htmlFor="new-list-title" className="sr-only">
+                Tên danh sách mới
+              </Label>
               <Input
-                placeholder="Tên danh sách mới..."
+                id="new-list-title"
+                placeholder="Vd: Đi chợ cuối tuần..."
                 value={newListTitle}
                 onChange={(e) => setNewListTitle(e.target.value)}
+                required
               />
               <div className="flex gap-2">
                 <Select
+                  aria-label="Chu kỳ mua sắm"
                   value={newListPeriod}
-                  onChange={(e) => setNewListPeriod(e.target.value as "daily" | "weekly")}
+                  onChange={(e) =>
+                    setNewListPeriod(e.target.value as "daily" | "weekly")
+                  }
                 >
                   <option value="daily">Theo ngày</option>
                   <option value="weekly">Theo tuần</option>
                 </Select>
-                <Button type="submit" size="sm">
-                  <Plus className="h-4 w-4" /> Tạo
+                <Button type="submit" disabled={creatingList}>
+                  <Plus className="h-4 w-4" />
+                  Tạo
                 </Button>
               </div>
             </form>
 
-            <div className="space-y-1.5 pt-2">
-              {lists.map((l) => (
-                <div
-                  key={l.id}
-                  className={`rounded-lg border px-3 py-2.5 transition-colors ${
-                    selectedId === l.id
-                      ? "border-primary bg-secondary/70"
-                      : "border-border hover:bg-muted"
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      onClick={() => setSelectedId(l.id)}
-                      className="text-left flex-1 cursor-pointer"
+            {loadingLists ? (
+              <div className="space-y-2">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-18 w-full rounded-xl" />
+                ))}
+              </div>
+            ) : lists.length === 0 ? (
+              <EmptyState
+                compact
+                icon={ShoppingBasket}
+                title="Chưa có danh sách nào"
+                description="Hãy tạo danh sách mua sắm đầu tiên ở ô phía trên."
+              />
+            ) : (
+              <div className="space-y-2">
+                {lists.map((l) => {
+                  const pct =
+                    l.totalItems > 0
+                      ? Math.round((l.purchasedCount / l.totalItems) * 100)
+                      : 0;
+                  const active = selectedId === l.id;
+                  const done = l.totalItems > 0 && l.purchasedCount === l.totalItems;
+
+                  return (
+                    <div
+                      key={l.id}
+                      className={`rounded-xl border p-3 transition-all ${
+                        active
+                          ? "border-primary/35 bg-secondary/60 shadow-soft"
+                          : "border-border-subtle bg-card hover:border-border hover:bg-surface-sunken/50"
+                      }`}
                     >
-                      <p className="text-sm font-medium">{l.title}</p>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
-                        <span>
-                          {l.periodType === "weekly" ? "Tuần" : "Ngày"} · {l.targetDate}
-                        </span>
-                        <span>
-                          ({l.purchasedCount}/{l.totalItems})
-                        </span>
+                      <div className="flex items-start justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(l.id)}
+                          className="text-left flex-1 min-w-0 cursor-pointer outline-none"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-semibold text-foreground truncate">
+                              {l.title}
+                            </p>
+                            {l.isShared && (
+                              <Share2
+                                className="h-3 w-3 text-success shrink-0"
+                                aria-label="Đang chia sẻ"
+                              />
+                            )}
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {l.periodType === "weekly" ? "Tuần" : "Ngày"} ·{" "}
+                            {formatDateVN(l.targetDate)}
+                          </p>
+                        </button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Xóa danh sách ${l.title}`}
+                          title="Xóa danh sách"
+                          onClick={() => setDeleteListTarget(l)}
+                          className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
                       </div>
-                    </button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      title="Xóa danh sách"
-                      onClick={() => setDeleteListTarget(l)}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 text-muted-foreground" />
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
+                      <div className="mt-2.5 space-y-1">
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
+                          <span>
+                            {l.purchasedCount}/{l.totalItems} đã mua
+                          </span>
+                          <span>{pct}%</span>
+                        </div>
+                        <Progress
+                          value={pct}
+                          size="sm"
+                          variant={done ? "success" : "default"}
+                          aria-label={`Tiến độ ${l.title}`}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </CardContent>
         </Card>
 
         {/* Right: Active list detail */}
-        <Card className="lg:col-span-2">
-          <CardHeader className="flex-col sm:flex-row sm:items-center sm:justify-between gap-2 space-y-0">
-            <div className="flex items-center gap-2">
-              <CardTitle>{activeList?.title ?? "Chi tiết mặt hàng"}</CardTitle>
-              {activeList && (
-                <Badge variant={activeList.isShared ? "success" : "muted"}>
-                  {activeList.isShared ? "Đang chia sẻ" : "Riêng tư"}
-                </Badge>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              {activeList && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => toggleShare(activeList)}
-                >
-                  <Share2 className="h-3.5 w-3.5" />
-                  {activeList.isShared ? "Tắt chia sẻ" : "Chia sẻ nhóm"}
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={readyToMoveCount === 0}
-                onClick={openMoveDialog}
-              >
-                <PackagePlus className="h-4 w-4" />
-                Chuyển vào tủ lạnh ({readyToMoveCount})
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {selectedId && (
-              <form
-                onSubmit={handleAddItem}
-                className="grid grid-cols-1 sm:grid-cols-12 gap-2 p-3 rounded-lg bg-muted/60"
-              >
-                <Input
-                  className="sm:col-span-4"
-                  placeholder="Tên thực phẩm..."
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  required
-                />
-                <Input
-                  className="sm:col-span-2"
-                  type="number"
-                  step="any"
-                  min="0.01"
-                  value={itemQty}
-                  onChange={(e) => setItemQty(e.target.value)}
-                  required
-                />
-                <Select
-                  className="sm:col-span-2"
-                  value={itemUnitId}
-                  onChange={(e) => setItemUnitId(e.target.value)}
-                >
-                  {units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.label}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  className="sm:col-span-2"
-                  value={itemCatId}
-                  onChange={(e) => setItemCatId(e.target.value)}
-                >
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </Select>
-                <Button type="submit" className="sm:col-span-2">
-                  <Plus className="h-4 w-4" /> Thêm
-                </Button>
-              </form>
-            )}
+        <Card className="lg:col-span-8">
+          <CardHeader className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <CardTitle className="text-lg">
+                    {activeList?.title ?? "Chi tiết danh sách"}
+                  </CardTitle>
+                  {activeList && (
+                    <Badge variant={activeList.isShared ? "success" : "muted"}>
+                      {activeList.isShared ? (
+                        <>
+                          <Share2 className="h-3 w-3" /> Đang chia sẻ
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-3 w-3" /> Riêng tư
+                        </>
+                      )}
+                    </Badge>
+                  )}
+                </div>
+                {activeList && (
+                  <CardDescription>
+                    {activeList.periodType === "weekly" ? "Danh sách tuần" : "Danh sách ngày"} ·{" "}
+                    {formatDateVN(activeList.targetDate)} · {activePurchasedCount}/
+                    {items.length} mặt hàng đã mua
+                  </CardDescription>
+                )}
+              </div>
 
-            {Object.keys(grouped).length === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">
-                Chưa có mặt hàng nào trong danh sách này.
-              </p>
+              {activeList && (
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => toggleShare(activeList)}
+                  >
+                    <Share2 className="h-3.5 w-3.5" />
+                    {activeList.isShared ? "Tắt chia sẻ" : "Chia sẻ nhóm"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={readyToMoveCount > 0 ? "default" : "secondary"}
+                    disabled={readyToMoveCount === 0}
+                    onClick={openMoveDialog}
+                  >
+                    <PackagePlus className="h-4 w-4" />
+                    Chuyển vào tủ ({readyToMoveCount})
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {activeList && items.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                  <span>Tiến độ hoàn thành</span>
+                  <span className="font-semibold text-foreground">
+                    {activeProgress}%
+                  </span>
+                </div>
+                <Progress
+                  value={activeProgress}
+                  variant={activeProgress === 100 ? "success" : "warm"}
+                  aria-label="Tiến độ mua sắm hiện tại"
+                />
+              </div>
+            )}
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            {!selectedId ? (
+              <EmptyState
+                icon={ShoppingCart}
+                title="Chọn một danh sách mua sắm"
+                description="Chọn danh sách bên trái hoặc tạo danh sách mới để bắt đầu thêm thực phẩm cần mua."
+              />
             ) : (
-              Object.entries(grouped).map(([categoryName, catItems]) => (
-                <div key={categoryName} className="space-y-1.5">
-                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                    {categoryName}
-                  </h4>
-                  <ul className="divide-y divide-border rounded-lg border border-border bg-card">
-                    {catItems.map((item) => (
-                      <li
-                        key={item.id}
-                        className="px-3 py-2.5 flex items-center justify-between gap-3"
-                      >
-                        <button
-                          onClick={() => togglePurchased(item)}
-                          className="flex items-center gap-2.5 text-left flex-1 cursor-pointer"
-                        >
-                          {item.isPurchased ? (
-                            <CheckCircle2 className="h-5 w-5 text-primary shrink-0" />
-                          ) : (
-                            <Circle className="h-5 w-5 text-muted-foreground shrink-0" />
-                          )}
-                          <div>
-                            <p
-                              className={`text-sm font-medium ${
-                                item.isPurchased ? "line-through text-muted-foreground" : ""
+              <>
+                {/* Add item form */}
+                <form
+                  onSubmit={handleAddItem}
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3"
+                >
+                  <Input
+                    className="sm:col-span-4"
+                    aria-label="Tên thực phẩm"
+                    placeholder="Tên thực phẩm (vd: Cà chua)..."
+                    value={itemName}
+                    onChange={(e) => setItemName(e.target.value)}
+                    required
+                  />
+                  <div className="sm:col-span-3 flex gap-1.5">
+                    <Input
+                      className="w-20 shrink-0"
+                      aria-label="Số lượng"
+                      type="number"
+                      step="any"
+                      min="0.01"
+                      value={itemQty}
+                      onChange={(e) => setItemQty(e.target.value)}
+                      required
+                    />
+                    <Select
+                      aria-label="Đơn vị"
+                      value={itemUnitId}
+                      onChange={(e) => setItemUnitId(e.target.value)}
+                    >
+                      {units.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <Select
+                    className="sm:col-span-3"
+                    aria-label="Danh mục"
+                    value={itemCatId}
+                    onChange={(e) => setItemCatId(e.target.value)}
+                  >
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button
+                    type="submit"
+                    className="sm:col-span-2"
+                    disabled={addingItem}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Thêm
+                  </Button>
+                </form>
+
+                {loadingDetail ? (
+                  <div className="space-y-2.5">
+                    {[1, 2, 3, 4].map((i) => (
+                      <Skeleton key={i} className="h-14 w-full rounded-xl" />
+                    ))}
+                  </div>
+                ) : Object.keys(grouped).length === 0 ? (
+                  <EmptyState
+                    compact
+                    icon={ShoppingBasket}
+                    title="Danh sách này đang trống"
+                    description="Thêm vài món cần mua ở thanh phía trên để bắt đầu đi chợ nhé."
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    {Object.entries(grouped).map(([categoryName, catItems]) => (
+                      <div key={categoryName} className="space-y-2">
+                        <div className="flex items-center justify-between px-1">
+                          <h4 className="text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                            {categoryName}
+                          </h4>
+                          <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+                            {catItems.filter((i) => i.isPurchased).length}/{catItems.length}
+                          </span>
+                        </div>
+                        <ul className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-card overflow-hidden">
+                          {catItems.map((item) => (
+                            <li
+                              key={item.id}
+                              className={`px-3.5 py-3 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 transition-colors ${
+                                item.isPurchased ? "bg-surface-sunken/45" : "hover:bg-surface-sunken/30"
                               }`}
                             >
-                              {item.itemName}
-                            </p>
-                            <p className="text-xs text-muted-foreground">
-                              {formatQuantity(item.quantity)} {item.unitLabel}
-                            </p>
-                          </div>
-                        </button>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {members.length > 0 && !item.movedToFridge && (
-                            <Select
-                              uiSize="sm"
-                              className="w-28"
-                              aria-label="Phân công người mua"
-                              value={item.assignedTo ?? ""}
-                              onChange={(e) =>
-                                assignItem(item.id, e.target.value || null)
-                              }
-                            >
-                              <option value="">Chưa giao</option>
-                              {members.map((m) => (
-                                <option key={m.userId} value={m.userId}>
-                                  {m.fullName}
-                                </option>
-                              ))}
-                            </Select>
-                          )}
-                          {item.movedToFridge && <Badge variant="success">Đã vào tủ</Badge>}
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => deleteItem(item.id)}
-                          >
-                            <Trash2 className="h-4 w-4 text-muted-foreground" />
-                          </Button>
-                        </div>
-                      </li>
+                              <button
+                                type="button"
+                                onClick={() => togglePurchased(item)}
+                                className="flex items-center gap-3 text-left flex-1 min-w-[160px] cursor-pointer outline-none"
+                                aria-label={
+                                  item.isPurchased
+                                    ? `Bỏ đánh dấu đã mua ${item.itemName}`
+                                    : `Đánh dấu đã mua ${item.itemName}`
+                                }
+                              >
+                                {item.isPurchased ? (
+                                  <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
+                                ) : (
+                                  <Circle className="h-5 w-5 text-muted-foreground/70 shrink-0" />
+                                )}
+                                <div className="min-w-0">
+                                  <p
+                                    className={`text-sm font-medium truncate ${
+                                      item.isPurchased
+                                        ? "line-through text-muted-foreground"
+                                        : "text-foreground"
+                                    }`}
+                                  >
+                                    {item.itemName}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground tabular-nums">
+                                    {formatQuantity(item.quantity)} {item.unitLabel}
+                                  </p>
+                                </div>
+                              </button>
+
+                              <div className="flex items-center gap-2 shrink-0 ml-auto">
+                                {members.length > 0 && !item.movedToFridge && (
+                                  <Select
+                                    uiSize="sm"
+                                    className="w-32"
+                                    aria-label={`Phân công người mua cho ${item.itemName}`}
+                                    value={item.assignedTo ?? ""}
+                                    onChange={(e) =>
+                                      assignItem(item.id, e.target.value || null)
+                                    }
+                                  >
+                                    <option value="">Chưa giao</option>
+                                    {members.map((m) => (
+                                      <option key={m.userId} value={m.userId}>
+                                        {m.fullName}
+                                      </option>
+                                    ))}
+                                  </Select>
+                                )}
+                                {item.movedToFridge && (
+                                  <Badge variant="success">Đã vào tủ</Badge>
+                                )}
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  aria-label={`Xóa ${item.itemName}`}
+                                  title="Xóa mặt hàng"
+                                  onClick={() => deleteItem(item)}
+                                  className="text-muted-foreground hover:text-destructive hover:bg-destructive-subtle"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
                     ))}
-                  </ul>
-                </div>
-              ))
+                  </div>
+                )}
+              </>
             )}
           </CardContent>
         </Card>
@@ -538,7 +786,7 @@ export default function ShoppingPage() {
 
       {/* Dialog: Xác nhận chuyển vào tủ lạnh kèm hạn dùng & vị trí */}
       <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-w-lg max-h-[82vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Chuyển thực phẩm vào tủ lạnh</DialogTitle>
             <DialogDescription>
@@ -549,11 +797,14 @@ export default function ShoppingPage() {
             {moveDrafts.map((draft, idx) => (
               <div
                 key={draft.itemId}
-                className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center p-2.5 rounded-lg bg-muted/60"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center rounded-xl border border-border-subtle bg-surface-sunken/70 p-2.5"
               >
-                <span className="text-sm font-medium truncate">{draft.itemName}</span>
+                <span className="text-sm font-semibold truncate px-1">
+                  {draft.itemName}
+                </span>
                 <Input
                   type="date"
+                  aria-label={`Hạn sử dụng cho ${draft.itemName}`}
                   value={draft.expiryDate}
                   required
                   onChange={(e) => {
@@ -564,6 +815,7 @@ export default function ShoppingPage() {
                   }}
                 />
                 <Select
+                  aria-label={`Vị trí lưu trữ cho ${draft.itemName}`}
                   value={draft.storageLocation}
                   onChange={(e) => {
                     const val = e.target.value as "cooler" | "freezer" | "pantry";
@@ -581,10 +833,16 @@ export default function ShoppingPage() {
               </div>
             ))}
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setMoveOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setMoveOpen(false)}
+              >
                 Hủy
               </Button>
-              <Button type="submit">Xác nhận nhập kho</Button>
+              <Button type="submit" disabled={moving}>
+                {moving ? "Đang nhập kho..." : "Xác nhận nhập kho"}
+              </Button>
             </div>
           </form>
         </DialogContent>
@@ -599,8 +857,8 @@ export default function ShoppingPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Xóa danh sách mua sắm?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn chắc chắn muốn xóa &ldquo;{deleteListTarget?.title}&rdquo; và toàn bộ
-              mặt hàng bên trong?
+              Bạn chắc chắn muốn xóa &ldquo;{deleteListTarget?.title}&rdquo; và toàn
+              bộ mặt hàng bên trong?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

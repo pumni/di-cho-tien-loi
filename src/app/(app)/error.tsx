@@ -3,7 +3,14 @@
 import { useEffect } from "react";
 import { AlertTriangle, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
+import {
+  Alert,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/primitives";
 
 export default function AppError({
   error,
@@ -20,6 +27,9 @@ export default function AppError({
     <Card className="max-w-lg mx-auto mt-10">
       <CardHeader>
         <CardTitle>Đã xảy ra sự cố khi tải trang</CardTitle>
+        <CardDescription>
+          Hệ thống gặp trục trặc tạm thời. Bạn có thể thử tải lại trang này.
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <Alert variant="danger">

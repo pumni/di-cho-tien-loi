@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  BookOpen,
   CheckCircle2,
+  ChefHat,
   Clock,
   Heart,
   Pencil,
@@ -14,16 +16,21 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  Alert,
   Badge,
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
+  EmptyState,
   Input,
+  Label,
   PageHeader,
+  Progress,
   Select,
+  Skeleton,
   Textarea,
+  toast,
 } from "@/components/ui/primitives";
 import {
   Dialog,
@@ -32,6 +39,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -87,12 +102,14 @@ export default function RecipesPage() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [q, setQ] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [msg, setMsg] = useState<{ variant: "success" | "danger"; text: string } | null>(
-    null
-  );
+  const [loading, setLoading] = useState(true);
+
+  // Detail Sheet
+  const [detailTarget, setDetailTarget] = useState<RecipeItem | null>(null);
 
   // Create Dialog
   const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -102,6 +119,7 @@ export default function RecipesPage() {
 
   // Edit Dialog
   const [editTarget, setEditTarget] = useState<RecipeItem | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editInstructions, setEditInstructions] = useState("");
@@ -131,13 +149,17 @@ export default function RecipesPage() {
   }, [ingDrafts.length]);
 
   const load = useCallback(async () => {
-    const params = new URLSearchParams();
-    if (q.trim()) params.set("q", q.trim());
-    if (favoritesOnly) params.set("favoritesOnly", "true");
-    const res = await fetch(`/api/recipes?${params.toString()}`);
-    if (!res.ok) return;
-    const json = await res.json();
-    setRecipes(json.data);
+    try {
+      const params = new URLSearchParams();
+      if (q.trim()) params.set("q", q.trim());
+      if (favoritesOnly) params.set("favoritesOnly", "true");
+      const res = await fetch(`/api/recipes?${params.toString()}`);
+      if (!res.ok) return;
+      const json = await res.json();
+      setRecipes(json.data ?? []);
+    } finally {
+      setLoading(false);
+    }
   }, [q, favoritesOnly]);
 
   useEffect(() => {
@@ -155,11 +177,19 @@ export default function RecipesPage() {
 
   async function toggleFavorite(id: string) {
     const res = await fetch(`/api/recipes/${id}/favorite`, { method: "POST" });
-    if (res.ok) await load();
+    if (res.ok) {
+      await load();
+      if (detailTarget?.id === id) {
+        setDetailTarget((prev) =>
+          prev ? { ...prev, isFavorite: !prev.isFavorite } : null
+        );
+      }
+    } else {
+      toast.error("Không thể cập nhật yêu thích.");
+    }
   }
 
   async function toggleApproval(recipe: RecipeItem) {
-    setMsg(null);
     const res = await fetch(`/api/recipes/${recipe.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -167,74 +197,82 @@ export default function RecipesPage() {
     });
     const json = await res.json();
     if (res.ok) {
-      setMsg({
-        variant: "success",
-        text: !recipe.isApproved
+      toast.success(
+        !recipe.isApproved
           ? `Đã duyệt công thức "${recipe.title}".`
-          : `Đã chuyển "${recipe.title}" về trạng thái chờ duyệt.`,
-      });
+          : `Đã chuyển "${recipe.title}" về trạng thái chờ duyệt.`
+      );
+      if (detailTarget?.id === recipe.id) {
+        setDetailTarget((prev) =>
+          prev ? { ...prev, isApproved: !recipe.isApproved } : null
+        );
+      }
       await load();
     } else {
-      setMsg({
-        variant: "danger",
-        text: json?.error?.message ?? "Không thể cập nhật trạng thái duyệt.",
-      });
+      toast.error(json?.error?.message ?? "Không thể cập nhật trạng thái duyệt.");
     }
   }
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
-    setMsg(null);
-    const validIngs = ingDrafts.filter((i) => i.displayName.trim() && Number(i.quantity) > 0);
+    const validIngs = ingDrafts.filter(
+      (i) => i.displayName.trim() && Number(i.quantity) > 0
+    );
     if (validIngs.length === 0) {
-      setMsg({ variant: "danger", text: "Vui lòng nhập ít nhất 1 nguyên liệu hợp lệ." });
+      toast.error("Vui lòng nhập ít nhất 1 nguyên liệu hợp lệ.");
       return;
     }
 
-    const res = await fetch("/api/recipes", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        description,
-        instructions,
-        prepMinutes: Number(prepMinutes),
-        servings: Number(servings),
-        ingredients: validIngs.map((i) => ({
-          displayName: i.displayName.trim(),
-          quantity: Number(i.quantity),
-          unitId: i.unitId,
-        })),
-      }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setCreateOpen(false);
-      setTitle("");
-      setDescription("");
-      setInstructions("");
-      setPrepMinutes("30");
-      setServings("2");
-      if (units.length > 0) {
-        setIngDrafts([{ displayName: "", quantity: "100", unitId: units[0].id }]);
-      }
-      setMsg({
-        variant: "success",
-        text:
+    setCreating(true);
+    try {
+      const res = await fetch("/api/recipes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          description,
+          instructions,
+          prepMinutes: Number(prepMinutes),
+          servings: Number(servings),
+          ingredients: validIngs.map((i) => ({
+            displayName: i.displayName.trim(),
+            quantity: Number(i.quantity),
+            unitId: i.unitId,
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setCreateOpen(false);
+        setTitle("");
+        setDescription("");
+        setInstructions("");
+        setPrepMinutes("30");
+        setServings("2");
+        if (units.length > 0) {
+          setIngDrafts([{ displayName: "", quantity: "100", unitId: units[0].id }]);
+        }
+        toast.success(
           currentUser?.role === "admin"
             ? "Đã tạo và duyệt công thức mới."
-            : "Đã gửi công thức mới (đang chờ quản trị viên duyệt).",
-      });
-      await load();
-    } else {
-      setMsg({
-        variant: "danger",
-        text: json?.error?.message ?? "Không thể tạo công thức.",
-      });
+            : "Đã gửi công thức mới",
+          currentUser?.role === "admin"
+            ? undefined
+            : "Đang chờ quản trị viên duyệt trước khi hiển thị chung."
+        );
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể tạo công thức.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setCreating(false);
     }
   }
 
   function openEdit(r: RecipeItem) {
+    setDetailTarget(null);
     setEditTarget(r);
     setEditTitle(r.title);
     setEditDesc(r.description);
@@ -246,46 +284,46 @@ export default function RecipesPage() {
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editTarget) return;
-    setMsg(null);
-    const res = await fetch(`/api/recipes/${editTarget.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: editTitle,
-        description: editDesc,
-        instructions: editInstructions,
-        prepMinutes: Number(editPrep),
-        servings: Number(editServings),
-      }),
-    });
-    const json = await res.json();
-    if (res.ok) {
-      setEditTarget(null);
-      setMsg({ variant: "success", text: "Đã cập nhật công thức." });
-      await load();
-    } else {
-      setMsg({
-        variant: "danger",
-        text: json?.error?.message ?? "Không thể cập nhật công thức.",
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/recipes/${editTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editTitle,
+          description: editDesc,
+          instructions: editInstructions,
+          prepMinutes: Number(editPrep),
+          servings: Number(editServings),
+        }),
       });
+      const json = await res.json();
+      if (res.ok) {
+        setEditTarget(null);
+        toast.success("Đã cập nhật công thức.");
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể cập nhật công thức.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setSavingEdit(false);
     }
   }
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
-    setMsg(null);
     const res = await fetch(`/api/recipes/${deleteTarget.id}`, { method: "DELETE" });
     const json = await res.json();
     if (res.ok) {
+      if (detailTarget?.id === deleteTarget.id) setDetailTarget(null);
       setDeleteTarget(null);
-      setMsg({ variant: "success", text: "Đã xóa công thức." });
+      toast.success("Đã xóa công thức.");
       await load();
     } else {
       setDeleteTarget(null);
-      setMsg({
-        variant: "danger",
-        text: json?.error?.message ?? "Không thể xóa công thức.",
-      });
+      toast.error(json?.error?.message ?? "Không thể xóa công thức.");
     }
   }
 
@@ -293,7 +331,7 @@ export default function RecipesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Kho công thức nấu ăn"
-        description="Tìm món theo nguyên liệu sẵn có trong tủ lạnh, lưu công thức yêu thích và đóng góp món mới."
+        description="Tìm món khớp với nguyên liệu trong tủ lạnh, lưu công thức yêu thích và đóng góp món ngon gia đình."
         action={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4" />
@@ -302,20 +340,20 @@ export default function RecipesPage() {
         }
       />
 
-      {msg && <Alert variant={msg.variant}>{msg.text}</Alert>}
-
+      {/* Search & Favorites bar */}
       <div className="flex flex-col sm:flex-row gap-2.5">
         <div className="relative flex-1">
-          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-2.5" />
+          <Search className="h-4 w-4 text-muted-foreground absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
             className="pl-9"
+            aria-label="Tìm công thức"
             placeholder="Tìm theo tên món hoặc nguyên liệu..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
         <Button
-          variant={favoritesOnly ? "default" : "outline"}
+          variant={favoritesOnly ? "warm" : "outline"}
           onClick={() => setFavoritesOnly((v) => !v)}
         >
           <Heart className={`h-4 w-4 ${favoritesOnly ? "fill-current" : ""}`} />
@@ -323,102 +361,282 @@ export default function RecipesPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {recipes.map((r) => (
-          <Card key={r.id}>
-            <CardHeader>
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <CardTitle>{r.title}</CardTitle>
-                    {!r.isApproved && <Badge variant="warning">Chờ duyệt</Badge>}
+      {/* Recipe grid */}
+      {loading ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <Card key={i}>
+              <CardHeader className="space-y-2">
+                <Skeleton className="h-5 w-40" />
+                <Skeleton className="h-4 w-full" />
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Skeleton className="h-2 w-full" />
+                <Skeleton className="h-9 w-full rounded-xl" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      ) : recipes.length === 0 ? (
+        <EmptyState
+          icon={BookOpen}
+          title={
+            q || favoritesOnly
+              ? "Không tìm thấy công thức phù hợp"
+              : "Kho công thức đang trống"
+          }
+          description={
+            q || favoritesOnly
+              ? "Thử xóa bộ lọc tìm kiếm hoặc bỏ chọn Yêu thích."
+              : "Thêm công thức đầu tiên để bắt đầu lập thực đơn cho gia đình."
+          }
+          action={
+            q || favoritesOnly ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setQ("");
+                  setFavoritesOnly(false);
+                }}
+              >
+                Xóa bộ lọc
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => setCreateOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Thêm công thức
+              </Button>
+            )
+          }
+        />
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {recipes.map((r) => {
+            const matchPct = Math.round(r.matchRatio * 100);
+            return (
+              <Card
+                key={r.id}
+                className="flex flex-col hover:shadow-elevated transition-shadow"
+              >
+                <CardHeader className="space-y-2 pb-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <CardTitle className="text-base leading-snug">
+                          {r.title}
+                        </CardTitle>
+                        {!r.isApproved && (
+                          <Badge variant="warning" className="text-[10px]">
+                            Chờ duyệt
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={r.isFavorite ? "Bỏ yêu thích" : "Yêu thích"}
+                      onClick={() => toggleFavorite(r.id)}
+                      className="shrink-0"
+                    >
+                      <Heart
+                        className={`h-4 w-4 ${
+                          r.isFavorite
+                            ? "fill-warm text-warm"
+                            : "text-muted-foreground"
+                        }`}
+                      />
+                    </Button>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">{r.description}</p>
+                  <CardDescription className="line-clamp-2 min-h-[2.6em]">
+                    {r.description}
+                  </CardDescription>
+                </CardHeader>
+
+                <CardContent className="mt-auto space-y-3">
+                  {/* Match progress — clean inline row, no nested tinted box */}
+                  <div className="space-y-1.5 pt-1">
+                    <div className="flex items-center justify-between text-xs tabular-nums">
+                      <span className="font-medium text-foreground">
+                        Khớp tủ lạnh: {r.matchedCount}/{r.ingredients.length}
+                      </span>
+                      <span
+                        className={
+                          r.matchRatio >= 0.7
+                            ? "font-semibold text-success"
+                            : "text-muted-foreground"
+                        }
+                      >
+                        {matchPct}%
+                      </span>
+                    </div>
+                    <Progress
+                      value={matchPct}
+                      size="sm"
+                      variant={
+                        r.matchRatio >= 0.7
+                          ? "success"
+                          : r.matchRatio >= 0.35
+                            ? "warm"
+                            : "default"
+                      }
+                      aria-label={`Độ khớp tủ lạnh của ${r.title}`}
+                    />
+                  </div>
+
+                  {/* Metadata */}
+                  <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock className="h-3.5 w-3.5" /> {r.prepMinutes}p
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <Users className="h-3.5 w-3.5" /> {r.servings} người
+                    </span>
+                    <span>{r.cookCount} lượt nấu</span>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="flex-1"
+                      onClick={() => setDetailTarget(r)}
+                    >
+                      <ChefHat className="h-3.5 w-3.5" />
+                      Xem chi tiết
+                    </Button>
+                    {canManage(r) && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label={`Sửa ${r.title}`}
+                          title="Sửa công thức"
+                          onClick={() => openEdit(r)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="icon-sm"
+                          aria-label={`Xóa ${r.title}`}
+                          title="Xóa công thức"
+                          onClick={() => setDeleteTarget(r)}
+                          className="hover:border-destructive/30 hover:bg-destructive-subtle hover:text-destructive"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Sheet: Xem chi tiết công thức */}
+      <Sheet
+        open={detailTarget !== null}
+        onOpenChange={(open) => !open && setDetailTarget(null)}
+      >
+        <SheetContent side="right" className="max-w-lg">
+          {detailTarget && (
+            <>
+              <SheetHeader className="pr-12 border-b border-border-subtle">
+                <div className="flex flex-wrap items-center gap-2 pb-1">
+                  <Badge
+                    variant={detailTarget.matchRatio >= 0.7 ? "success" : "default"}
+                  >
+                    Khớp tủ lạnh: {detailTarget.matchedCount}/
+                    {detailTarget.ingredients.length}
+                  </Badge>
+                  {!detailTarget.isApproved && (
+                    <Badge variant="warning">Chờ duyệt</Badge>
+                  )}
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                    <Clock className="h-3.5 w-3.5" /> {detailTarget.prepMinutes} phút
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                    <Users className="h-3.5 w-3.5" /> {detailTarget.servings} người
+                  </span>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
+                <SheetTitle className="text-xl">{detailTarget.title}</SheetTitle>
+                <SheetDescription>{detailTarget.description}</SheetDescription>
+              </SheetHeader>
+
+              <SheetBody className="py-5 space-y-5">
+                <div className="flex flex-wrap gap-2">
                   <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label={r.isFavorite ? "Bỏ yêu thích" : "Yêu thích"}
-                    onClick={() => toggleFavorite(r.id)}
+                    size="sm"
+                    variant={detailTarget.isFavorite ? "warm" : "outline"}
+                    onClick={() => toggleFavorite(detailTarget.id)}
                   >
                     <Heart
                       className={`h-4 w-4 ${
-                        r.isFavorite
-                          ? "fill-destructive text-destructive"
-                          : "text-muted-foreground"
+                        detailTarget.isFavorite ? "fill-current" : ""
                       }`}
                     />
+                    {detailTarget.isFavorite ? "Đã yêu thích" : "Yêu thích"}
                   </Button>
-                  {canManage(r) && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Sửa ${r.title}`}
-                        onClick={() => openEdit(r)}
-                      >
-                        <Pencil className="h-4 w-4 text-muted-foreground" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Xóa ${r.title}`}
-                        onClick={() => setDeleteTarget(r)}
-                      >
-                        <Trash2 className="h-4 w-4 text-muted-foreground" />
-                      </Button>
-                    </>
+                  {currentUser?.role === "admin" && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => toggleApproval(detailTarget)}
+                    >
+                      <CheckCircle2 className="h-4 w-4" />
+                      {detailTarget.isApproved ? "Bỏ duyệt" : "Duyệt công thức"}
+                    </Button>
+                  )}
+                  {canManage(detailTarget) && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openEdit(detailTarget)}
+                    >
+                      <Pencil className="h-4 w-4" />
+                      Chỉnh sửa
+                    </Button>
                   )}
                 </div>
-              </div>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
-                <Badge variant={r.matchRatio >= 0.7 ? "success" : "default"}>
-                  Khớp tủ lạnh: {r.matchedCount}/{r.ingredients.length}
-                </Badge>
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Clock className="h-3.5 w-3.5" /> {r.prepMinutes}p
-                </span>
-                <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                  <Users className="h-3.5 w-3.5" /> {r.servings}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {r.cookCount} lượt nấu
-                </span>
-                {currentUser?.role === "admin" && (
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    className="ml-auto"
-                    onClick={() => toggleApproval(r)}
-                  >
-                    <CheckCircle2 className="h-3 w-3" />
-                    {r.isApproved ? "Bỏ duyệt" : "Duyệt"}
-                  </Button>
-                )}
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
-              <div>
-                <p className="font-semibold mb-1">Nguyên liệu:</p>
-                <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
-                  {r.ingredients.map((i, idx) => (
-                    <li key={idx}>
-                      {i.displayName}: {formatQuantity(i.quantity)} {i.unitLabel}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <p className="font-semibold mb-1">Hướng dẫn:</p>
-                <p className="text-muted-foreground whitespace-pre-line leading-relaxed">
-                  {r.instructions}
-                </p>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+
+                <div className="space-y-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Nguyên liệu ({detailTarget.ingredients.length})
+                  </h4>
+                  <ul className="divide-y divide-border-subtle rounded-2xl border border-border-subtle bg-surface-sunken/50 overflow-hidden">
+                    {detailTarget.ingredients.map((i, idx) => (
+                      <li
+                        key={idx}
+                        className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                      >
+                        <span className="font-medium text-foreground">
+                          {i.displayName}
+                        </span>
+                        <span className="text-xs text-muted-foreground tabular-nums">
+                          {formatQuantity(i.quantity)} {i.unitLabel}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="space-y-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Hướng dẫn chế biến
+                  </h4>
+                  <div className="rounded-2xl border border-border-subtle bg-card p-4 text-sm text-foreground/90 whitespace-pre-line leading-relaxed">
+                    {detailTarget.instructions}
+                  </div>
+                </div>
+              </SheetBody>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
 
       {/* Dialog: Thêm công thức mới */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
@@ -431,19 +649,21 @@ export default function RecipesPage() {
                 : "Công thức mới sẽ được quản trị viên xem xét duyệt trước khi hiển thị chung."}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreate} className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Tên món ăn</label>
+          <form onSubmit={handleCreate} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="rec-title">Tên món ăn</Label>
               <Input
+                id="rec-title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 required
                 placeholder="Vd: Canh chua cá lóc"
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Mô tả ngắn</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="rec-desc">Mô tả ngắn</Label>
               <Input
+                id="rec-desc"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 required
@@ -451,9 +671,10 @@ export default function RecipesPage() {
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Thời gian nấu (phút)</label>
+              <div className="space-y-1.5">
+                <Label htmlFor="rec-prep">Thời gian nấu (phút)</Label>
                 <Input
+                  id="rec-prep"
                   type="number"
                   min={5}
                   max={480}
@@ -462,9 +683,10 @@ export default function RecipesPage() {
                   required
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Khẩu phần</label>
+              <div className="space-y-1.5">
+                <Label htmlFor="rec-servings">Khẩu phần</Label>
                 <Input
+                  id="rec-servings"
                   type="number"
                   min={1}
                   max={20}
@@ -477,10 +699,10 @@ export default function RecipesPage() {
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-xs font-medium">Nguyên liệu</label>
+                <Label>Nguyên liệu</Label>
                 <Button
                   type="button"
-                  size="sm"
+                  size="xs"
                   variant="outline"
                   onClick={() =>
                     setIngDrafts((prev) => [
@@ -501,6 +723,7 @@ export default function RecipesPage() {
                   <Input
                     className="col-span-5"
                     placeholder="Tên nguyên liệu"
+                    aria-label={`Tên nguyên liệu ${idx + 1}`}
                     value={draft.displayName}
                     required
                     onChange={(e) => {
@@ -515,6 +738,7 @@ export default function RecipesPage() {
                     type="number"
                     step="any"
                     min="0.01"
+                    aria-label={`Số lượng nguyên liệu ${idx + 1}`}
                     value={draft.quantity}
                     required
                     onChange={(e) => {
@@ -526,6 +750,7 @@ export default function RecipesPage() {
                   />
                   <Select
                     className="col-span-3"
+                    aria-label={`Đơn vị nguyên liệu ${idx + 1}`}
                     value={draft.unitId}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -543,8 +768,8 @@ export default function RecipesPage() {
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon"
-                    className="col-span-1 h-8 w-8"
+                    size="icon-sm"
+                    className="col-span-1"
                     disabled={ingDrafts.length <= 1}
                     aria-label="Xóa dòng nguyên liệu"
                     onClick={() =>
@@ -557,9 +782,10 @@ export default function RecipesPage() {
               ))}
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Hướng dẫn chế biến</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="rec-instructions">Hướng dẫn chế biến</Label>
               <Textarea
+                id="rec-instructions"
                 rows={4}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
@@ -576,7 +802,9 @@ export default function RecipesPage() {
               >
                 Hủy
               </Button>
-              <Button type="submit">Lưu công thức</Button>
+              <Button type="submit" disabled={creating}>
+                {creating ? "Đang lưu..." : "Lưu công thức"}
+              </Button>
             </div>
           </form>
         </DialogContent>
@@ -594,27 +822,30 @@ export default function RecipesPage() {
               Cập nhật thông tin và hướng dẫn chế biến cho món ăn.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSaveEdit} className="space-y-3">
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Tên món ăn</label>
+          <form onSubmit={handleSaveEdit} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-rec-title">Tên món ăn</Label>
               <Input
+                id="edit-rec-title"
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
                 required
               />
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Mô tả ngắn</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-rec-desc">Mô tả ngắn</Label>
               <Input
+                id="edit-rec-desc"
                 value={editDesc}
                 onChange={(e) => setEditDesc(e.target.value)}
                 required
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Thời gian nấu (phút)</label>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-rec-prep">Thời gian nấu (phút)</Label>
                 <Input
+                  id="edit-rec-prep"
                   type="number"
                   min={5}
                   max={480}
@@ -623,9 +854,10 @@ export default function RecipesPage() {
                   required
                 />
               </div>
-              <div className="space-y-1">
-                <label className="text-xs font-medium">Khẩu phần</label>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-rec-servings">Khẩu phần</Label>
                 <Input
+                  id="edit-rec-servings"
                   type="number"
                   min={1}
                   max={20}
@@ -635,9 +867,10 @@ export default function RecipesPage() {
                 />
               </div>
             </div>
-            <div className="space-y-1">
-              <label className="text-xs font-medium">Hướng dẫn chế biến</label>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-rec-instructions">Hướng dẫn chế biến</Label>
               <Textarea
+                id="edit-rec-instructions"
                 rows={4}
                 value={editInstructions}
                 onChange={(e) => setEditInstructions(e.target.value)}
@@ -652,7 +885,9 @@ export default function RecipesPage() {
               >
                 Hủy
               </Button>
-              <Button type="submit">Lưu thay đổi</Button>
+              <Button type="submit" disabled={savingEdit}>
+                {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+              </Button>
             </div>
           </form>
         </DialogContent>
@@ -667,8 +902,8 @@ export default function RecipesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Xóa công thức nấu ăn?</AlertDialogTitle>
             <AlertDialogDescription>
-              Bạn chắc chắn muốn xóa &ldquo;{deleteTarget?.title}&rdquo;? Thao tác này
-              không thể hoàn tác.
+              Bạn chắc chắn muốn xóa &ldquo;{deleteTarget?.title}&rdquo;? Thao tác
+              này không thể hoàn tác.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

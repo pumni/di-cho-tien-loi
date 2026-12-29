@@ -7,12 +7,17 @@ const badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: "border-transparent bg-secondary text-secondary-foreground",
-        success: "border-success/25 bg-success-subtle text-success",
+        default: "border-primary/15 bg-secondary text-secondary-foreground",
+        success: "border-success/20 bg-success-subtle text-success",
         warning: "border-warning/25 bg-warning-subtle text-warning",
         danger: "border-destructive/25 bg-destructive-subtle text-destructive",
+        warm: "border-warm/25 bg-warm-subtle text-warm",
+        ai: "border-ai/25 bg-ai-subtle text-ai",
+        cooler: "border-storage-cooler/25 bg-storage-cooler-subtle text-storage-cooler",
+        freezer: "border-storage-freezer/25 bg-storage-freezer-subtle text-storage-freezer",
+        pantry: "border-storage-pantry/25 bg-storage-pantry-subtle text-storage-pantry",
         muted: "border-transparent bg-muted text-muted-foreground",
-        outline: "border-border bg-transparent text-foreground",
+        outline: "border-border bg-card text-foreground",
       },
     },
     defaultVariants: {
