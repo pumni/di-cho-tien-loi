@@ -1,19 +1,19 @@
 "use client";
 
-import { Bell, BellOff, Check } from "lucide-react";
+import { ArrowRight, Bell, BellOff, Check, CheckCheck } from "lucide-react";
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface NotificationItem {
   id: string;
@@ -27,6 +27,7 @@ interface NotificationItem {
 export function NotificationBell({ compact = false }: { compact?: boolean }) {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
+  const [markingAll, setMarkingAll] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -50,24 +51,38 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
     }
   }
 
+  async function markAllRead() {
+    const unreadIds = items.filter((i) => !i.isRead).map((i) => i.id);
+    if (unreadIds.length === 0) return;
+    setMarkingAll(true);
+    try {
+      await Promise.all(
+        unreadIds.map((id) => fetch(`/api/notifications/${id}/read`, { method: "PATCH" }))
+      );
+      setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    } finally {
+      setMarkingAll(false);
+    }
+  }
+
   const unreadCount = items.filter((i) => !i.isRead).length;
 
   return (
-    <Dialog
+    <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
         if (next) load();
       }}
     >
-      <DialogTrigger
+      <PopoverTrigger
         render={
           <Button
-            variant="outline"
-            size={compact ? "icon" : "sm"}
+            variant="ghost"
+            size={compact ? "icon-sm" : "sm"}
             className={
               compact
-                ? "relative border-border-subtle bg-card hover:bg-surface-sunken"
+                ? "relative text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
                 : "relative w-full justify-between"
             }
             aria-label={
@@ -77,14 +92,14 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
             }
           >
             <span className="flex items-center gap-2">
-              <Bell className="size-4 text-foreground" />
+              <Bell className="size-4.5" />
               {!compact && <span>Thông báo</span>}
             </span>
             {unreadCount > 0 && (
               <span
                 className={
                   compact
-                    ? "absolute -top-1 -right-1 inline-flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-warm px-1 text-[10px] leading-none font-bold text-warm-foreground tabular-nums shadow-soft"
+                    ? "absolute -top-0.5 -right-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-warm px-1 text-[10px] leading-none font-bold text-warm-foreground tabular-nums ring-2 ring-card"
                     : "inline-flex items-center rounded-full bg-warm-subtle px-1.5 py-0.5 text-[11px] leading-none font-semibold text-warm tabular-nums"
                 }
               >
@@ -94,77 +109,111 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
           </Button>
         }
       />
-      <DialogContent className="flex max-h-[80dvh] max-w-lg flex-col overflow-hidden">
-        <DialogHeader>
-          <div className="flex items-center gap-2">
-            <DialogTitle>Thông báo hạn sử dụng</DialogTitle>
-            {unreadCount > 0 && (
-              <Badge variant="warm" className="tabular-nums">
-                {unreadCount} mới
-              </Badge>
+
+      <PopoverContent
+        align="end"
+        side="bottom"
+        sideOffset={8}
+        className="flex w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-border-subtle px-4 py-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <PopoverTitle>Thông báo hạn dùng</PopoverTitle>
+              {unreadCount > 0 && (
+                <Badge variant="warm" className="px-1.5 py-0 text-[10px] tabular-nums">
+                  {unreadCount} mới
+                </Badge>
+              )}
+            </div>
+            <PopoverDescription className="mt-0.5">
+              Thực phẩm sắp hết hạn ≤ 3 ngày hoặc đã quá hạn.
+            </PopoverDescription>
+          </div>
+          {unreadCount > 0 && (
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={markingAll}
+              onClick={markAllRead}
+              className="shrink-0 text-primary hover:bg-secondary"
+            >
+              <CheckCheck className="size-3.5" />
+              Đọc hết
+            </Button>
+          )}
+        </div>
+
+        <ScrollArea className="max-h-[min(22rem,60dvh)]">
+          <div className="px-3 py-1">
+            {items.length === 0 ? (
+              <div className="py-2">
+                <EmptyState
+                  compact
+                  icon={BellOff}
+                  title="Chưa có thông báo nào"
+                  description="Tủ lạnh đang ở trạng thái tốt."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-border-subtle">
+                {items.map((n) => (
+                  <li
+                    key={n.id}
+                    className={`flex items-start justify-between gap-2.5 px-1 py-3 transition-opacity ${
+                      n.isRead ? "opacity-60" : ""
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          aria-hidden="true"
+                          className={`size-1.5 shrink-0 rounded-full ${
+                            n.type === "expired"
+                              ? "bg-destructive"
+                              : n.type === "expiring_soon"
+                                ? "bg-warning"
+                                : "bg-primary"
+                          }`}
+                        />
+                        <p className="text-xs leading-snug font-semibold text-foreground">
+                          {n.title}
+                        </p>
+                      </div>
+                      <p className="pl-3 text-xs leading-relaxed text-muted-foreground">
+                        {n.message}
+                      </p>
+                    </div>
+                    {!n.isRead && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="Đánh dấu đã đọc"
+                        title="Đánh dấu đã đọc"
+                        onClick={() => markRead(n.id)}
+                        className="size-7 shrink-0 text-primary hover:bg-secondary"
+                      >
+                        <Check className="size-3.5" />
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
-          <DialogDescription>
-            Cảnh báo tự động cho thực phẩm sắp hết hạn trong vòng 3 ngày hoặc đã quá hạn.
-          </DialogDescription>
-        </DialogHeader>
+        </ScrollArea>
 
-        <DialogBody>
-          {items.length === 0 ? (
-            <EmptyState
-              compact
-              icon={BellOff}
-              title="Chưa có thông báo nào"
-              description="Tủ lạnh của bạn đang ở trạng thái tốt, chưa có món nào sắp hết hạn."
-            />
-          ) : (
-            <ul className="divide-y divide-border-subtle">
-              {items.map((n) => (
-                <li
-                  key={n.id}
-                  className={`flex items-start justify-between gap-3 py-3 transition-opacity ${
-                    n.isRead ? "opacity-60" : ""
-                  }`}
-                >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="text-sm font-semibold text-foreground">{n.title}</p>
-                      <Badge
-                        variant={
-                          n.type === "expired"
-                            ? "danger"
-                            : n.type === "expiring_soon"
-                              ? "warning"
-                              : "default"
-                        }
-                      >
-                        {n.type === "expired"
-                          ? "Quá hạn"
-                          : n.type === "expiring_soon"
-                            ? "≤ 3 ngày"
-                            : "Hệ thống"}
-                      </Badge>
-                    </div>
-                    <p className="text-xs leading-relaxed text-muted-foreground">{n.message}</p>
-                  </div>
-                  {!n.isRead && (
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="Đánh dấu đã đọc"
-                      title="Đánh dấu đã đọc"
-                      onClick={() => markRead(n.id)}
-                      className="shrink-0 text-primary hover:bg-secondary"
-                    >
-                      <Check className="size-4" />
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
+        <div className="border-t border-border-subtle bg-surface-sunken/40 px-4 py-2.5">
+          <Link
+            href="/fridge?expiryState=expiring"
+            onClick={() => setOpen(false)}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+          >
+            Xem thực phẩm sắp hết hạn
+            <ArrowRight className="size-3.5" />
+          </Link>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

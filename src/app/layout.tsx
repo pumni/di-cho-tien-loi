@@ -25,9 +25,29 @@ export const metadata: Metadata = {
     "Hệ thống lập danh sách mua sắm gia đình, quản lý hạn dùng tủ lạnh, lên kế hoạch bữa ăn và gợi ý món ăn thông minh bằng Gemini AI.",
 };
 
+const themeInitScript = `
+(function() {
+  try {
+    var mode = localStorage.getItem('theme') || 'light';
+    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+  } catch (e) {}
+})();
+`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi" className={`${inter.variable} ${beVietnamPro.variable}`}>
+    <html
+      lang="vi"
+      suppressHydrationWarning
+      className={`${inter.variable} ${beVietnamPro.variable}`}
+    >
+      <head>
+        {/* biome-ignore lint/security/noDangerouslySetInnerHtml: Anti-FOUC theme init script tĩnh không nhận input người dùng */}
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
         <AppToaster>{children}</AppToaster>
       </body>

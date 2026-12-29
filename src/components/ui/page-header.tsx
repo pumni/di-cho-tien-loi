@@ -23,11 +23,7 @@ export function PageHeader({
       )}
     >
       <div className="min-w-0 space-y-1">
-        {eyebrow && (
-          <p className="text-[11px] font-semibold tracking-[0.08em] text-primary uppercase">
-            {eyebrow}
-          </p>
-        )}
+        {eyebrow && <p className="text-xs font-medium text-primary">{eyebrow}</p>}
         <h1
           data-slot="page-title"
           className="text-2xl leading-tight font-bold tracking-tight text-foreground sm:text-[26px]"

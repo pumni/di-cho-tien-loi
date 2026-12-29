@@ -1,31 +1,26 @@
 "use client";
 
-import { Info, Pencil, Plus, Refrigerator, Search, Trash2, Utensils, X } from "lucide-react";
+import { AlignJustify, List, Plus, Refrigerator, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
+  FridgeAddDialog,
+  FridgeConsumeDialog,
+  FridgeDeleteDialog,
+  FridgeEditDialog,
+  FridgeTipDialog,
+  FridgeWasteDialog,
+} from "@/components/fridge/fridge-dialogs";
+import { FridgeItemRow } from "@/components/fridge/fridge-item-row";
+import type {
+  FridgeCategory,
+  FridgeDensity,
+  FridgeItem,
+  FridgeUnit,
+} from "@/components/fridge/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import {
   Select,
@@ -36,45 +31,19 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
-import { addDaysISO, cn, formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
+import { addDaysISO, cn, formatDateISO, formatQuantity } from "@/lib/utils";
 
-interface FridgeItem {
-  id: string;
-  itemName: string;
-  categoryName: string;
-  storageTip: string;
-  quantity: string;
-  unitCode: string;
-  unitLabel: string;
-  storageLocation: string;
-  expiryDate: string;
-  daysLeft: number;
-  expiryState: "expired" | "expiring" | "fresh";
-}
-interface Category {
-  id: string;
-  name: string;
-}
-interface Unit {
-  id: string;
-  code: string;
-  label: string;
-}
-
-const locationLabel: Record<string, string> = {
-  cooler: "Ngăn mát",
-  freezer: "Ngăn đông",
-  pantry: "Kệ khô",
-};
+const DENSITY_STORAGE_KEY = "fridge_density";
 
 export default function FridgePage() {
   const [items, setItems] = useState<FridgeItem[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [units, setUnits] = useState<Unit[]>([]);
+  const [categories, setCategories] = useState<FridgeCategory[]>([]);
+  const [units, setUnits] = useState<FridgeUnit[]>([]);
   const [q, setQ] = useState("");
   const [expiryFilter, setExpiryFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [density, setDensity] = useState<FridgeDensity>("comfortable");
   const [loading, setLoading] = useState(true);
   const [initializedFromUrl, setInitializedFromUrl] = useState(false);
 
@@ -97,7 +66,7 @@ export default function FridgePage() {
   const [wasteReason, setWasteReason] = useState("Hết hạn sử dụng");
   const [wasting, setWasting] = useState(false);
 
-  // Edit & Delete dialogs
+  // Edit, Delete & Tip dialogs
   const [editTarget, setEditTarget] = useState<FridgeItem | null>(null);
   const [editName, setEditName] = useState("");
   const [editQty, setEditQty] = useState("1");
@@ -105,22 +74,29 @@ export default function FridgePage() {
   const [editExpiry, setEditExpiry] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FridgeItem | null>(null);
-
-  // Tip detail dialog
   const [tipTarget, setTipTarget] = useState<FridgeItem | null>(null);
 
   useEffect(() => {
+    const saved = localStorage.getItem(DENSITY_STORAGE_KEY);
+    if (saved === "compact" || saved === "comfortable") {
+      setDensity(saved);
+    }
     const params = new URLSearchParams(window.location.search);
     const exp = params.get("expiryState");
     const loc = params.get("location");
-    if (exp && ["all", "expiring", "expired", "fresh"].includes(exp)) {
-      setExpiryFilter(exp);
-    }
-    if (loc && ["all", "cooler", "freezer", "pantry"].includes(loc)) {
-      setLocationFilter(loc);
-    }
+    const queryParam = params.get("q");
+    const action = params.get("action");
+    if (exp && ["all", "expiring", "expired", "fresh"].includes(exp)) setExpiryFilter(exp);
+    if (loc && ["all", "cooler", "freezer", "pantry"].includes(loc)) setLocationFilter(loc);
+    if (queryParam) setQ(queryParam);
+    if (action === "add") setAddOpen(true);
     setInitializedFromUrl(true);
   }, []);
+
+  function updateDensity(next: FridgeDensity) {
+    setDensity(next);
+    localStorage.setItem(DENSITY_STORAGE_KEY, next);
+  }
 
   const loadCatalog = useCallback(async () => {
     const res = await fetch("/api/catalog");
@@ -128,12 +104,8 @@ export default function FridgePage() {
     const json = await res.json();
     setCategories(json.data.categories);
     setUnits(json.data.units);
-    if (json.data.categories.length > 0 && !categoryId) {
-      setCategoryId(json.data.categories[0].id);
-    }
-    if (json.data.units.length > 0 && !unitId) {
-      setUnitId(json.data.units[0].id);
-    }
+    if (json.data.categories.length > 0 && !categoryId) setCategoryId(json.data.categories[0].id);
+    if (json.data.units.length > 0 && !unitId) setUnitId(json.data.units[0].id);
   }, [categoryId, unitId]);
 
   const loadItems = useCallback(async () => {
@@ -160,19 +132,21 @@ export default function FridgePage() {
     loadItems();
   }, [initializedFromUrl, loadItems]);
 
-  const visibleItems = useMemo(() => {
-    if (locationFilter === "all") return items;
-    return items.filter((i) => i.storageLocation === locationFilter);
-  }, [items, locationFilter]);
+  const visibleItems = useMemo(
+    () =>
+      locationFilter === "all" ? items : items.filter((i) => i.storageLocation === locationFilter),
+    [items, locationFilter]
+  );
 
-  const stats = useMemo(() => {
-    return {
+  const stats = useMemo(
+    () => ({
       total: items.length,
       cooler: items.filter((i) => i.storageLocation === "cooler").length,
       freezer: items.filter((i) => i.storageLocation === "freezer").length,
       pantry: items.filter((i) => i.storageLocation === "pantry").length,
-    };
-  }, [items]);
+    }),
+    [items]
+  );
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
@@ -213,23 +187,6 @@ export default function FridgePage() {
     setConsumeQty(formatQuantity(Math.min(1, Number(item.quantity))));
   }
 
-  function getCompatibleUnits(unitCode: string): Array<{ code: string; label: string }> {
-    if (unitCode === "g" || unitCode === "kg") {
-      return [
-        { code: "g", label: "g" },
-        { code: "kg", label: "kg" },
-      ];
-    }
-    if (unitCode === "ml" || unitCode === "l") {
-      return [
-        { code: "ml", label: "ml" },
-        { code: "l", label: "lít" },
-      ];
-    }
-    const found = units.find((u) => u.code === unitCode);
-    return [{ code: unitCode, label: found?.label ?? unitCode }];
-  }
-
   async function confirmConsume(e: React.FormEvent) {
     e.preventDefault();
     if (!consumeTarget) return;
@@ -238,10 +195,7 @@ export default function FridgePage() {
       const res = await fetch(`/api/fridge/${consumeTarget.id}/consume`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          quantity: Number(consumeQty),
-          unitCode: consumeUnitCode,
-        }),
+        body: JSON.stringify({ quantity: Number(consumeQty), unitCode: consumeUnitCode }),
       });
       const json = await res.json();
       if (res.ok) {
@@ -352,6 +306,9 @@ export default function FridgePage() {
     { key: "pantry", label: "Kệ khô", count: stats.pantry },
   ];
 
+  const hasFilters =
+    Boolean(q) || expiryFilter !== "all" || locationFilter !== "all" || categoryFilter !== "all";
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -365,7 +322,7 @@ export default function FridgePage() {
         }
       />
 
-      {/* Search & Filters — clean single toolbar */}
+      {/* Search & Filters */}
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-2.5 sm:flex-row">
           <div className="relative flex-1">
@@ -388,7 +345,7 @@ export default function FridgePage() {
               if (val) setCategoryFilter(val);
             }}
           >
-            <SelectTrigger className="sm:w-48" aria-label="Lọc theo danh mục">
+            <SelectTrigger className="sm:w-52" aria-label="Lọc theo danh mục">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -400,52 +357,106 @@ export default function FridgePage() {
               ))}
             </SelectContent>
           </Select>
-          <Select
-            value={locationFilter}
-            items={locationChips.map((chip) => ({
-              value: chip.key,
-              label: `${chip.label} (${chip.count})`,
-            }))}
-            onValueChange={(val) => {
-              if (val) setLocationFilter(val);
-            }}
+          {/* Density toggle */}
+          <fieldset
+            aria-label="Mật độ hiển thị"
+            className="inline-flex h-9.5 shrink-0 items-center rounded-xl border border-border-subtle bg-surface-sunken p-1"
           >
-            <SelectTrigger className="sm:w-52" aria-label="Lọc theo vị trí ngăn tủ">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {locationChips.map((chip) => (
-                <SelectItem key={chip.key} value={chip.key}>
-                  {chip.label} ({chip.count})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            <button
+              type="button"
+              onClick={() => updateDensity("comfortable")}
+              aria-pressed={density === "comfortable"}
+              title="Chế độ thoáng"
+              className={cn(
+                "inline-flex h-full cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors",
+                density === "comfortable"
+                  ? "bg-card text-foreground shadow-soft"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <List className="size-3.5" />
+              <span>Thoáng</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => updateDensity("compact")}
+              aria-pressed={density === "compact"}
+              title="Chế độ gọn"
+              className={cn(
+                "inline-flex h-full cursor-pointer items-center gap-1 rounded-lg px-2.5 text-xs font-medium transition-colors",
+                density === "compact"
+                  ? "bg-card text-foreground shadow-soft"
+                  : "text-muted-foreground hover:text-foreground"
+              )}
+            >
+              <AlignJustify className="size-3.5" />
+              <span>Gọn</span>
+            </button>
+          </fieldset>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {expiryChips.map((chip) => {
-            const active = expiryFilter === chip.key;
-            return (
-              <button
-                key={chip.key}
-                type="button"
-                onClick={() => setExpiryFilter(chip.key)}
-                className={cn(
-                  "cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors",
-                  active
-                    ? "border-primary/25 bg-secondary text-secondary-foreground"
-                    : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
-                )}
-              >
-                {chip.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <div
+            role="tablist"
+            aria-label="Lọc theo vị trí ngăn tủ"
+            className="inline-flex w-fit max-w-full flex-wrap items-center gap-1 rounded-xl border border-border-subtle bg-surface-sunken p-1"
+          >
+            {locationChips.map((chip) => {
+              const active = locationFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setLocationFilter(chip.key)}
+                  className={cn(
+                    "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-all outline-none focus-visible:ring-3 focus-visible:ring-ring/35",
+                    active
+                      ? "bg-card text-foreground shadow-soft"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <span>{chip.key === "all" ? "Tất cả" : chip.label}</span>
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0.5 text-[10px] leading-none font-semibold tabular-nums",
+                      active
+                        ? "bg-secondary text-secondary-foreground"
+                        : "bg-background/60 text-muted-foreground"
+                    )}
+                  >
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1">
+            {expiryChips.map((chip) => {
+              const active = expiryFilter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => setExpiryFilter(chip.key)}
+                  className={cn(
+                    "cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap transition-colors",
+                    active
+                      ? "border-primary/25 bg-secondary text-secondary-foreground"
+                      : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
+                  )}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
-      {/* Items list — calm, clean, high-scannability cards (NO border-l-4, NO badge soup, NO repeated beige boxes) */}
+      {/* Items list */}
       {loading ? (
         <Card className="divide-y divide-border-subtle">
           {[1, 2, 3, 4].map((i) => (
@@ -461,18 +472,14 @@ export default function FridgePage() {
       ) : visibleItems.length === 0 ? (
         <EmptyState
           icon={Refrigerator}
-          title={
-            q || expiryFilter !== "all" || locationFilter !== "all" || categoryFilter !== "all"
-              ? "Không tìm thấy thực phẩm phù hợp"
-              : "Tủ lạnh của bạn đang trống"
-          }
+          title={hasFilters ? "Không tìm thấy thực phẩm phù hợp" : "Tủ lạnh của bạn đang trống"}
           description={
-            q || expiryFilter !== "all" || locationFilter !== "all" || categoryFilter !== "all"
+            hasFilters
               ? "Thử xóa bộ lọc hoặc tìm bằng từ khóa khác."
               : "Thêm thực phẩm mới hoặc chuyển đồ đã mua từ danh sách đi chợ vào tủ lạnh."
           }
           action={
-            q || expiryFilter !== "all" || locationFilter !== "all" || categoryFilter !== "all" ? (
+            hasFilters ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -496,476 +503,81 @@ export default function FridgePage() {
       ) : (
         <Card className="overflow-hidden">
           <ul className="divide-y divide-border-subtle">
-            {visibleItems.map((item) => {
-              const isExpired = item.expiryState === "expired";
-              const isExpiring = item.expiryState === "expiring";
-
-              return (
-                <li
-                  key={item.id}
-                  className="flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between sm:px-5"
-                >
-                  {/* Item info */}
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "size-2 shrink-0 rounded-full",
-                          isExpired ? "bg-destructive" : isExpiring ? "bg-warning" : "bg-success/60"
-                        )}
-                      />
-                      <p className="text-sm font-semibold text-foreground sm:text-[15px]">
-                        {item.itemName}
-                      </p>
-                      {(isExpired || isExpiring) && (
-                        <Badge
-                          variant={isExpired ? "danger" : "warning"}
-                          className="px-2 py-0 text-[11px] tabular-nums"
-                        >
-                          {item.daysLeft < 0
-                            ? `Quá hạn ${Math.abs(item.daysLeft)} ngày`
-                            : item.daysLeft === 0
-                              ? "Hết hạn hôm nay"
-                              : `Còn ${item.daysLeft} ngày`}
-                        </Badge>
-                      )}
-                      {!isExpired && !isExpiring && (
-                        <span className="text-xs text-muted-foreground tabular-nums">
-                          · Còn {item.daysLeft} ngày
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pl-4 text-xs text-muted-foreground">
-                      <span>{item.categoryName}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{locationLabel[item.storageLocation] ?? item.storageLocation}</span>
-                      <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">HSD {formatDateVN(item.expiryDate)}</span>
-                      <button
-                        type="button"
-                        onClick={() => setTipTarget(item)}
-                        className="ml-1 inline-flex cursor-pointer items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
-                        title={item.storageTip}
-                        aria-label={`Xem mẹo bảo quản ${item.itemName}`}
-                      >
-                        <Info className="size-3.5" />
-                        <span className="hidden underline decoration-border underline-offset-2 md:inline">
-                          Bảo quản
-                        </span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Quantity + actions */}
-                  <div className="flex shrink-0 items-center justify-between gap-3 pl-4 sm:justify-end sm:pl-0">
-                    <span className="text-sm font-semibold text-foreground tabular-nums sm:min-w-[84px] sm:text-right">
-                      {formatQuantity(item.quantity)} {item.unitLabel}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <Button size="sm" variant="outline" onClick={() => openConsumeDialog(item)}>
-                        <Utensils className="size-3.5" />
-                        Đã dùng
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        onClick={() => openEditDialog(item)}
-                        aria-label={`Sửa ${item.itemName}`}
-                        title="Chỉnh sửa lô thực phẩm"
-                        className="text-muted-foreground hover:bg-secondary hover:text-foreground"
-                      >
-                        <Pencil className="size-4" />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        onClick={() => setWasteTarget(item)}
-                        aria-label={`Bỏ đi ${item.itemName}`}
-                        title="Đánh dấu lãng phí / bỏ đi"
-                        className="text-muted-foreground hover:bg-warning-subtle hover:text-warning"
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        onClick={() => setDeleteTarget(item)}
-                        aria-label={`Xóa nhầm ${item.itemName}`}
-                        title="Xóa bản ghi nhập nhầm"
-                        className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
-                      >
-                        <X className="size-4" />
-                      </Button>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
+            {visibleItems.map((item) => (
+              <FridgeItemRow
+                key={item.id}
+                item={item}
+                density={density}
+                onShowTip={setTipTarget}
+                onConsume={openConsumeDialog}
+                onEdit={openEditDialog}
+                onWaste={setWasteTarget}
+                onDelete={setDeleteTarget}
+              />
+            ))}
           </ul>
         </Card>
       )}
 
-      {/* Dialog: Mẹo bảo quản */}
-      <Dialog open={tipTarget !== null} onOpenChange={(open) => !open && setTipTarget(null)}>
-        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Mẹo bảo quản · {tipTarget?.itemName}</DialogTitle>
-            <DialogDescription>
-              {tipTarget
-                ? `${tipTarget.categoryName} · ${
-                    locationLabel[tipTarget.storageLocation] ?? tipTarget.storageLocation
-                  }`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="space-y-4">
-            <p className="text-sm leading-relaxed text-foreground">{tipTarget?.storageTip}</p>
-            <div className="flex justify-end">
-              <Button variant="outline" onClick={() => setTipTarget(null)}>
-                Đóng
-              </Button>
-            </div>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog: Thêm thực phẩm mới */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="flex max-h-[85dvh] max-w-lg flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Thêm thực phẩm vào tủ lạnh</DialogTitle>
-            <DialogDescription>
-              Nhập thông tin lô thực phẩm để hệ thống tự động theo dõi hạn sử dụng.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form onSubmit={handleAdd} className="space-y-3.5">
-              <div className="space-y-1.5">
-                <Label htmlFor="fridge-add-name">Tên thực phẩm</Label>
-                <Input
-                  id="fridge-add-name"
-                  placeholder="Vd: Thịt bò thăn, Cà chua bi..."
-                  value={itemName}
-                  onChange={(e) => setItemName(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="fridge-add-qty">Số lượng</Label>
-                  <Input
-                    id="fridge-add-qty"
-                    type="number"
-                    step="any"
-                    min="0.01"
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="fridge-add-unit">Đơn vị</Label>
-                  <Select
-                    value={unitId}
-                    items={units.map((u) => ({ value: u.id, label: u.label }))}
-                    onValueChange={(val) => {
-                      if (val) setUnitId(val);
-                    }}
-                  >
-                    <SelectTrigger id="fridge-add-unit">
-                      <SelectValue placeholder="Chọn đơn vị" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {units.map((u) => (
-                        <SelectItem key={u.id} value={u.id}>
-                          {u.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="fridge-add-cat">Danh mục</Label>
-                  <Select
-                    value={categoryId}
-                    items={categories.map((c) => ({ value: c.id, label: c.name }))}
-                    onValueChange={(val) => {
-                      if (val) setCategoryId(val);
-                    }}
-                  >
-                    <SelectTrigger id="fridge-add-cat">
-                      <SelectValue placeholder="Chọn danh mục" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categories.map((c) => (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="fridge-add-loc">Vị trí bảo quản</Label>
-                  <Select
-                    value={storageLocation}
-                    items={{
-                      cooler: "Ngăn mát",
-                      freezer: "Ngăn đông",
-                      pantry: "Kệ khô",
-                    }}
-                    onValueChange={(val) => {
-                      if (val) setStorageLocation(val);
-                    }}
-                  >
-                    <SelectTrigger id="fridge-add-loc">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cooler">Ngăn mát</SelectItem>
-                      <SelectItem value="freezer">Ngăn đông</SelectItem>
-                      <SelectItem value="pantry">Kệ khô</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="fridge-add-expiry">Hạn sử dụng</Label>
-                <Input
-                  id="fridge-add-expiry"
-                  type="date"
-                  value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
-                  required
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
-                  Hủy
-                </Button>
-                <Button type="submit" disabled={adding}>
-                  {adding ? "Đang thêm..." : "Thêm vào tủ lạnh"}
-                </Button>
-              </div>
-            </form>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog: Ghi nhận đã sử dụng */}
-      <Dialog
-        open={consumeTarget !== null}
-        onOpenChange={(open) => !open && setConsumeTarget(null)}
-      >
-        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Ghi nhận đã sử dụng</DialogTitle>
-            <DialogDescription>
-              {consumeTarget
-                ? `Tối đa ${formatQuantity(consumeTarget.quantity)} ${consumeTarget.unitLabel} "${consumeTarget.itemName}".`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form onSubmit={confirmConsume} className="space-y-4">
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="col-span-2 space-y-1.5">
-                  <Label htmlFor="consume-qty">Số lượng sử dụng</Label>
-                  <Input
-                    id="consume-qty"
-                    type="number"
-                    step="any"
-                    min="0.001"
-                    required
-                    value={consumeQty}
-                    onChange={(e) => setConsumeQty(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="consume-unit">Đơn vị</Label>
-                  <Select
-                    value={consumeUnitCode}
-                    items={
-                      consumeTarget
-                        ? getCompatibleUnits(consumeTarget.unitCode).map((u) => ({
-                            value: u.code,
-                            label: u.label,
-                          }))
-                        : []
-                    }
-                    onValueChange={(val) => {
-                      if (val) setConsumeUnitCode(val);
-                    }}
-                  >
-                    <SelectTrigger id="consume-unit">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {consumeTarget &&
-                        getCompatibleUnits(consumeTarget.unitCode).map((u) => (
-                          <SelectItem key={u.code} value={u.code}>
-                            {u.label}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setConsumeTarget(null)}>
-                  Hủy
-                </Button>
-                <Button type="submit" disabled={consuming}>
-                  {consuming ? "Đang cập nhật..." : "Xác nhận trừ kho"}
-                </Button>
-              </div>
-            </form>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog: Đánh dấu lãng phí */}
-      <Dialog open={wasteTarget !== null} onOpenChange={(open) => !open && setWasteTarget(null)}>
-        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Đánh dấu thực phẩm lãng phí</DialogTitle>
-            <DialogDescription>
-              {wasteTarget
-                ? `Chuyển "${wasteTarget.itemName}" vào lịch sử thực phẩm bị hủy/hết hạn.`
-                : ""}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form onSubmit={confirmWaste} className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="waste-reason">Lý do</Label>
-                <Input
-                  id="waste-reason"
-                  value={wasteReason}
-                  onChange={(e) => setWasteReason(e.target.value)}
-                  placeholder="Hết hạn sử dụng, hỏng..."
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={() => setWasteTarget(null)}>
-                  Hủy
-                </Button>
-                <Button type="submit" variant="destructive" disabled={wasting}>
-                  {wasting ? "Đang lưu..." : "Xác nhận bỏ đi"}
-                </Button>
-              </div>
-            </form>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog: Chỉnh sửa lô thực phẩm */}
-      <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Chỉnh sửa lô thực phẩm</DialogTitle>
-            <DialogDescription>
-              Cập nhật tên, số lượng (tự ghi lịch sử điều chỉnh), ngăn lưu trữ hoặc hạn dùng.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form onSubmit={confirmEdit} className="space-y-3.5">
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-fridge-name">Tên thực phẩm</Label>
-                <Input
-                  id="edit-fridge-name"
-                  value={editName}
-                  onChange={(e) => setEditName(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-fridge-qty">Số lượng ({editTarget?.unitLabel})</Label>
-                  <Input
-                    id="edit-fridge-qty"
-                    type="number"
-                    step="any"
-                    min="0"
-                    value={editQty}
-                    onChange={(e) => setEditQty(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="edit-fridge-loc">Ngăn lưu trữ</Label>
-                  <Select
-                    value={editLocation}
-                    items={{
-                      cooler: "Ngăn mát",
-                      freezer: "Ngăn đông",
-                      pantry: "Kệ khô",
-                    }}
-                    onValueChange={(val) => {
-                      if (val) setEditLocation(val);
-                    }}
-                  >
-                    <SelectTrigger id="edit-fridge-loc">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cooler">Ngăn mát</SelectItem>
-                      <SelectItem value="freezer">Ngăn đông</SelectItem>
-                      <SelectItem value="pantry">Kệ khô</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-fridge-expiry">Hạn sử dụng</Label>
-                <Input
-                  id="edit-fridge-expiry"
-                  type="date"
-                  value={editExpiry}
-                  onChange={(e) => setEditExpiry(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
-                  Hủy
-                </Button>
-                <Button type="submit" disabled={savingEdit}>
-                  {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
-                </Button>
-              </div>
-            </form>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-
-      {/* AlertDialog: Xóa bản ghi nhập nhầm */}
-      <AlertDialog
-        open={deleteTarget !== null}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Xóa bản ghi nhập nhầm?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Bản ghi &ldquo;{deleteTarget?.itemName}&rdquo; sẽ bị xóa khỏi tủ lạnh (không tính vào
-              lãng phí). Nếu thực phẩm bị hỏng/hết hạn, hãy dùng nút đánh dấu lãng phí.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Hủy</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>Xóa bản ghi</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <FridgeTipDialog target={tipTarget} onClose={() => setTipTarget(null)} />
+      <FridgeAddDialog
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        onSubmit={handleAdd}
+        adding={adding}
+        itemName={itemName}
+        setItemName={setItemName}
+        quantity={quantity}
+        setQuantity={setQuantity}
+        unitId={unitId}
+        setUnitId={setUnitId}
+        categoryId={categoryId}
+        setCategoryId={setCategoryId}
+        storageLocation={storageLocation}
+        setStorageLocation={setStorageLocation}
+        expiryDate={expiryDate}
+        setExpiryDate={setExpiryDate}
+        categories={categories}
+        units={units}
+      />
+      <FridgeConsumeDialog
+        target={consumeTarget}
+        onClose={() => setConsumeTarget(null)}
+        onSubmit={confirmConsume}
+        consuming={consuming}
+        consumeQty={consumeQty}
+        setConsumeQty={setConsumeQty}
+        consumeUnitCode={consumeUnitCode}
+        setConsumeUnitCode={setConsumeUnitCode}
+        units={units}
+      />
+      <FridgeWasteDialog
+        target={wasteTarget}
+        onClose={() => setWasteTarget(null)}
+        onSubmit={confirmWaste}
+        wasting={wasting}
+        wasteReason={wasteReason}
+        setWasteReason={setWasteReason}
+      />
+      <FridgeEditDialog
+        target={editTarget}
+        onClose={() => setEditTarget(null)}
+        onSubmit={confirmEdit}
+        saving={savingEdit}
+        editName={editName}
+        setEditName={setEditName}
+        editQty={editQty}
+        setEditQty={setEditQty}
+        editLocation={editLocation}
+        setEditLocation={setEditLocation}
+        editExpiry={editExpiry}
+        setEditExpiry={setEditExpiry}
+      />
+      <FridgeDeleteDialog
+        target={deleteTarget}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

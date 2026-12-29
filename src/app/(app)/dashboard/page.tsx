@@ -1,12 +1,18 @@
+import { and, eq } from "drizzle-orm";
 import {
   AlertTriangle,
   ArrowRight,
   CalendarDays,
   CheckCircle2,
+  Clock,
+  Coffee,
+  Cookie,
+  Moon,
   Plus,
   Refrigerator,
   ShoppingCart,
   Sparkles,
+  Sun,
 } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
@@ -15,8 +21,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiValue, PageHeader } from "@/components/ui/page-header";
 import { Progress } from "@/components/ui/progress";
+import { db } from "@/db";
+import { mealPlanEntries, mealPlans, recipes } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
-import { formatDateVN, formatQuantity } from "@/lib/utils";
+import { formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
 import { fridgeService } from "@/modules/fridge/service";
 import { shoppingService } from "@/modules/shopping/service";
 
@@ -26,14 +34,52 @@ const locationLabel: Record<string, string> = {
   pantry: "Kệ khô",
 };
 
+const slotOrder: Record<string, number> = {
+  breakfast: 0,
+  lunch: 1,
+  dinner: 2,
+  snack: 3,
+};
+
+const slotMeta: Record<
+  string,
+  { label: string; icon: React.ComponentType<{ className?: string }> }
+> = {
+  breakfast: { label: "Sáng", icon: Coffee },
+  lunch: { label: "Trưa", icon: Sun },
+  dinner: { label: "Tối", icon: Moon },
+  snack: { label: "Phụ", icon: Cookie },
+};
+
 export default async function DashboardPage() {
   const auth = await requireAuth();
-  const [fridge, lists] = auth.householdId
+  const todayISO = formatDateISO(new Date());
+
+  const [fridge, lists, todayMeals] = auth.householdId
     ? await Promise.all([
         fridgeService.listActive(auth.householdId),
         shoppingService.listByHousehold(auth.householdId, auth.userId),
+        db
+          .select({
+            id: mealPlanEntries.id,
+            mealSlot: mealPlanEntries.mealSlot,
+            servings: mealPlanEntries.servings,
+            isCooked: mealPlanEntries.isCooked,
+            recipeTitle: recipes.title,
+            prepMinutes: recipes.prepMinutes,
+          })
+          .from(mealPlanEntries)
+          .innerJoin(mealPlans, eq(mealPlanEntries.mealPlanId, mealPlans.id))
+          .innerJoin(recipes, eq(mealPlanEntries.recipeId, recipes.id))
+          .where(
+            and(eq(mealPlans.householdId, auth.householdId), eq(mealPlanEntries.mealDate, todayISO))
+          ),
       ])
-    : [[], []];
+    : [[], [], []];
+
+  const sortedTodayMeals = [...todayMeals].sort(
+    (a, b) => (slotOrder[a.mealSlot] ?? 9) - (slotOrder[b.mealSlot] ?? 9)
+  );
 
   const expiring = fridge.filter(
     (i) => i.expiryState === "expiring" || i.expiryState === "expired"
@@ -53,13 +99,13 @@ export default async function DashboardPage() {
   const pantryCount = fridge.filter((i) => i.storageLocation === "pantry").length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={`Xin chào, ${auth.fullName}!`}
-        description="Tổng quan tủ lạnh, tiến độ mua sắm và thực phẩm cần dùng sớm."
+        description="Tổng quan tủ lạnh, thực đơn hôm nay và thực phẩm cần ưu tiên chế biến."
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/fridge">
+            <Link href="/fridge?action=add">
               <Button variant="outline" size="sm">
                 <Plus className="size-4" />
                 Thêm thực phẩm
@@ -75,7 +121,7 @@ export default async function DashboardPage() {
         }
       />
 
-      {/* KPI Cards — calm, hairline, clickable */}
+      {/* KPI Strip — calm, hairline, clickable */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Link
           href="/fridge"
@@ -160,20 +206,21 @@ export default async function DashboardPage() {
         </Link>
       </div>
 
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        {/* Expiring Alerts — clean hairline rows with subtle status dot */}
-        <Card>
-          <CardHeader className="flex-row items-center justify-between">
+      {/* Bento Workspace: Expiring Action List (7) + Today's Meals (5) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <Card className="lg:col-span-7">
+          <CardHeader className="flex-row items-center justify-between gap-2">
             <div>
-              <CardTitle>Sắp hết hạn</CardTitle>
-              <CardDescription>Ưu tiên chế biến trước để tránh lãng phí.</CardDescription>
+              <CardTitle>Cần xử lý sớm</CardTitle>
+              <CardDescription>
+                Ưu tiên chế biến thực phẩm sắp hết hạn để giảm lãng phí.
+              </CardDescription>
             </div>
             <Link
               href="/fridge?expiryState=expiring"
               className="shrink-0 text-xs font-medium text-primary hover:underline"
             >
-              Xem tủ lạnh
+              Xem tất cả
             </Link>
           </CardHeader>
           <CardContent>
@@ -189,7 +236,10 @@ export default async function DashboardPage() {
                 {expiring.slice(0, 6).map((item) => {
                   const isExpired = item.daysLeft < 0;
                   return (
-                    <li key={item.id} className="flex items-center justify-between gap-3 py-3">
+                    <li
+                      key={item.id}
+                      className="flex flex-wrap items-center justify-between gap-2.5 py-3 first:pt-1 last:pb-1 sm:flex-nowrap"
+                    >
                       <div className="flex min-w-0 items-start gap-2.5">
                         <span
                           aria-hidden="true"
@@ -198,9 +248,21 @@ export default async function DashboardPage() {
                           }`}
                         />
                         <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-foreground">
-                            {item.itemName}
-                          </p>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {item.itemName}
+                            </p>
+                            <Badge
+                              variant={isExpired ? "danger" : "warning"}
+                              className="px-1.5 py-0 text-[10px] tabular-nums"
+                            >
+                              {isExpired
+                                ? `Quá hạn ${Math.abs(item.daysLeft)}n`
+                                : item.daysLeft === 0
+                                  ? "Hôm nay"
+                                  : `Còn ${item.daysLeft}n`}
+                            </Badge>
+                          </div>
                           <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
                             {formatQuantity(item.quantity)} {item.unitLabel} ·{" "}
                             {locationLabel[item.storageLocation] ?? item.storageLocation} · HSD{" "}
@@ -208,92 +270,13 @@ export default async function DashboardPage() {
                           </p>
                         </div>
                       </div>
-                      <Badge
-                        variant={isExpired ? "danger" : "warning"}
-                        className="shrink-0 tabular-nums"
-                      >
-                        {isExpired
-                          ? `Quá hạn ${Math.abs(item.daysLeft)}n`
-                          : item.daysLeft === 0
-                            ? "Hôm nay"
-                            : `Còn ${item.daysLeft}n`}
-                      </Badge>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Recent Shopping Lists */}
-        <Card>
-          <CardHeader className="flex-row items-center justify-between">
-            <div>
-              <CardTitle>Danh sách mua sắm</CardTitle>
-              <CardDescription>Tiến độ mua sắm gần đây của gia đình.</CardDescription>
-            </div>
-            <Link
-              href="/shopping"
-              className="shrink-0 text-xs font-medium text-primary hover:underline"
-            >
-              Quản lý
-            </Link>
-          </CardHeader>
-          <CardContent>
-            {lists.length === 0 ? (
-              <EmptyState
-                compact
-                icon={ShoppingCart}
-                title="Chưa có danh sách mua sắm"
-                description="Tạo danh sách mới để cả nhà cùng theo dõi đồ cần mua."
-                action={
-                  <Link href="/shopping">
-                    <Button size="sm">
-                      <Plus className="size-4" />
-                      Tạo danh sách
-                    </Button>
-                  </Link>
-                }
-              />
-            ) : (
-              <ul className="divide-y divide-border-subtle">
-                {lists.slice(0, 5).map((list) => {
-                  const pct =
-                    list.totalItems > 0
-                      ? Math.round((list.purchasedCount / list.totalItems) * 100)
-                      : 0;
-                  const done = list.totalItems > 0 && list.purchasedCount === list.totalItems;
-                  return (
-                    <li key={list.id} className="py-3 first:pt-1 last:pb-1">
                       <Link
-                        href="/shopping"
-                        className="block space-y-2 rounded-lg transition-colors hover:opacity-85"
+                        href={`/fridge?q=${encodeURIComponent(item.itemName)}`}
+                        className="ml-4 shrink-0 sm:ml-0"
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-foreground">
-                              {list.title}
-                            </p>
-                            <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                              {list.periodType === "weekly" ? "Theo tuần" : "Theo ngày"} ·{" "}
-                              {formatDateVN(list.targetDate)}
-                            </p>
-                          </div>
-                          <span
-                            className={`shrink-0 text-xs font-medium tabular-nums ${
-                              done ? "text-success" : "text-muted-foreground"
-                            }`}
-                          >
-                            {list.purchasedCount}/{list.totalItems} đã mua
-                          </span>
-                        </div>
-                        <Progress
-                          value={pct}
-                          size="sm"
-                          variant={done ? "success" : "default"}
-                          aria-label={`Tiến độ ${list.title}`}
-                        />
+                        <Button variant="outline" size="xs">
+                          Xử lý
+                        </Button>
                       </Link>
                     </li>
                   );
@@ -302,30 +285,164 @@ export default async function DashboardPage() {
             )}
           </CardContent>
         </Card>
+
+        {/* Today's Meals Bento Card */}
+        <Card className="flex flex-col lg:col-span-5">
+          <CardHeader className="flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle>Thực đơn hôm nay</CardTitle>
+              <CardDescription>{formatDateVN(todayISO)}</CardDescription>
+            </div>
+            <Link
+              href="/meal-plan"
+              className="shrink-0 text-xs font-medium text-primary hover:underline"
+            >
+              Mở lịch tuần
+            </Link>
+          </CardHeader>
+          <CardContent className="flex flex-1 flex-col">
+            {sortedTodayMeals.length === 0 ? (
+              <EmptyState
+                compact
+                icon={CalendarDays}
+                title="Chưa lên lịch bữa hôm nay"
+                description="Chọn nhanh món từ kho công thức hoặc để AI gợi ý theo tủ lạnh."
+                action={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    <Link href="/meal-plan">
+                      <Button variant="outline" size="xs">
+                        <Plus className="size-3.5" />
+                        Lên thực đơn
+                      </Button>
+                    </Link>
+                    <Link href="/ai-suggest">
+                      <Button size="xs">
+                        <Sparkles className="size-3.5" />
+                        Gợi ý AI
+                      </Button>
+                    </Link>
+                  </div>
+                }
+              />
+            ) : (
+              <ul className="divide-y divide-border-subtle">
+                {sortedTodayMeals.map((meal) => {
+                  const meta = slotMeta[meal.mealSlot] ?? { label: meal.mealSlot, icon: Sun };
+                  const SlotIcon = meta.icon;
+                  return (
+                    <li
+                      key={meal.id}
+                      className="flex items-center justify-between gap-2.5 py-2.5 first:pt-0.5 last:pb-0.5"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-sunken text-muted-foreground">
+                          <SlotIcon className="size-4" />
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-foreground">
+                            {meal.recipeTitle}
+                          </p>
+                          <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                            <span>{meta.label}</span>
+                            <span aria-hidden="true">·</span>
+                            <Clock className="size-3" />
+                            <span>{meal.prepMinutes}p</span>
+                          </p>
+                        </div>
+                      </div>
+                      {meal.isCooked ? (
+                        <Badge variant="success" className="shrink-0">
+                          Đã nấu
+                        </Badge>
+                      ) : (
+                        <Link href="/meal-plan" className="shrink-0">
+                          <Button variant="ghost" size="xs" className="text-primary">
+                            Chi tiết
+                          </Button>
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Quiet quick links bar (replaces loud AI promo card) */}
-      <div className="flex flex-col justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3.5 shadow-soft sm:flex-row sm:items-center">
-        <p className="text-sm text-muted-foreground">
-          {expiring.length > 0
-            ? `Có ${expiring.length} nguyên liệu sắp hết hạn — bạn có thể xem gợi ý món ăn phù hợp hoặc xếp vào thực đơn tuần.`
-            : "Lên lịch nấu ăn cho cả tuần hoặc để AI gợi ý món mới từ tủ lạnh hiện có."}
-        </p>
-        <div className="flex shrink-0 items-center gap-2">
-          <Link href="/meal-plan">
-            <Button variant="outline" size="sm">
-              <CalendarDays className="size-4" />
-              Thực đơn tuần
-            </Button>
+      {/* Recent Shopping Lists */}
+      <Card>
+        <CardHeader className="flex-row items-center justify-between gap-2">
+          <div>
+            <CardTitle>Danh sách mua sắm gần đây</CardTitle>
+            <CardDescription>Tiến độ đi chợ của cả gia đình.</CardDescription>
+          </div>
+          <Link
+            href="/shopping"
+            className="shrink-0 text-xs font-medium text-primary hover:underline"
+          >
+            Quản lý
           </Link>
-          <Link href="/ai-suggest">
-            <Button variant="secondary" size="sm">
-              Gợi ý AI
-              <ArrowRight className="size-3.5" />
-            </Button>
-          </Link>
-        </div>
-      </div>
+        </CardHeader>
+        <CardContent>
+          {lists.length === 0 ? (
+            <EmptyState
+              compact
+              icon={ShoppingCart}
+              title="Chưa có danh sách mua sắm"
+              description="Tạo danh sách mới để cả nhà cùng theo dõi đồ cần mua."
+              action={
+                <Link href="/shopping">
+                  <Button size="sm">
+                    <Plus className="size-4" />
+                    Tạo danh sách
+                  </Button>
+                </Link>
+              }
+            />
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
+              {lists.slice(0, 3).map((list) => {
+                const pct =
+                  list.totalItems > 0
+                    ? Math.round((list.purchasedCount / list.totalItems) * 100)
+                    : 0;
+                const done = list.totalItems > 0 && list.purchasedCount === list.totalItems;
+                return (
+                  <Link
+                    key={list.id}
+                    href="/shopping"
+                    className="space-y-2.5 rounded-xl border border-border-subtle bg-surface-sunken/35 p-3.5 transition-colors hover:border-primary/35 hover:bg-surface-sunken/60"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-foreground">{list.title}</p>
+                        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                          {list.periodType === "weekly" ? "Theo tuần" : "Theo ngày"} ·{" "}
+                          {formatDateVN(list.targetDate)}
+                        </p>
+                      </div>
+                      <span
+                        className={`shrink-0 text-xs font-medium tabular-nums ${
+                          done ? "text-success" : "text-muted-foreground"
+                        }`}
+                      >
+                        {list.purchasedCount}/{list.totalItems}
+                      </span>
+                    </div>
+                    <Progress
+                      value={pct}
+                      size="sm"
+                      variant={done ? "success" : "default"}
+                      aria-label={`Tiến độ ${list.title}`}
+                    />
+                  </Link>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -1,43 +1,38 @@
 "use client";
 
 import {
-  CheckCircle2,
-  Circle,
   Lock,
   PackagePlus,
-  Pencil,
+  PanelLeftClose,
+  PanelLeftOpen,
   Plus,
   RefreshCw,
   Share2,
   ShoppingBasket,
   ShoppingCart,
-  Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  DeleteShoppingListDialog,
+  EditShoppingItemDialog,
+  EditShoppingListDialog,
+  MoveToFridgeDialog,
+} from "@/components/shopping/shopping-dialogs";
+import { ShoppingItemRow } from "@/components/shopping/shopping-item-row";
+import { ShoppingListSidebar } from "@/components/shopping/shopping-list-sidebar";
+import type {
+  FamilyMember,
+  MoveDraft,
+  ShoppingCategory,
+  ShoppingItem,
+  ShoppingListSummary,
+  ShoppingUnit,
+} from "@/components/shopping/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Progress } from "@/components/ui/progress";
 import {
@@ -51,59 +46,18 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 import { addDaysISO, formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
 
-interface Category {
-  id: string;
-  name: string;
-}
-interface Unit {
-  id: string;
-  code: string;
-  label: string;
-}
-interface ShoppingListSummary {
-  id: string;
-  title: string;
-  periodType: string;
-  targetDate: string;
-  isShared: boolean;
-  totalItems: number;
-  purchasedCount: number;
-}
-interface ShoppingItem {
-  id: string;
-  itemName: string;
-  categoryName: string;
-  defaultShelfLifeDays: number;
-  quantity: string;
-  unitLabel: string;
-  isPurchased: boolean;
-  movedToFridge: boolean;
-  assignedTo: string | null;
-  assignedToName: string | null;
-  note: string | null;
-}
-interface FamilyMember {
-  userId: string;
-  fullName: string;
-}
-interface MoveDraft {
-  itemId: string;
-  itemName: string;
-  expiryDate: string;
-  storageLocation: "cooler" | "freezer" | "pantry";
-}
-
 export default function ShoppingPage() {
   const [lists, setLists] = useState<ShoppingListSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [items, setItems] = useState<ShoppingItem[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [units, setUnits] = useState<Unit[]>([]);
+  const [categories, setCategories] = useState<ShoppingCategory[]>([]);
+  const [units, setUnits] = useState<ShoppingUnit[]>([]);
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [loadingLists, setLoadingLists] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [syncTime, setSyncTime] = useState<string | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
+  const [listsPanelOpen, setListsPanelOpen] = useState(true);
 
   const [newListTitle, setNewListTitle] = useState("");
   const [newListPeriod, setNewListPeriod] = useState<"daily" | "weekly">("weekly");
@@ -115,7 +69,6 @@ export default function ShoppingPage() {
   const [itemUnitId, setItemUnitId] = useState("");
   const [addingItem, setAddingItem] = useState(false);
 
-  // Dialog states
   const [deleteListTarget, setDeleteListTarget] = useState<ShoppingListSummary | null>(null);
   const [editListTarget, setEditListTarget] = useState<ShoppingListSummary | null>(null);
   const [editListTitle, setEditListTitle] = useState("");
@@ -138,12 +91,8 @@ export default function ShoppingPage() {
       const json = await catRes.json();
       setCategories(json.data.categories);
       setUnits(json.data.units);
-      if (json.data.categories.length > 0 && !itemCatId) {
-        setItemCatId(json.data.categories[0].id);
-      }
-      if (json.data.units.length > 0 && !itemUnitId) {
-        setItemUnitId(json.data.units[0].id);
-      }
+      if (json.data.categories.length > 0 && !itemCatId) setItemCatId(json.data.categories[0].id);
+      if (json.data.units.length > 0 && !itemUnitId) setItemUnitId(json.data.units[0].id);
     }
     if (famRes.ok) {
       const famJson = await famRes.json();
@@ -157,9 +106,7 @@ export default function ShoppingPage() {
       if (!res.ok) return;
       const json = await res.json();
       setLists(json.data);
-      if (!selectedId && json.data.length > 0) {
-        setSelectedId(json.data[0].id);
-      }
+      if (!selectedId && json.data.length > 0) setSelectedId(json.data[0].id);
     } finally {
       setLoadingLists(false);
     }
@@ -191,14 +138,9 @@ export default function ShoppingPage() {
     else setItems([]);
   }, [selectedId, loadDetail]);
 
-  // Real-time đồng bộ nhóm gia đình qua SSE (tự fallback polling 15s nếu mất kết nối)
   useEffect(() => {
     const source = new EventSource("/api/shopping-lists/events");
-
-    source.onopen = () => {
-      setSseConnected(true);
-    };
-
+    source.onopen = () => setSseConnected(true);
     source.onmessage = (evt) => {
       try {
         const data = JSON.parse(evt.data) as { type?: string; listId?: string };
@@ -210,11 +152,7 @@ export default function ShoppingPage() {
         // Bỏ qua heartbeat/dữ liệu không hợp lệ
       }
     };
-
-    source.onerror = () => {
-      setSseConnected(false);
-    };
-
+    source.onerror = () => setSseConnected(false);
     return () => {
       setSseConnected(false);
       source.close();
@@ -293,10 +231,7 @@ export default function ShoppingPage() {
       const res = await fetch(`/api/shopping-lists/${editListTarget.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: editListTitle.trim(),
-          periodType: editListPeriod,
-        }),
+        body: JSON.stringify({ title: editListTitle.trim(), periodType: editListPeriod }),
       });
       const json = await res.json();
       if (res.ok) {
@@ -352,9 +287,7 @@ export default function ShoppingPage() {
   async function confirmDeleteList() {
     if (!deleteListTarget) return;
     try {
-      const res = await fetch(`/api/shopping-lists/${deleteListTarget.id}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(`/api/shopping-lists/${deleteListTarget.id}`, { method: "DELETE" });
       if (res.ok) {
         const deletedTitle = deleteListTarget.title;
         if (selectedId === deleteListTarget.id) setSelectedId(null);
@@ -521,158 +454,45 @@ export default function ShoppingPage() {
       />
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-        {/* Left: Lists sidebar */}
-        <Card className="h-fit lg:col-span-4">
-          <CardHeader>
-            <CardTitle>Các danh sách ({lists.length})</CardTitle>
-            <CardDescription>
-              Tạo mới hoặc chọn một danh sách để xem chi tiết mặt hàng.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <form
-              onSubmit={handleCreateList}
-              className="space-y-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3"
-            >
-              <Label htmlFor="new-list-title" className="sr-only">
-                Tên danh sách mới
-              </Label>
-              <Input
-                id="new-list-title"
-                placeholder="Vd: Đi chợ cuối tuần..."
-                value={newListTitle}
-                onChange={(e) => setNewListTitle(e.target.value)}
-                required
-              />
-              <div className="flex gap-2">
-                <Select
-                  value={newListPeriod}
-                  items={{
-                    daily: "Theo ngày",
-                    weekly: "Theo tuần",
-                  }}
-                  onValueChange={(val) => {
-                    if (val) setNewListPeriod(val as "daily" | "weekly");
-                  }}
-                >
-                  <SelectTrigger aria-label="Chu kỳ mua sắm">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="daily">Theo ngày</SelectItem>
-                    <SelectItem value="weekly">Theo tuần</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button type="submit" disabled={creatingList}>
-                  <Plus className="size-4" />
-                  Tạo
-                </Button>
-              </div>
-            </form>
+        {listsPanelOpen && (
+          <ShoppingListSidebar
+            lists={lists}
+            selectedId={selectedId}
+            loadingLists={loadingLists}
+            newListTitle={newListTitle}
+            setNewListTitle={setNewListTitle}
+            newListPeriod={newListPeriod}
+            setNewListPeriod={setNewListPeriod}
+            creatingList={creatingList}
+            onCreateList={handleCreateList}
+            onSelectList={setSelectedId}
+            onEditList={openEditList}
+            onDeleteList={setDeleteListTarget}
+          />
+        )}
 
-            {loadingLists ? (
-              <div className="space-y-2">
-                {[1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-18 w-full rounded-xl" />
-                ))}
-              </div>
-            ) : lists.length === 0 ? (
-              <EmptyState
-                compact
-                icon={ShoppingBasket}
-                title="Chưa có danh sách nào"
-                description="Hãy tạo danh sách mua sắm đầu tiên ở ô phía trên."
-              />
-            ) : (
-              <div className="space-y-2">
-                {lists.map((l) => {
-                  const pct =
-                    l.totalItems > 0 ? Math.round((l.purchasedCount / l.totalItems) * 100) : 0;
-                  const active = selectedId === l.id;
-                  const done = l.totalItems > 0 && l.purchasedCount === l.totalItems;
-
-                  return (
-                    <div
-                      key={l.id}
-                      className={`rounded-xl border p-3 transition-all ${
-                        active
-                          ? "border-primary/35 bg-secondary/60 shadow-soft"
-                          : "border-border-subtle bg-card hover:border-border hover:bg-surface-sunken/50"
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedId(l.id)}
-                          className="min-w-0 flex-1 cursor-pointer text-left outline-none"
-                        >
-                          <div className="flex items-center gap-1.5">
-                            <p className="truncate text-sm font-semibold text-foreground">
-                              {l.title}
-                            </p>
-                            {l.isShared && (
-                              <Share2
-                                className="size-3 shrink-0 text-success"
-                                aria-label="Đang chia sẻ"
-                              />
-                            )}
-                          </div>
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            {l.periodType === "weekly" ? "Tuần" : "Ngày"} ·{" "}
-                            {formatDateVN(l.targetDate)}
-                          </p>
-                        </button>
-                        <div className="flex shrink-0 items-center gap-0.5">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Sửa danh sách ${l.title}`}
-                            title="Sửa danh sách"
-                            onClick={() => openEditList(l)}
-                            className="text-muted-foreground hover:bg-secondary hover:text-foreground"
-                          >
-                            <Pencil className="size-3.5" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={`Xóa danh sách ${l.title}`}
-                            title="Xóa danh sách"
-                            onClick={() => setDeleteListTarget(l)}
-                            className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </div>
-                      </div>
-                      <div className="mt-2.5 space-y-1">
-                        <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
-                          <span>
-                            {l.purchasedCount}/{l.totalItems} đã mua
-                          </span>
-                          <span>{pct}%</span>
-                        </div>
-                        <Progress
-                          value={pct}
-                          size="sm"
-                          variant={done ? "success" : "default"}
-                          aria-label={`Tiến độ ${l.title}`}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Right: Active list detail */}
-        <Card className="lg:col-span-8">
+        <Card className={listsPanelOpen ? "lg:col-span-8" : "lg:col-span-12"}>
           <CardHeader className="space-y-3">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => setListsPanelOpen((v) => !v)}
+                    aria-label={
+                      listsPanelOpen ? "Ẩn cột danh sách để mở rộng" : "Hiện cột danh sách mua sắm"
+                    }
+                    title={listsPanelOpen ? "Thu gọn cột danh sách" : "Hiện cột danh sách"}
+                    className="hidden text-muted-foreground hover:text-foreground lg:inline-flex"
+                  >
+                    {listsPanelOpen ? (
+                      <PanelLeftClose className="size-4" />
+                    ) : (
+                      <PanelLeftOpen className="size-4" />
+                    )}
+                  </Button>
                   <CardTitle className="text-lg">
                     {activeList?.title ?? "Chi tiết danh sách"}
                   </CardTitle>
@@ -742,7 +562,6 @@ export default function ShoppingPage() {
               />
             ) : (
               <>
-                {/* Add item form */}
                 <form
                   onSubmit={handleAddItem}
                   className="grid grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3 sm:grid-cols-12"
@@ -827,112 +646,24 @@ export default function ShoppingPage() {
                     {Object.entries(grouped).map(([categoryName, catItems]) => (
                       <div key={categoryName} className="space-y-2">
                         <div className="flex items-center justify-between px-1">
-                          <h4 className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">
+                          <h4 className="text-xs font-semibold text-muted-foreground">
                             {categoryName}
                           </h4>
                           <span className="text-[11px] font-medium text-muted-foreground tabular-nums">
                             {catItems.filter((i) => i.isPurchased).length}/{catItems.length}
                           </span>
                         </div>
-                        <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle bg-card">
+                        <ul className="divide-y divide-border-subtle overflow-hidden rounded-xl border border-border-subtle bg-card">
                           {catItems.map((item) => (
-                            <li
+                            <ShoppingItemRow
                               key={item.id}
-                              className={`flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-3 transition-colors sm:flex-nowrap ${
-                                item.isPurchased
-                                  ? "bg-surface-sunken/45"
-                                  : "hover:bg-surface-sunken/30"
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => togglePurchased(item)}
-                                className="flex min-w-[160px] flex-1 cursor-pointer items-center gap-3 text-left outline-none"
-                                aria-label={
-                                  item.isPurchased
-                                    ? `Bỏ đánh dấu đã mua ${item.itemName}`
-                                    : `Đánh dấu đã mua ${item.itemName}`
-                                }
-                              >
-                                {item.isPurchased ? (
-                                  <CheckCircle2 className="size-5 shrink-0 text-success" />
-                                ) : (
-                                  <Circle className="size-5 shrink-0 text-muted-foreground/70" />
-                                )}
-                                <div className="min-w-0">
-                                  <p
-                                    className={`truncate text-sm font-medium ${
-                                      item.isPurchased
-                                        ? "text-muted-foreground line-through"
-                                        : "text-foreground"
-                                    }`}
-                                  >
-                                    {item.itemName}
-                                  </p>
-                                  <p className="text-xs text-muted-foreground tabular-nums">
-                                    {formatQuantity(item.quantity)} {item.unitLabel}
-                                    {item.note ? ` · ${item.note}` : ""}
-                                  </p>
-                                </div>
-                              </button>
-
-                              <div className="ml-auto flex shrink-0 items-center gap-2">
-                                {members.length > 0 && !item.movedToFridge && (
-                                  <Select
-                                    value={item.assignedTo ?? "__none__"}
-                                    items={[
-                                      { value: "__none__", label: "Chưa giao" },
-                                      ...members.map((m) => ({
-                                        value: m.userId,
-                                        label: m.fullName,
-                                      })),
-                                    ]}
-                                    onValueChange={(val) =>
-                                      assignItem(item.id, !val || val === "__none__" ? null : val)
-                                    }
-                                  >
-                                    <SelectTrigger
-                                      uiSize="sm"
-                                      className="w-32"
-                                      aria-label={`Phân công người mua cho ${item.itemName}`}
-                                    >
-                                      <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="__none__">Chưa giao</SelectItem>
-                                      {members.map((m) => (
-                                        <SelectItem key={m.userId} value={m.userId}>
-                                          {m.fullName}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                )}
-                                {item.movedToFridge && <Badge variant="success">Đã vào tủ</Badge>}
-                                {!item.movedToFridge && (
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    aria-label={`Sửa ${item.itemName}`}
-                                    title="Chỉnh sửa mặt hàng"
-                                    onClick={() => openEditItem(item)}
-                                    className="text-muted-foreground hover:bg-secondary hover:text-foreground"
-                                  >
-                                    <Pencil className="size-3.5" />
-                                  </Button>
-                                )}
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={`Xóa ${item.itemName}`}
-                                  title="Xóa mặt hàng"
-                                  onClick={() => deleteItem(item)}
-                                  className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
-                                >
-                                  <Trash2 className="size-4" />
-                                </Button>
-                              </div>
-                            </li>
+                              item={item}
+                              members={members}
+                              onTogglePurchased={togglePurchased}
+                              onAssign={assignItem}
+                              onEdit={openEditItem}
+                              onDelete={deleteItem}
+                            />
                           ))}
                         </ul>
                       </div>
@@ -945,203 +676,54 @@ export default function ShoppingPage() {
         </Card>
       </div>
 
-      {/* Dialog: Xác nhận chuyển vào tủ lạnh kèm hạn dùng & vị trí */}
-      <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
-        <DialogContent className="flex max-h-[82dvh] max-w-lg flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Chuyển thực phẩm vào tủ lạnh</DialogTitle>
-            <DialogDescription>
-              Kiểm tra nhanh ngày hết hạn và vị trí lưu trữ trước khi nhập kho.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form onSubmit={confirmMoveToFridge} className="space-y-3">
-              {moveDrafts.map((draft, idx) => (
-                <div
-                  key={draft.itemId}
-                  className="grid grid-cols-1 items-center gap-2 rounded-xl border border-border-subtle bg-surface-sunken/70 p-2.5 sm:grid-cols-3"
-                >
-                  <span className="truncate px-1 text-sm font-semibold">{draft.itemName}</span>
-                  <Input
-                    type="date"
-                    aria-label={`Hạn sử dụng cho ${draft.itemName}`}
-                    value={draft.expiryDate}
-                    required
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setMoveDrafts((prev) =>
-                        prev.map((d, i) => (i === idx ? { ...d, expiryDate: val } : d))
-                      );
-                    }}
-                  />
-                  <Select
-                    value={draft.storageLocation}
-                    items={{
-                      cooler: "Ngăn mát",
-                      freezer: "Ngăn đông",
-                      pantry: "Kệ khô",
-                    }}
-                    onValueChange={(val) => {
-                      if (!val) return;
-                      const loc = val as "cooler" | "freezer" | "pantry";
-                      setMoveDrafts((prev) =>
-                        prev.map((d, i) => (i === idx ? { ...d, storageLocation: loc } : d))
-                      );
-                    }}
-                  >
-                    <SelectTrigger aria-label={`Vị trí lưu trữ cho ${draft.itemName}`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cooler">Ngăn mát</SelectItem>
-                      <SelectItem value="freezer">Ngăn đông</SelectItem>
-                      <SelectItem value="pantry">Kệ khô</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              ))}
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setMoveOpen(false)}>
-                  Hủy
-                </Button>
-                <Button type="submit" disabled={moving}>
-                  {moving ? "Đang nhập kho..." : "Xác nhận nhập kho"}
-                </Button>
-              </div>
-            </form>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
+      {activeList && readyToMoveCount > 0 && (
+        <div className="sticky bottom-22 z-20 mx-auto flex max-w-2xl items-center justify-between gap-3 rounded-xl border border-primary/25 bg-card/95 px-4 py-3 shadow-elevated backdrop-blur-sm md:bottom-4">
+          <p className="text-xs font-medium text-foreground sm:text-sm">
+            <span className="font-semibold text-primary tabular-nums">{readyToMoveCount}</span> món
+            đã mua sẵn sàng nhập kho tủ lạnh
+          </p>
+          <Button size="sm" onClick={openMoveDialog} className="shrink-0">
+            <PackagePlus className="size-4" />
+            Chuyển vào tủ
+          </Button>
+        </div>
+      )}
 
-      {/* Dialog: Sửa danh sách mua sắm */}
-      <Dialog
-        open={editListTarget !== null}
-        onOpenChange={(open) => !open && setEditListTarget(null)}
-      >
-        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Sửa danh sách mua sắm</DialogTitle>
-            <DialogDescription>Cập nhật tên hoặc chu kỳ mua sắm.</DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form onSubmit={saveEditList} className="space-y-3.5">
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-list-title">Tên danh sách</Label>
-                <Input
-                  id="edit-list-title"
-                  value={editListTitle}
-                  onChange={(e) => setEditListTitle(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-list-period">Chu kỳ</Label>
-                <Select
-                  value={editListPeriod}
-                  items={{
-                    daily: "Theo ngày",
-                    weekly: "Theo tuần",
-                  }}
-                  onValueChange={(val) => {
-                    if (val) setEditListPeriod(val as "daily" | "weekly");
-                  }}
-                >
-                  <SelectTrigger id="edit-list-period">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="daily">Theo ngày</SelectItem>
-                    <SelectItem value="weekly">Theo tuần</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setEditListTarget(null)}>
-                  Hủy
-                </Button>
-                <Button type="submit" disabled={savingList}>
-                  {savingList ? "Đang lưu..." : "Lưu thay đổi"}
-                </Button>
-              </div>
-            </form>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-
-      {/* Dialog: Sửa mặt hàng mua sắm */}
-      <Dialog
-        open={editItemTarget !== null}
-        onOpenChange={(open) => !open && setEditItemTarget(null)}
-      >
-        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
-          <DialogHeader>
-            <DialogTitle>Sửa mặt hàng</DialogTitle>
-            <DialogDescription>Chỉnh sửa tên, số lượng hoặc ghi chú khi đi chợ.</DialogDescription>
-          </DialogHeader>
-          <DialogBody>
-            <form onSubmit={saveEditItem} className="space-y-3.5">
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-item-name">Tên thực phẩm</Label>
-                <Input
-                  id="edit-item-name"
-                  value={editItemName}
-                  onChange={(e) => setEditItemName(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-item-qty">Số lượng ({editItemTarget?.unitLabel ?? ""})</Label>
-                <Input
-                  id="edit-item-qty"
-                  type="number"
-                  step="any"
-                  min="0.01"
-                  value={editItemQty}
-                  onChange={(e) => setEditItemQty(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-item-note">Ghi chú (tùy chọn)</Label>
-                <Input
-                  id="edit-item-note"
-                  value={editItemNote}
-                  onChange={(e) => setEditItemNote(e.target.value)}
-                  placeholder="Vd: Chọn quả chín vừa, ít mỡ..."
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setEditItemTarget(null)}>
-                  Hủy
-                </Button>
-                <Button type="submit" disabled={savingItem}>
-                  {savingItem ? "Đang lưu..." : "Lưu thay đổi"}
-                </Button>
-              </div>
-            </form>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-
-      {/* AlertDialog: Xác nhận xóa danh sách */}
-      <AlertDialog
-        open={deleteListTarget !== null}
-        onOpenChange={(open) => !open && setDeleteListTarget(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Xóa danh sách mua sắm?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Bạn chắc chắn muốn xóa &ldquo;{deleteListTarget?.title}&rdquo; và toàn bộ mặt hàng bên
-              trong?
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Hủy</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDeleteList}>Xóa danh sách</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <MoveToFridgeDialog
+        open={moveOpen}
+        onOpenChange={setMoveOpen}
+        moveDrafts={moveDrafts}
+        setMoveDrafts={setMoveDrafts}
+        moving={moving}
+        onSubmit={confirmMoveToFridge}
+      />
+      <EditShoppingListDialog
+        target={editListTarget}
+        onClose={() => setEditListTarget(null)}
+        title={editListTitle}
+        setTitle={setEditListTitle}
+        period={editListPeriod}
+        setPeriod={setEditListPeriod}
+        saving={savingList}
+        onSubmit={saveEditList}
+      />
+      <EditShoppingItemDialog
+        target={editItemTarget}
+        onClose={() => setEditItemTarget(null)}
+        name={editItemName}
+        setName={setEditItemName}
+        qty={editItemQty}
+        setQty={setEditItemQty}
+        note={editItemNote}
+        setNote={setEditItemNote}
+        saving={savingItem}
+        onSubmit={saveEditItem}
+      />
+      <DeleteShoppingListDialog
+        target={deleteListTarget}
+        onClose={() => setDeleteListTarget(null)}
+        onConfirm={confirmDeleteList}
+      />
     </div>
   );
 }

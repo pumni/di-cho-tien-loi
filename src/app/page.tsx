@@ -13,56 +13,43 @@ import {
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BrandLogo } from "@/components/brand/logo";
-import { Badge } from "@/components/ui/badge";
+import { InteractivePreview } from "@/components/landing/interactive-preview";
+import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
 import { getSessionUser } from "@/lib/auth";
 
 const features = [
   {
     icon: ShoppingCart,
-    tone: "primary" as const,
     title: "Danh sách mua sắm gia đình",
-    desc: "Phân loại theo danh mục, chia sẻ nhóm, tick đã mua và chuyển thẳng vào tủ lạnh chỉ với một chạm.",
+    desc: "Phân loại theo danh mục, đồng bộ nhóm trực tiếp, tick đã mua và chuyển thẳng vào tủ lạnh chỉ một chạm.",
   },
   {
     icon: Refrigerator,
-    tone: "warm" as const,
     title: "Cảnh báo hạn dùng ≤ 3 ngày",
-    desc: "Theo dõi tồn kho theo ngăn mát, ngăn đông, kệ khô cùng mẹo bảo quản và ghi nhận tiêu thụ/lãng phí.",
+    desc: "Theo dõi tồn kho theo ngăn mát, ngăn đông, kệ khô kèm mẹo bảo quản và ghi nhận tiêu thụ/lãng phí.",
   },
   {
     icon: Sparkles,
-    tone: "ai" as const,
     title: "Gợi ý món ăn AI an toàn",
     desc: "Ưu tiên đồ sắp hết hạn, lọc dị ứng cứng, đối chiếu kho thực tế & tự fallback khi lỗi mạng.",
   },
   {
     icon: CalendarDays,
-    tone: "primary" as const,
     title: "Lên kế hoạch bữa ăn tuần",
-    desc: "Sắp xếp thực đơn trực quan theo ngày/buổi và tự sinh danh sách mua cho nguyên liệu còn thiếu.",
+    desc: "Sắp xếp thực đơn trực quan theo tuần/ngày và tự sinh danh sách mua cho nguyên liệu còn thiếu.",
   },
   {
     icon: Users,
-    tone: "warm" as const,
     title: "Chia sẻ nhóm gia đình",
     desc: "Mời thành viên bằng mã mời, phân công người đi chợ và quản lý quyền chủ hộ / thành viên.",
   },
   {
     icon: BarChart3,
-    tone: "ai" as const,
     title: "Báo cáo & giảm lãng phí",
     desc: "Thống kê mua sắm, xu hướng tiêu thụ và tỷ lệ thực phẩm lãng phí rõ ràng theo 7 hoặc 30 ngày.",
   },
 ];
-
-const toneStyles = {
-  primary: "bg-secondary text-secondary-foreground",
-  warm: "bg-surface-sunken text-foreground",
-  ai: "bg-surface-sunken text-foreground",
-};
 
 const steps = [
   {
@@ -91,12 +78,13 @@ export default async function HomePage() {
   return (
     <div className="flex min-h-screen flex-col bg-background">
       {/* Sticky header */}
-      <header className="sticky top-0 z-30 border-b border-border bg-card">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+      <header className="sticky top-0 z-30 border-b border-border bg-card/95 backdrop-blur-sm">
+        <div className="mx-auto flex h-15 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link href="/" className="min-w-0">
             <BrandLogo subtitle="Bếp thông minh & AI" />
           </Link>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <ThemeToggle />
             <Link href="/login">
               <Button variant="ghost" size="sm">
                 Đăng nhập
@@ -113,21 +101,21 @@ export default async function HomePage() {
       </header>
 
       <main className="flex-1">
-        {/* Hero Section */}
+        {/* Editorial Hero Section */}
         <section className="border-b border-border-subtle">
           <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 md:py-20 lg:grid-cols-12 lg:gap-12">
-            <div className="space-y-6 text-center lg:col-span-7 lg:text-left">
-              <Badge variant="default" className="mx-auto px-3 py-1 lg:mx-0">
+            <div className="space-y-6 text-center lg:col-span-6 lg:text-left">
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-primary">
                 <Sparkles className="size-3.5" />
                 Tích hợp Gemini AI + Rule-based Fallback
-              </Badge>
+              </p>
 
-              <h1 className="text-3xl leading-[1.15] font-extrabold tracking-tight text-foreground sm:text-4xl lg:text-5xl">
-                Bếp gia đình gọn gàng, <span className="text-primary">đi chợ nhẹ nhàng</span> & bớt
-                lãng phí mỗi ngày
+              <h1 className="text-3xl leading-[1.12] font-extrabold tracking-tight text-foreground sm:text-4xl lg:text-[46px]">
+                Bếp gia đình gọn gàng, <span className="text-primary">đi chợ nhẹ nhàng</span> &amp;
+                bớt lãng phí mỗi ngày
               </h1>
 
-              <p className="mx-auto max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg lg:mx-0">
+              <p className="mx-auto max-w-xl text-base leading-relaxed text-muted-foreground lg:mx-0">
                 Chia sẻ danh sách mua sắm, theo dõi hạn sử dụng trước 3 ngày, lên thực đơn tuần và
                 nhận gợi ý món ăn AI an toàn từ chính nguyên liệu có trong tủ lạnh nhà bạn.
               </p>
@@ -153,7 +141,7 @@ export default async function HomePage() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Clock className="size-4 text-warm" />
-                  Nhắc hạn dùng trước 3 ngày
+                  Nhắc hạn dùng ≤ 3 ngày
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <CheckCircle2 className="size-4 text-ai" />
@@ -162,141 +150,66 @@ export default async function HomePage() {
               </div>
             </div>
 
-            {/* Interactive-feeling visual preview */}
-            <div className="lg:col-span-5">
-              <div className="relative mx-auto max-w-md space-y-3">
-                {/* Preview Card 1: Shopping Progress */}
-                <Card className="gap-3 p-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex size-9 items-center justify-center rounded-xl bg-secondary text-primary">
-                        <ShoppingCart className="size-4.5" />
-                      </span>
-                      <div>
-                        <p className="text-sm leading-tight font-semibold text-foreground">
-                          Đi chợ cuối tuần
-                        </p>
-                        <p className="text-[11px] text-muted-foreground">
-                          Đang chia sẻ · 3 thành viên
-                        </p>
-                      </div>
-                    </div>
-                    <Badge variant="success" className="tabular-nums">
-                      7/10 đã mua
-                    </Badge>
-                  </div>
-                  <Progress
-                    value={70}
-                    size="sm"
-                    variant="success"
-                    aria-label="Tiến độ mua sắm mẫu"
-                  />
-                </Card>
-
-                {/* Preview Card 2: Fridge Alerts */}
-                <Card className="gap-2.5 p-4">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                      Ưu tiên dùng sớm
-                    </p>
-                    <Badge variant="warning">2 sắp hết hạn</Badge>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between rounded-xl border border-warning/20 bg-warning-subtle/70 px-3 py-2">
-                      <div>
-                        <p className="text-sm font-medium text-foreground">Cải bó xôi hữu cơ</p>
-                        <p className="text-[11px] text-muted-foreground">300 g · Ngăn mát</p>
-                      </div>
-                      <Badge variant="warning">Còn 1 ngày</Badge>
-                    </div>
-                    <div className="flex items-center justify-between rounded-xl bg-surface-sunken px-3 py-2">
-                      <div>
-                        <p className="text-sm font-medium text-foreground">Ức gà phi lê</p>
-                        <p className="text-[11px] text-muted-foreground">500 g · Ngăn mát</p>
-                      </div>
-                      <Badge variant="cooler">Còn 2 ngày</Badge>
-                    </div>
-                  </div>
-                </Card>
-
-                {/* Preview Card 3: AI Suggestion */}
-                <Card className="gap-2 p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                      <Sparkles className="size-3.5" />
-                      Gợi ý Gemini AI hôm nay
-                    </span>
-                    <span className="text-[11px] text-muted-foreground">25 phút</span>
-                  </div>
-                  <p className="text-sm font-bold text-foreground">Canh cải bó xôi thịt gà băm</p>
-                  <p className="text-xs text-muted-foreground">
-                    Tận dụng 2 nguyên liệu sắp hết hạn · Đủ đồ trong tủ lạnh
-                  </p>
-                </Card>
-              </div>
+            {/* Live interactive demo widget */}
+            <div className="lg:col-span-6">
+              <InteractivePreview />
             </div>
           </div>
         </section>
 
-        {/* Workflow 3 steps */}
+        {/* Workflow 3 steps — clean open editorial strip */}
         <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-16">
-          <div className="mx-auto mb-10 max-w-2xl space-y-2 text-center">
-            <p className="text-xs font-semibold tracking-[0.1em] text-primary uppercase">
-              Quy trình khép kín
-            </p>
+          <div className="mb-10 max-w-xl space-y-2">
+            <p className="text-xs font-medium text-primary">Quy trình khép kín</p>
             <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
               Ba bước đơn giản cho mỗi tuần ăn ngon
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-8 border-t border-border-subtle pt-8 md:grid-cols-3">
             {steps.map((item) => (
-              <Card key={item.step} variant="sunken" className="gap-3 p-6">
-                <span className="font-heading text-3xl leading-none font-extrabold text-primary/30 tabular-nums">
+              <div key={item.step} className="space-y-2.5">
+                <span className="font-heading text-2xl leading-none font-bold text-primary/60 tabular-nums">
                   {item.step}
                 </span>
                 <h3 className="text-base font-bold text-foreground">{item.title}</h3>
                 <p className="text-sm leading-relaxed text-muted-foreground">{item.desc}</p>
-              </Card>
+              </div>
             ))}
           </div>
         </section>
 
-        {/* Features Grid */}
-        <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-          <div className="mx-auto mb-10 max-w-2xl space-y-2 text-center">
-            <p className="text-xs font-semibold tracking-[0.1em] text-warm uppercase">
-              Tính năng nổi bật
-            </p>
-            <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              Mọi thứ gia đình cần trong một ứng dụng
-            </h2>
-          </div>
+        {/* Features — quiet hairline grid */}
+        <section className="border-t border-border-subtle bg-surface-sidebar/50">
+          <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-16">
+            <div className="mb-10 max-w-xl space-y-2">
+              <p className="text-xs font-medium text-warm">Tính năng cốt lõi</p>
+              <h2 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                Mọi thứ gia đình cần trong một không gian gọn nhẹ
+              </h2>
+            </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {features.map((f) => {
-              const Icon = f.icon;
-              return (
-                <Card key={f.title} className="transition-shadow hover:shadow-elevated">
-                  <CardContent className="space-y-3 p-6">
-                    <div
-                      className={`flex size-11 items-center justify-center rounded-2xl ${toneStyles[f.tone]}`}
-                    >
-                      <Icon className="size-5" />
+            <div className="grid grid-cols-1 gap-x-8 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
+              {features.map((f) => {
+                const Icon = f.icon;
+                return (
+                  <div key={f.title} className="space-y-2.5">
+                    <div className="flex size-10 items-center justify-center rounded-xl border border-border-subtle bg-card text-primary shadow-soft">
+                      <Icon className="size-4.5" />
                     </div>
-                    <h3 className="text-base font-bold text-card-foreground">{f.title}</h3>
+                    <h3 className="text-base font-bold text-foreground">{f.title}</h3>
                     <p className="text-sm leading-relaxed text-muted-foreground">{f.desc}</p>
-                  </CardContent>
-                </Card>
-              );
-            })}
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </section>
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-border-subtle bg-surface-sidebar">
-        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 sm:flex-row sm:px-6">
+      <footer className="border-t border-border-subtle bg-card">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-7 sm:flex-row sm:px-6">
           <BrandLogo size="sm" subtitle="Quản lý bếp & thực phẩm gia đình" />
           <p className="text-center text-xs text-muted-foreground sm:text-right">
             © 2026 Đi Chợ Tiện Lợi · Thiết kế hướng tới bữa ăn tươi ngon và ít lãng phí.
