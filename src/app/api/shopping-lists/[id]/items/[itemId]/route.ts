@@ -10,6 +10,8 @@ const patchItemSchema = z.object({
   isPurchased: z.boolean().optional(),
   quantity: z.coerce.number().positive().optional(),
   itemName: z.string().min(1).max(140).optional(),
+  categoryId: z.uuid().optional(),
+  unitId: z.uuid().optional(),
   assignedTo: z.uuid().nullable().optional(),
   note: z.string().max(255).nullable().optional(),
 });
@@ -42,9 +44,30 @@ export async function PATCH(
     await assertListOwnership(validListId, auth.householdId, auth.userId);
     const body = patchItemSchema.parse(await req.json());
 
+    const [existing] = await db
+      .select({
+        id: shoppingListItems.id,
+        movedToFridge: shoppingListItems.movedToFridge,
+      })
+      .from(shoppingListItems)
+      .where(and(eq(shoppingListItems.id, validItemId), eq(shoppingListItems.listId, validListId)))
+      .limit(1);
+
+    if (!existing) throw new AppError(404, "NOT_FOUND", "Không tìm thấy mặt hàng.");
+
+    if (existing.movedToFridge && body.isPurchased === false) {
+      throw new AppError(
+        400,
+        "ALREADY_MOVED_TO_FRIDGE",
+        "Mặt hàng đã chuyển vào tủ lạnh, không thể bỏ đánh dấu đã mua."
+      );
+    }
+
     const updates: Record<string, unknown> = {};
     if (body.itemName !== undefined) updates.itemName = body.itemName.trim();
     if (body.quantity !== undefined) updates.quantity = String(body.quantity);
+    if (body.categoryId !== undefined) updates.categoryId = body.categoryId;
+    if (body.unitId !== undefined) updates.unitId = body.unitId;
     if (body.note !== undefined) updates.note = body.note;
     if (body.isPurchased !== undefined) {
       updates.isPurchased = body.isPurchased;

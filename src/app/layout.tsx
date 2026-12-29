@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 const themeInitScript = `
 (function() {
   try {
-    var mode = localStorage.getItem('theme') || 'light';
+    var mode = localStorage.getItem('theme') || 'system';
     var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
     var isDark = mode === 'dark' || (mode === 'system' && prefersDark);
     document.documentElement.classList.toggle('dark', isDark);

@@ -15,6 +15,7 @@ export interface ShoppingListSummary {
   periodType: string;
   targetDate: string;
   isShared: boolean;
+  createdBy?: string;
   totalItems: number;
   purchasedCount: number;
 }
@@ -22,10 +23,13 @@ export interface ShoppingListSummary {
 export interface ShoppingItem {
   id: string;
   itemName: string;
+  categoryId: string;
   categoryName: string;
   categorySlug?: string;
   defaultShelfLifeDays: number;
   quantity: string;
+  unitId: string;
+  unitCode: string;
   unitLabel: string;
   isPurchased: boolean;
   movedToFridge: boolean;
@@ -46,9 +50,19 @@ export interface FamilyMember {
   fullName: string;
 }
 
+export interface CurrentShoppingUser {
+  userId: string;
+  role: string;
+  householdRole: string | null;
+}
+
 export interface MoveDraft {
   itemId: string;
   itemName: string;
+  quantity: string;
+  unitLabel: string;
   expiryDate: string;
   storageLocation: "cooler" | "freezer" | "pantry";
 }
+
+export type ShoppingFilterMode = "all" | "remaining" | "purchased" | "mine" | "ready";

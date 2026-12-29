@@ -24,14 +24,14 @@ function applyTheme(mode: ThemeMode) {
 }
 
 export function ThemeToggle({ className }: { className?: string }) {
-  const [mode, setMode] = useState<ThemeMode>("light");
+  const [mode, setMode] = useState<ThemeMode>("system");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
     const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null;
     const initial: ThemeMode =
-      saved === "light" || saved === "dark" || saved === "system" ? saved : "light";
+      saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
     setMode(initial);
     applyTheme(initial);
 
@@ -79,7 +79,7 @@ export function ThemeToggle({ className }: { className?: string }) {
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => selectMode("dark")}>
           <Moon />
-          <span className="flex-1">Tối ấm</span>
+          <span className="flex-1">Tối</span>
           {mode === "dark" && <span className="size-1.5 rounded-full bg-primary" />}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => selectMode("system")}>
