@@ -3,7 +3,7 @@
 ## 1. Quy ước chung
 
 - **Base URL:** `/api`
-- **Xác thực:** HTTP-only session cookie (`session_token`). Các route yêu cầu đăng nhập sẽ trả `401 Unauthorized` nếu chưa xác thực.
+- **Xác thực:** HTTP-only session cookie (`dichotienloi_session`, ký HMAC-SHA256 kèm `activeHouseholdId`). Các route yêu cầu đăng nhập sẽ trả `401 Unauthorized` nếu chưa xác thực.
 - **Phân quyền:**
   - `user` (`owner` / `member`): chỉ thao tác trên dữ liệu thuộc `household_id` của chính mình (sai nhóm trả `403 Forbidden`).
   - `admin`: chỉ tài khoản `role === 'admin'` mới gọi được `/api/admin/**`.
@@ -45,8 +45,9 @@
 | `GET` | `/api/shopping-lists/:id` | Auth | Chi tiết danh sách (gom nhóm theo danh mục) |
 | `PATCH` | `/api/shopping-lists/:id` | Auth | Sửa tiêu đề, ngày, trạng thái chia sẻ (`isShared`) |
 | `DELETE` | `/api/shopping-lists/:id` | Auth | Xóa danh sách mua sắm |
-| `POST` | `/api/shopping-lists/:id/items` | Auth | Thêm mặt hàng vào danh sách |
-| `PATCH` | `/api/shopping-lists/:id/items/:itemId` | Auth | Sửa mặt hàng hoặc toggle `isPurchased` |
+| `GET` | `/api/shopping-lists/events` | Auth | Luồng **SSE** đẩy sự kiện cập nhật danh sách mua sắm thời gian thực theo `householdId` (heartbeat 25s) |
+| `POST` | `/api/shopping-lists/:id/items` | Auth | Thêm mặt hàng vào danh sách (nhận tùy chọn `ingredientId`) |
+| `PATCH` | `/api/shopping-lists/:id/items/:itemId` | Auth | Sửa mặt hàng (`itemName`, `quantity`, `note`, `assignedTo`) hoặc toggle `isPurchased` |
 | `DELETE` | `/api/shopping-lists/:id/items/:itemId` | Auth | Xóa mặt hàng khỏi danh sách |
 | `POST` | `/api/shopping-lists/:id/move-to-fridge` | Auth | Chuyển các mặt hàng đã mua vào kho tủ lạnh (transaction) |
 
@@ -65,22 +66,26 @@
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|:---:|---|
-| `GET` | `/api/recipes` | Auth | Tìm kiếm công thức (`q`, `byFridge`, `popular`, `favoritesOnly`) |
-| `GET` | `/api/recipes/:id` | Auth | Chi tiết công thức + đối chiếu nguyên liệu với tủ lạnh |
+| `GET` | `/api/recipes` | Auth | Tìm kiếm công thức (`q`, `favoritesOnly`, `popularOnly`); trả kèm `isPopular`, `unitId` từng nguyên liệu; người tạo xem được cả món chờ duyệt của mình, `admin` xem toàn bộ |
+| `POST` | `/api/recipes` | Auth | Tạo công thức mới (kèm `cuisineTags`, `allergenTags`); tài khoản thường tạo sẽ ở trạng thái chờ duyệt |
+| `PATCH` | `/api/recipes/:id` | Auth / Admin | Sửa thông tin, `ingredients`, `cuisineTags`, `allergenTags`; riêng `admin` đổi được `isApproved` |
+| `DELETE` | `/api/recipes/:id` | Auth / Admin | Xóa công thức của mình (hoặc bất kỳ món nào với `admin`) |
 | `POST` | `/api/recipes/:id/favorite` | Auth | Toggle lưu công thức yêu thích |
-| `GET` | `/api/meal-plans` | Auth | Lấy thực đơn theo `startDate` & `endDate` |
-| `POST` | `/api/meal-plans` | Auth | Tạo kế hoạch bữa ăn (ngày/tuần) |
+| `GET` | `/api/meal-plans` | Auth | Lấy thực đơn theo `periodType=daily|weekly`, `startDate` & `endDate` |
+| `POST` | `/api/meal-plans` | Auth | Tạo/lấy kế hoạch bữa ăn (`periodType=daily|weekly`) |
 | `POST` | `/api/meal-plans/:id/entries` | Auth | Thêm món vào bữa (`breakfast`/`lunch`/`dinner`/`snack`) |
+| `PATCH` | `/api/meal-plans/entries/:entryId` | Auth | Sửa ngày, buổi ăn, công thức hoặc khẩu phần (từ chối nếu đã nấu) |
 | `DELETE` | `/api/meal-plans/entries/:entryId` | Auth | Xóa món khỏi thực đơn |
 | `GET` | `/api/meal-plans/:id/missing-ingredients` | Auth | Tính toán danh sách nguyên liệu thiếu so với tủ lạnh |
-| `POST` | `/api/meal-plans/:id/generate-shopping-list` | Auth | Tạo danh sách mua sắm từ nguyên liệu thiếu đã xác nhận |
-| `POST` | `/api/meal-plans/entries/:entryId/cook` | Auth | Đánh dấu "Đã nấu" & trừ tồn kho (transaction) |
+| `POST` | `/api/meal-plans/:id/generate-shopping-list` | Auth | Tạo danh sách mua sắm từ nguyên liệu thiếu (tự khớp đúng danh mục từ bảng `ingredients`) |
+| `GET` | `/api/meal-plans/entries/:entryId/cook` | Auth | Xem trước các lô nguyên liệu sẽ trừ theo thứ tự **FIFO (`expiryDate ASC`)** |
+| `POST` | `/api/meal-plans/entries/:entryId/cook` | Auth | Đánh dấu "Đã nấu" & trừ tồn kho (transaction + row lock) |
 
 ### 2.6. Gợi ý món ăn AI (`/api/ai`)
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|:---:|---|
-| `POST` | `/api/ai/recommendations` | Auth | Gọi `MealRecommendationFacade` (có cache & fallback rule-based) |
+| `POST` | `/api/ai/recommendations` | Auth | Gọi `MealRecommendationFacade` (cache SHA-256, fallback rule-based, giới hạn tốc độ 20 req/phút → `429`) |
 
 **Ví dụ Request (`POST /api/ai/recommendations`):**
 ```json
@@ -128,15 +133,21 @@
 |---|---|:---:|---|
 | `GET` | `/api/notifications` | Auth | Lấy thông báo sắp hết hạn (≤ 3 ngày) & hệ thống |
 | `PATCH` | `/api/notifications/:id/read` | Auth | Đánh dấu đã đọc |
-| `GET` | `/api/reports/summary` | Auth | Thống kê đã mua, xu hướng tiêu thụ & lãng phí (`range=week|month`) |
-| `GET` | `/api/catalog` | Auth | Lấy danh mục `food_categories` và `units` chuẩn cho dropdown UI |
+| `GET` | `/api/reports/summary` | Auth | Thống kê lượt giao dịch (`purchase`, `consume`, `waste`, `adjust`) kèm tổng quy đổi (`massKg`, `volumeL`, `countUnits`) (`range=week|month`) |
+| `GET` | `/api/catalog` | Auth | Lấy danh mục `food_categories`, `units` và `ingredients` chuẩn cho UI & khớp danh mục |
 
 ### 2.8. Quản trị hệ thống (`/api/admin`)
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|:---:|---|
-| `GET/POST/PATCH/DELETE` | `/api/admin/users` | Admin | Quản lý tài khoản người dùng |
-| `GET/POST/PATCH/DELETE` | `/api/admin/categories` | Admin | Quản lý danh mục thực phẩm & gợi ý bảo quản |
-| `GET/POST/PATCH/DELETE` | `/api/admin/units` | Admin | Quản lý đơn vị tính & hệ số quy đổi |
-| `GET/POST/PATCH/DELETE` | `/api/admin/recipes` | Admin | Quản lý & kiểm duyệt công thức nền |
-| `GET` | `/api/admin/metrics` | Admin | Thống kê vận hành (tổng user, bản ghi kho, lượt gọi AI / fallback) |
+| `GET/POST/PATCH/DELETE` | `/api/admin/users` | Admin | Quản lý tài khoản (tạo, sửa `fullName`/đặt lại `newPassword`/vai trò/khóa, xóa; `DELETE` nhận `?id=<uuid>` hoặc JSON `{ id }`) |
+| `GET/POST` | `/api/admin/categories` | Admin | Liệt kê & tạo danh mục thực phẩm chuẩn |
+| `PATCH/DELETE` | `/api/admin/categories/:id` | Admin | Sửa & xóa danh mục thực phẩm |
+| `GET/POST` | `/api/admin/units` | Admin | Liệt kê đơn vị tính, quy tắc quy đổi & tạo đơn vị mới |
+| `PATCH/DELETE` | `/api/admin/units/:id` | Admin | Sửa & xóa đơn vị tính |
+| `POST/DELETE` | `/api/admin/units/conversions` | Admin | Thêm/cập nhật (upsert) và xóa quy tắc quy đổi đơn vị cùng nhóm đo lường |
+| `GET/POST` | `/api/admin/ingredients` | Admin | Liệt kê & tạo nguyên liệu chuẩn (kèm danh mục, đơn vị mặc định, alias) |
+| `PATCH/DELETE` | `/api/admin/ingredients/:id` | Admin | Sửa, xác minh (`isVerified`) & xóa nguyên liệu chuẩn |
+| `GET` | `/api/admin/metrics` | Admin | Thống kê vận hành (user, kho, công thức, lượt gọi AI & `aiPerformance`: `avgLatencyMs`, `successRate`, `errorCount`, `recentErrors`) |
+
+> *Ghi chú đồng bộ:* Ngoài `POST /api/meal-plans/entries/:entryId/cook`, API hỗ trợ thêm `GET /api/meal-plans/entries/:entryId/cook` để xem trước danh sách lô nguyên liệu sẽ trừ theo thứ tự **FIFO (`expiryDate ASC`)** và tỷ lệ khẩu phần trước khi người dùng xác nhận. Toàn bộ tham số `[id]` đều được kiểm tra UUID và map mã lỗi PostgreSQL (`22P02` → `400`, `23505`/`23503` → `409`).

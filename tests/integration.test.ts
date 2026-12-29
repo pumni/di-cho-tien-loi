@@ -8,6 +8,8 @@ import {
   inventoryTransactions,
   mealPlanEntries,
   mealPlans,
+  notifications,
+  recipeIngredients,
   recipes,
   shoppingListItems,
   shoppingLists,
@@ -183,7 +185,151 @@ describe("Integration E2E flows (PostgreSQL)", () => {
 
     expect(aiRes.suggestions.length).toBeGreaterThan(0);
     expect(["gemini", "fallback_rule_based"]).toContain(aiRes.source);
-  }, 20000);
+  }, 30000);
+
+  test("Flow 3: FIFO multi-batch deduction, private list 403, and notification deduplication", async () => {
+    const today = formatDateISO(new Date());
+
+    // Private list created by another user must throw 403
+    const [otherUser] = await db
+      .insert(users)
+      .values({
+        email: `other-${Date.now()}@dichotienloi.local`,
+        fullName: "Other Member",
+        passwordHash: "hashed-placeholder",
+        role: "member",
+        isActive: true,
+      })
+      .returning();
+
+    const [privateList] = await db
+      .insert(shoppingLists)
+      .values({
+        householdId: testHouseholdId,
+        title: "Private list",
+        periodType: "daily",
+        targetDate: today,
+        isShared: false,
+        createdBy: otherUser.id,
+      })
+      .returning();
+
+    await expect(
+      shoppingService.getListDetail(privateList.id, testHouseholdId, testUserId)
+    ).rejects.toThrow();
+
+    await db.delete(shoppingLists).where(eq(shoppingLists.id, privateList.id));
+    await db.delete(users).where(eq(users.id, otherUser.id));
+
+    // Create 2 FIFO batches of a unique test ingredient
+    const uniqueName = `Bí đỏ test ${Date.now()}`;
+    const [batchSoon] = await db
+      .insert(fridgeItems)
+      .values({
+        householdId: testHouseholdId,
+        itemName: uniqueName,
+        categoryId: catId,
+        quantity: "150",
+        unitId: gramUnitId,
+        storageLocation: "cooler",
+        purchasedDate: today,
+        expiryDate: addDaysISO(today, 1),
+        status: "active",
+      })
+      .returning();
+
+    const [batchLater] = await db
+      .insert(fridgeItems)
+      .values({
+        householdId: testHouseholdId,
+        itemName: uniqueName,
+        categoryId: catId,
+        quantity: "400",
+        unitId: gramUnitId,
+        storageLocation: "cooler",
+        purchasedDate: today,
+        expiryDate: addDaysISO(today, 7),
+        status: "active",
+      })
+      .returning();
+
+    // Concurrent syncExpiryNotifications must not duplicate
+    await Promise.all([
+      fridgeService.syncExpiryNotifications(testHouseholdId),
+      fridgeService.syncExpiryNotifications(testHouseholdId),
+    ]);
+    const notifs = await db
+      .select()
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.householdId, testHouseholdId),
+          eq(notifications.refFridgeItemId, batchSoon.id)
+        )
+      );
+    expect(notifs.length).toBe(1);
+
+    // Recipe requiring 300g for 2 servings; cook entry with 2 servings -> deducts 150g from soon + 150g from later
+    const [fifoRecipe] = await db
+      .insert(recipes)
+      .values({
+        title: `Món FIFO ${Date.now()}`,
+        description: "Test FIFO deduction",
+        instructions: "Nấu",
+        prepMinutes: 15,
+        servings: 2,
+        isSystem: false,
+        isApproved: false,
+        createdBy: testUserId,
+      })
+      .returning();
+
+    await db.insert(recipeIngredients).values({
+      recipeId: fifoRecipe.id,
+      displayName: uniqueName,
+      quantity: "300",
+      unitId: gramUnitId,
+      isOptional: false,
+    });
+
+    const plan = await mealPlanService.getOrCreateWeeklyPlan(
+      testHouseholdId,
+      testUserId,
+      today,
+      addDaysISO(today, 6)
+    );
+    const [entry] = await db
+      .insert(mealPlanEntries)
+      .values({
+        mealPlanId: plan.id,
+        mealDate: today,
+        mealSlot: "lunch",
+        recipeId: fifoRecipe.id,
+        servings: 2,
+      })
+      .returning();
+
+    const preview = await mealPlanService.previewCookDeductions(entry.id, testHouseholdId);
+    expect(preview.deductions.length).toBe(2);
+    expect(preview.deductions[0].fridgeItemId).toBe(batchSoon.id);
+    expect(preview.deductions[0].deductQty).toBe(150);
+    expect(preview.deductions[1].fridgeItemId).toBe(batchLater.id);
+    expect(preview.deductions[1].deductQty).toBe(150);
+
+    const cookRes = await mealPlanService.markEntryCooked(entry.id, testHouseholdId, testUserId);
+    expect(cookRes.deductedCount).toBe(2);
+
+    const [afterSoon] = await db.select().from(fridgeItems).where(eq(fridgeItems.id, batchSoon.id));
+    const [afterLater] = await db
+      .select()
+      .from(fridgeItems)
+      .where(eq(fridgeItems.id, batchLater.id));
+    expect(Number(afterSoon.quantity)).toBe(0);
+    expect(afterSoon.status).toBe("consumed");
+    expect(Number(afterLater.quantity)).toBe(250);
+
+    await db.delete(recipes).where(eq(recipes.id, fifoRecipe.id));
+  });
 
   afterAll(async () => {
     if (testHouseholdId) {

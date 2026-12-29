@@ -5,6 +5,7 @@ import {
   Circle,
   Lock,
   PackagePlus,
+  Pencil,
   Plus,
   RefreshCw,
   Share2,
@@ -78,6 +79,7 @@ interface ShoppingItem {
   movedToFridge: boolean;
   assignedTo: string | null;
   assignedToName: string | null;
+  note: string | null;
 }
 interface FamilyMember {
   userId: string;
@@ -100,6 +102,7 @@ export default function ShoppingPage() {
   const [loadingLists, setLoadingLists] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [syncTime, setSyncTime] = useState<string | null>(null);
+  const [sseConnected, setSseConnected] = useState(false);
 
   const [newListTitle, setNewListTitle] = useState("");
   const [newListPeriod, setNewListPeriod] = useState<"daily" | "weekly">("weekly");
@@ -113,6 +116,17 @@ export default function ShoppingPage() {
 
   // Dialog states
   const [deleteListTarget, setDeleteListTarget] = useState<ShoppingListSummary | null>(null);
+  const [editListTarget, setEditListTarget] = useState<ShoppingListSummary | null>(null);
+  const [editListTitle, setEditListTitle] = useState("");
+  const [editListPeriod, setEditListPeriod] = useState<"daily" | "weekly">("weekly");
+  const [savingList, setSavingList] = useState(false);
+
+  const [editItemTarget, setEditItemTarget] = useState<ShoppingItem | null>(null);
+  const [editItemName, setEditItemName] = useState("");
+  const [editItemQty, setEditItemQty] = useState("1");
+  const [editItemNote, setEditItemNote] = useState("");
+  const [savingItem, setSavingItem] = useState(false);
+
   const [moveOpen, setMoveOpen] = useState(false);
   const [moving, setMoving] = useState(false);
   const [moveDrafts, setMoveDrafts] = useState<MoveDraft[]>([]);
@@ -176,14 +190,44 @@ export default function ShoppingPage() {
     else setItems([]);
   }, [selectedId, loadDetail]);
 
-  // Auto-refresh nhẹ để đồng bộ nhóm gia đình
+  // Real-time đồng bộ nhóm gia đình qua SSE (tự fallback polling 15s nếu mất kết nối)
   useEffect(() => {
-    if (!selectedId) return;
+    const source = new EventSource("/api/shopping-lists/events");
+
+    source.onopen = () => {
+      setSseConnected(true);
+    };
+
+    source.onmessage = (evt) => {
+      try {
+        const data = JSON.parse(evt.data) as { type?: string; listId?: string };
+        loadLists();
+        if (selectedId && (!data.listId || data.listId === selectedId)) {
+          loadDetail(selectedId, false);
+        }
+      } catch {
+        // Bỏ qua heartbeat/dữ liệu không hợp lệ
+      }
+    };
+
+    source.onerror = () => {
+      setSseConnected(false);
+    };
+
+    return () => {
+      setSseConnected(false);
+      source.close();
+    };
+  }, [selectedId, loadDetail, loadLists]);
+
+  useEffect(() => {
+    if (sseConnected) return;
     const timer = setInterval(() => {
-      loadDetail(selectedId, false);
+      loadLists();
+      if (selectedId) loadDetail(selectedId, false);
     }, 15000);
     return () => clearInterval(timer);
-  }, [selectedId, loadDetail]);
+  }, [sseConnected, selectedId, loadDetail, loadLists]);
 
   async function handleCreateList(e: React.FormEvent) {
     e.preventDefault();
@@ -231,6 +275,76 @@ export default function ShoppingPage() {
       }
     } catch {
       toast.error("Không thể kết nối máy chủ.");
+    }
+  }
+
+  function openEditList(list: ShoppingListSummary) {
+    setEditListTarget(list);
+    setEditListTitle(list.title);
+    setEditListPeriod(list.periodType === "daily" ? "daily" : "weekly");
+  }
+
+  async function saveEditList(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editListTarget || !editListTitle.trim()) return;
+    setSavingList(true);
+    try {
+      const res = await fetch(`/api/shopping-lists/${editListTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: editListTitle.trim(),
+          periodType: editListPeriod,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        toast.success("Đã cập nhật danh sách mua sắm.");
+        setEditListTarget(null);
+        await loadLists();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể cập nhật danh sách.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setSavingList(false);
+    }
+  }
+
+  function openEditItem(item: ShoppingItem) {
+    setEditItemTarget(item);
+    setEditItemName(item.itemName);
+    setEditItemQty(formatQuantity(item.quantity));
+    setEditItemNote(item.note ?? "");
+  }
+
+  async function saveEditItem(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedId || !editItemTarget || !editItemName.trim()) return;
+    setSavingItem(true);
+    try {
+      const res = await fetch(`/api/shopping-lists/${selectedId}/items/${editItemTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemName: editItemName.trim(),
+          quantity: Number(editItemQty),
+          note: editItemNote.trim() || null,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        toast.success("Đã cập nhật mặt hàng.");
+        setEditItemTarget(null);
+        await loadDetail(selectedId);
+      } else {
+        toast.error(json?.error?.message ?? "Không thể cập nhật mặt hàng.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setSavingItem(false);
     }
   }
 
@@ -398,8 +512,8 @@ export default function ShoppingPage() {
         action={
           syncTime && activeList ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-card px-3 py-1 text-xs text-muted-foreground shadow-soft">
-              <RefreshCw className="size-3 text-primary" />
-              Đồng bộ lúc {syncTime}
+              <RefreshCw className={`size-3 ${sseConnected ? "text-success" : "text-primary"}`} />
+              {sseConnected ? "Trực tiếp" : "Tự đồng bộ"} · {syncTime}
             </span>
           ) : undefined
         }
@@ -507,16 +621,28 @@ export default function ShoppingPage() {
                             {formatDateVN(l.targetDate)}
                           </p>
                         </button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={`Xóa danh sách ${l.title}`}
-                          title="Xóa danh sách"
-                          onClick={() => setDeleteListTarget(l)}
-                          className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Sửa danh sách ${l.title}`}
+                            title="Sửa danh sách"
+                            onClick={() => openEditList(l)}
+                            className="text-muted-foreground hover:bg-secondary hover:text-foreground"
+                          >
+                            <Pencil className="size-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Xóa danh sách ${l.title}`}
+                            title="Xóa danh sách"
+                            onClick={() => setDeleteListTarget(l)}
+                            className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        </div>
                       </div>
                       <div className="mt-2.5 space-y-1">
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground tabular-nums">
@@ -744,6 +870,7 @@ export default function ShoppingPage() {
                                   </p>
                                   <p className="text-xs text-muted-foreground tabular-nums">
                                     {formatQuantity(item.quantity)} {item.unitLabel}
+                                    {item.note ? ` · ${item.note}` : ""}
                                   </p>
                                 </div>
                               </button>
@@ -781,6 +908,18 @@ export default function ShoppingPage() {
                                   </Select>
                                 )}
                                 {item.movedToFridge && <Badge variant="success">Đã vào tủ</Badge>}
+                                {!item.movedToFridge && (
+                                  <Button
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    aria-label={`Sửa ${item.itemName}`}
+                                    title="Chỉnh sửa mặt hàng"
+                                    onClick={() => openEditItem(item)}
+                                    className="text-muted-foreground hover:bg-secondary hover:text-foreground"
+                                  >
+                                    <Pencil className="size-3.5" />
+                                  </Button>
+                                )}
                                 <Button
                                   variant="ghost"
                                   size="icon-sm"
@@ -865,6 +1004,112 @@ export default function ShoppingPage() {
               </Button>
               <Button type="submit" disabled={moving}>
                 {moving ? "Đang nhập kho..." : "Xác nhận nhập kho"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Sửa danh sách mua sắm */}
+      <Dialog
+        open={editListTarget !== null}
+        onOpenChange={(open) => !open && setEditListTarget(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sửa danh sách mua sắm</DialogTitle>
+            <DialogDescription>Cập nhật tên hoặc chu kỳ mua sắm.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveEditList} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-list-title">Tên danh sách</Label>
+              <Input
+                id="edit-list-title"
+                value={editListTitle}
+                onChange={(e) => setEditListTitle(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-list-period">Chu kỳ</Label>
+              <Select
+                value={editListPeriod}
+                items={{
+                  daily: "Theo ngày",
+                  weekly: "Theo tuần",
+                }}
+                onValueChange={(val) => {
+                  if (val) setEditListPeriod(val as "daily" | "weekly");
+                }}
+              >
+                <SelectTrigger id="edit-list-period">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="daily">Theo ngày</SelectItem>
+                  <SelectItem value="weekly">Theo tuần</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditListTarget(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={savingList}>
+                {savingList ? "Đang lưu..." : "Lưu thay đổi"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Sửa mặt hàng mua sắm */}
+      <Dialog
+        open={editItemTarget !== null}
+        onOpenChange={(open) => !open && setEditItemTarget(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sửa mặt hàng</DialogTitle>
+            <DialogDescription>Chỉnh sửa tên, số lượng hoặc ghi chú khi đi chợ.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveEditItem} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-item-name">Tên thực phẩm</Label>
+              <Input
+                id="edit-item-name"
+                value={editItemName}
+                onChange={(e) => setEditItemName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-item-qty">Số lượng ({editItemTarget?.unitLabel ?? ""})</Label>
+              <Input
+                id="edit-item-qty"
+                type="number"
+                step="any"
+                min="0.01"
+                value={editItemQty}
+                onChange={(e) => setEditItemQty(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-item-note">Ghi chú (tùy chọn)</Label>
+              <Input
+                id="edit-item-note"
+                value={editItemNote}
+                onChange={(e) => setEditItemNote(e.target.value)}
+                placeholder="Vd: Chọn quả chín vừa, ít mỡ..."
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditItemTarget(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={savingItem}>
+                {savingItem ? "Đang lưu..." : "Lưu thay đổi"}
               </Button>
             </div>
           </form>

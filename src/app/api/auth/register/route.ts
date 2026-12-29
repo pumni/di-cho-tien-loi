@@ -65,7 +65,7 @@ export async function POST(req: Request) {
       return { user, household };
     });
 
-    await setSessionCookie(created.user.id, "owner");
+    await setSessionCookie(created.user.id, "owner", created.household.id);
     return jsonOk(created, 201);
   } catch (err) {
     return handleApiError(err);

@@ -1,5 +1,6 @@
 import { requireHousehold } from "@/lib/auth";
-import { handleApiError, jsonOk } from "@/lib/errors";
+import { handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { emitShoppingEvent } from "@/lib/shopping-events";
 import { mealPlanService } from "@/modules/meal-plan/service";
 
 export async function POST(
@@ -9,11 +10,13 @@ export async function POST(
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã kế hoạch bữa ăn");
     const result = await mealPlanService.generateShoppingListFromMissing(
-      id,
+      validId,
       auth.householdId,
       auth.userId
     );
+    emitShoppingEvent(auth.householdId, "lists_changed", result.list.id);
     return jsonOk(result, 201);
   } catch (err) {
     return handleApiError(err);

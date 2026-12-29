@@ -19,7 +19,7 @@
   - [Thiết kế giao diện & luồng](../D2/06-thiet-ke-giao-dien-va-luong.md)
 - **D3 — Xây dựng phần mềm:**
   - Tech stack: Next.js 16 (App Router, Turbopack), React 19, TypeScript strict, Tailwind CSS v4, `@base-ui/react`, Drizzle ORM 0.45 + PostgreSQL 16, Zod v4, `@google/genai` v3, Recharts 3.
-  - Đầy đủ luồng cốt lõi: Đăng nhập/RBAC, Nhóm gia đình (`activeHouseholdId`), Mua sắm (riêng tư/chia sẻ, phân công `assignedTo`, chuyển vào tủ lạnh), Tủ lạnh (cảnh báo ≤ 3 ngày, `consume`/`waste`/`adjust`), Công thức (CRUD + yêu thích), Thực đơn tuần (tính nguyên liệu thiếu, nấu xong tự trừ kho), Gợi ý AI, Báo cáo (theo danh mục + xu hướng thời gian), Quản trị.
+  - Đầy đủ luồng cốt lõi: Đăng nhập/RBAC, Nhóm gia đình (`activeHouseholdId`), Mua sắm (riêng tư/chia sẻ, phân công `assignedTo`, sửa danh sách/mặt hàng, chuyển vào tủ lạnh), Tủ lạnh (cảnh báo ≤ 3 ngày, `consume`/`waste`/`adjust`), Công thức (CRUD + nhãn dị ứng + hiện món chờ duyệt cho người tạo + yêu thích), Thực đơn ngày/tuần (đề xuất từ tủ lạnh, tính nguyên liệu thiếu đúng danh mục, sửa bữa ăn, nấu xong tự trừ kho FIFO), Gợi ý AI (kèm rate limit), Báo cáo (theo danh mục + xu hướng thời gian), Quản trị (tài khoản, danh mục, đơn vị tính, quy tắc quy đổi, duyệt công thức, hiệu suất & log lỗi AI).
 - **D4 — Kiểm thử:** Xem [test-plan-va-ket-qua.md](../D4/test-plan-va-ket-qua.md) (gồm bộ test case, unit test, E2E integration test và bug log `BUG-01`–`BUG-06`).
 - **D5 — Tài liệu vận hành:** Xem [README.md](../../README.md), [.env.example](../../.env.example), và [huong-dan-su-dung.md](../D5/huong-dan-su-dung.md).
 
@@ -30,17 +30,14 @@ Xem chi tiết đầy đủ tại [bao-cao-ai-feature.md](./bao-cao-ai-feature.m
 - Human-in-the-loop: mọi thay đổi tồn kho/thực đơn/danh sách mua đều cần người dùng xác nhận.
 
 ## 4. Đánh giá kết quả & Bài học kinh nghiệm
-- **Điểm đạt được:** Kiến trúc phân lớp rõ ràng, giữ invariant tồn kho bằng transaction, AI chịu lỗi tốt khi mất API key/timeout, dùng API hiện đại của Next.js 16 / Zod v4 / `@google/genai` v3 / Tailwind v4.
+- **Điểm đạt được:** Kiến trúc phân lớp rõ ràng, giữ invariant tồn kho bằng transaction, AI chịu lỗi tốt khi mất API key/timeout, đồng bộ mua sắm real-time qua SSE (fallback polling 15 giây), báo cáo quy đổi khối lượng/thể tích, có `Dockerfile` sẵn sàng triển khai container.
 - **Hạn chế & hướng phát triển:**
-  - Cập nhật trạng thái mua sắm đang dùng polling 15 giây (có thể nâng lên SSE/WebSocket).
-  - Báo cáo hiện thống kê theo số lượt giao dịch (có thể mở rộng quy đổi tổng khối lượng).
-  - Phần bonus chưa triển khai: OCR/vision hóa đơn và dự đoán mức tiêu thụ.
+  - Phần AI bonus chưa triển khai: OCR/vision hóa đơn và dự đoán mức tiêu thụ.
+  - Event bus SSE và rate limiter hiện chạy in-memory (phù hợp demo single-instance; có thể nâng lên Redis khi scale ngang).
 
-## 5. Báo cáo đóng góp cá nhân (mẫu đối chiếu Git)
-> Cập nhật theo dữ liệu `git shortlog -sn` và bảng công việc thực tế của nhóm trước khi nộp.
+## 5. Báo cáo đóng góp cá nhân (đối chiếu Git)
+Dự án được thực hiện bởi **01 thành viên (Solo Developer)**, khớp với phạm vi tại [00-tong-quan-du-an.md](../D1/00-tong-quan-du-an.md) và dữ liệu `git shortlog -sn HEAD`:
 
-| Thành viên | Vai trò | Hạng mục phụ trách | Số commit / PR | Tự đánh giá |
-|---|---|---|:---:|---|
-| Thành viên 1 | *(điền)* | *(D1/D2, Backend, ...)* | *(điền)* | *(điền)* |
-| Thành viên 2 | *(điền)* | *(Frontend, AI, ...)* | *(điền)* | *(điền)* |
-| Thành viên 3 | *(điền)* | *(Testing, Docs, ...)* | *(điền)* | *(điền)* |
+| Thành viên | Vai trò | Hạng mục phụ trách | Nhánh Git | Tự đánh giá |
+|---|---|---|---|---|
+| `pumi` (Solo Developer) | Fullstack / AI / QA / Docs | Toàn bộ D1–D6: đặc tả & thiết kế hệ thống, CSDL 3NF, REST API, UI responsive, tích hợp Gemini AI & Fallback, kiểm thử tự động & tài liệu | `main`, `feat/audit-and-completion` | Hoàn thành đầy đủ phạm vi MVP bắt buộc theo đề bài |

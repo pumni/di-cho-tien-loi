@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { fridgeItems, inventoryTransactions } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
-import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 
 const patchFridgeSchema = z.object({
   itemName: z.string().min(1).max(140).optional(),
@@ -20,6 +20,7 @@ export async function PATCH(req: Request, context: RouteContext<"/api/fridge/[id
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã thực phẩm");
     const body = patchFridgeSchema.parse(await req.json());
 
     const updates: Record<string, unknown> = {};
@@ -36,7 +37,7 @@ export async function PATCH(req: Request, context: RouteContext<"/api/fridge/[id
       const [existing] = await tx
         .select()
         .from(fridgeItems)
-        .where(and(eq(fridgeItems.id, id), eq(fridgeItems.householdId, auth.householdId)))
+        .where(and(eq(fridgeItems.id, validId), eq(fridgeItems.householdId, auth.householdId)))
         .limit(1);
 
       if (!existing) {
@@ -72,7 +73,7 @@ export async function PATCH(req: Request, context: RouteContext<"/api/fridge/[id
       const [row] = await tx
         .update(fridgeItems)
         .set(updates)
-        .where(and(eq(fridgeItems.id, id), eq(fridgeItems.householdId, auth.householdId)))
+        .where(and(eq(fridgeItems.id, validId), eq(fridgeItems.householdId, auth.householdId)))
         .returning();
 
       return row;
@@ -88,10 +89,11 @@ export async function DELETE(_req: Request, context: RouteContext<"/api/fridge/[
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã thực phẩm");
 
     const [deleted] = await db
       .delete(fridgeItems)
-      .where(and(eq(fridgeItems.id, id), eq(fridgeItems.householdId, auth.householdId)))
+      .where(and(eq(fridgeItems.id, validId), eq(fridgeItems.householdId, auth.householdId)))
       .returning();
 
     if (!deleted) throw new AppError(404, "NOT_FOUND", "Không tìm thấy thực phẩm.");

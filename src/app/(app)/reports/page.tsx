@@ -19,10 +19,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { KpiValue, PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatQuantityBreakdown, type QuantityBreakdown } from "@/lib/reports";
 
 interface SummaryData {
   range: string;
-  totals: { purchase: number; consume: number; waste: number };
+  totals: { purchase: number; consume: number; waste: number; adjust?: number };
+  quantities?: {
+    purchase: QuantityBreakdown;
+    consume: QuantityBreakdown;
+    waste: QuantityBreakdown;
+  };
   wasteRate: number;
   byCategory: Array<{
     category: string;
@@ -92,11 +98,16 @@ export default function ReportsPage() {
               <ShoppingCart className="size-4" />
             </span>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-1">
             {loading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <KpiValue className="text-primary">{data?.totals.purchase ?? 0}</KpiValue>
+              <>
+                <KpiValue className="text-primary">{data?.totals.purchase ?? 0}</KpiValue>
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  {formatQuantityBreakdown(data?.quantities?.purchase)}
+                </p>
+              </>
             )}
           </CardContent>
         </Card>
@@ -108,11 +119,16 @@ export default function ReportsPage() {
               <Utensils className="size-4" />
             </span>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-1">
             {loading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <KpiValue className="text-storage-cooler">{data?.totals.consume ?? 0}</KpiValue>
+              <>
+                <KpiValue className="text-storage-cooler">{data?.totals.consume ?? 0}</KpiValue>
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  {formatQuantityBreakdown(data?.quantities?.consume)}
+                </p>
+              </>
             )}
           </CardContent>
         </Card>
@@ -126,11 +142,16 @@ export default function ReportsPage() {
               <Trash2 className="size-4" />
             </span>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-1">
             {loading ? (
               <Skeleton className="h-8 w-16" />
             ) : (
-              <KpiValue className="text-destructive">{data?.totals.waste ?? 0}</KpiValue>
+              <>
+                <KpiValue className="text-destructive">{data?.totals.waste ?? 0}</KpiValue>
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  {formatQuantityBreakdown(data?.quantities?.waste)}
+                </p>
+              </>
             )}
           </CardContent>
         </Card>
@@ -144,11 +165,18 @@ export default function ReportsPage() {
               <Flame className="size-4" />
             </span>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-1">
             {loading ? (
               <Skeleton className="h-8 w-20" />
             ) : (
-              <KpiValue className="text-warning">{data?.wasteRate ?? 0}%</KpiValue>
+              <>
+                <KpiValue className="text-warning">{data?.wasteRate ?? 0}%</KpiValue>
+                {(data?.totals.adjust ?? 0) > 0 && (
+                  <p className="text-[11px] text-muted-foreground tabular-nums">
+                    {data?.totals.adjust} lượt điều chỉnh kho
+                  </p>
+                )}
+              </>
             )}
           </CardContent>
         </Card>

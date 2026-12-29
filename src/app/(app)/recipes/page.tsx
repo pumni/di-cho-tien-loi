@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChefHat,
   Clock,
+  Flame,
   Heart,
   Pencil,
   Plus,
@@ -57,7 +58,34 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { formatQuantity } from "@/lib/utils";
+import { cn, formatQuantity } from "@/lib/utils";
+
+const ALLERGY_PRESETS = [
+  "tôm",
+  "cua",
+  "hải sản",
+  "đậu phộng",
+  "sữa",
+  "trứng",
+  "gluten",
+  "đậu nành",
+];
+
+function parseList(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function toggleListToken(raw: string, token: string): string {
+  const tokens = parseList(raw);
+  const exists = tokens.some((t) => t.toLowerCase() === token.toLowerCase());
+  const next = exists
+    ? tokens.filter((t) => t.toLowerCase() !== token.toLowerCase())
+    : [...tokens, token];
+  return next.join(", ");
+}
 
 interface RecipeItem {
   id: string;
@@ -67,14 +95,17 @@ interface RecipeItem {
   prepMinutes: number;
   servings: number;
   cookCount: number;
+  allergenTags: string[];
   isApproved: boolean;
   createdBy: string | null;
   isFavorite: boolean;
+  isPopular?: boolean;
   matchedCount: number;
   matchRatio: number;
   ingredients: Array<{
     displayName: string;
     quantity: string;
+    unitId: string;
     unitLabel: string;
   }>;
 }
@@ -103,6 +134,7 @@ export default function RecipesPage() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [q, setQ] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [popularOnly, setPopularOnly] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Detail Sheet
@@ -116,6 +148,7 @@ export default function RecipesPage() {
   const [instructions, setInstructions] = useState("");
   const [prepMinutes, setPrepMinutes] = useState("30");
   const [servings, setServings] = useState("2");
+  const [allergenTagsInput, setAllergenTagsInput] = useState("");
   const [ingDrafts, setIngDrafts] = useState<IngredientDraft[]>([]);
 
   // Edit Dialog
@@ -126,6 +159,8 @@ export default function RecipesPage() {
   const [editInstructions, setEditInstructions] = useState("");
   const [editPrep, setEditPrep] = useState("30");
   const [editServings, setEditServings] = useState("2");
+  const [editAllergensInput, setEditAllergensInput] = useState("");
+  const [editIngDrafts, setEditIngDrafts] = useState<IngredientDraft[]>([]);
 
   // Delete Dialog
   const [deleteTarget, setDeleteTarget] = useState<RecipeItem | null>(null);
@@ -153,6 +188,7 @@ export default function RecipesPage() {
       const params = new URLSearchParams();
       if (q.trim()) params.set("q", q.trim());
       if (favoritesOnly) params.set("favoritesOnly", "true");
+      if (popularOnly) params.set("popularOnly", "true");
       const res = await fetch(`/api/recipes?${params.toString()}`);
       if (!res.ok) return;
       const json = await res.json();
@@ -160,7 +196,7 @@ export default function RecipesPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, favoritesOnly]);
+  }, [q, favoritesOnly, popularOnly]);
 
   useEffect(() => {
     loadMeta();
@@ -228,6 +264,7 @@ export default function RecipesPage() {
           instructions,
           prepMinutes: Number(prepMinutes),
           servings: Number(servings),
+          allergenTags: parseList(allergenTagsInput),
           ingredients: validIngs.map((i) => ({
             displayName: i.displayName.trim(),
             quantity: Number(i.quantity),
@@ -243,6 +280,7 @@ export default function RecipesPage() {
         setInstructions("");
         setPrepMinutes("30");
         setServings("2");
+        setAllergenTagsInput("");
         if (units.length > 0) {
           setIngDrafts([
             { id: crypto.randomUUID(), displayName: "", quantity: "100", unitId: units[0].id },
@@ -273,11 +311,27 @@ export default function RecipesPage() {
     setEditInstructions(r.instructions);
     setEditPrep(String(r.prepMinutes));
     setEditServings(String(r.servings));
+    setEditAllergensInput((r.allergenTags ?? []).join(", "));
+    setEditIngDrafts(
+      r.ingredients.length > 0
+        ? r.ingredients.map((i) => ({
+            id: crypto.randomUUID(),
+            displayName: i.displayName,
+            quantity: formatQuantity(i.quantity),
+            unitId: i.unitId || units[0]?.id || "",
+          }))
+        : [{ id: crypto.randomUUID(), displayName: "", quantity: "1", unitId: units[0]?.id ?? "" }]
+    );
   }
 
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editTarget) return;
+    const validIngs = editIngDrafts.filter((i) => i.displayName.trim() && Number(i.quantity) > 0);
+    if (validIngs.length === 0) {
+      toast.error("Vui lòng nhập ít nhất 1 nguyên liệu hợp lệ.");
+      return;
+    }
     setSavingEdit(true);
     try {
       const res = await fetch(`/api/recipes/${editTarget.id}`, {
@@ -289,6 +343,12 @@ export default function RecipesPage() {
           instructions: editInstructions,
           prepMinutes: Number(editPrep),
           servings: Number(editServings),
+          allergenTags: parseList(editAllergensInput),
+          ingredients: validIngs.map((i) => ({
+            displayName: i.displayName.trim(),
+            quantity: Number(i.quantity),
+            unitId: i.unitId,
+          })),
         }),
       });
       const json = await res.json();
@@ -334,7 +394,7 @@ export default function RecipesPage() {
         }
       />
 
-      {/* Search & Favorites bar */}
+      {/* Search, Popular & Favorites bar */}
       <div className="flex flex-col gap-2.5 sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -346,13 +406,22 @@ export default function RecipesPage() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <Button
-          variant={favoritesOnly ? "warm" : "outline"}
-          onClick={() => setFavoritesOnly((v) => !v)}
-        >
-          <Heart className={`size-4 ${favoritesOnly ? "fill-current" : ""}`} />
-          Yêu thích
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button
+            variant={popularOnly ? "default" : "outline"}
+            onClick={() => setPopularOnly((v) => !v)}
+          >
+            <Flame className={`size-4 ${popularOnly ? "fill-current" : ""}`} />
+            Phổ biến
+          </Button>
+          <Button
+            variant={favoritesOnly ? "warm" : "outline"}
+            onClick={() => setFavoritesOnly((v) => !v)}
+          >
+            <Heart className={`size-4 ${favoritesOnly ? "fill-current" : ""}`} />
+            Yêu thích
+          </Button>
+        </div>
       </div>
 
       {/* Recipe grid */}
@@ -375,21 +444,24 @@ export default function RecipesPage() {
         <EmptyState
           icon={BookOpen}
           title={
-            q || favoritesOnly ? "Không tìm thấy công thức phù hợp" : "Kho công thức đang trống"
+            q || favoritesOnly || popularOnly
+              ? "Không tìm thấy công thức phù hợp"
+              : "Kho công thức đang trống"
           }
           description={
-            q || favoritesOnly
-              ? "Thử xóa bộ lọc tìm kiếm hoặc bỏ chọn Yêu thích."
+            q || favoritesOnly || popularOnly
+              ? "Thử xóa bộ lọc tìm kiếm hoặc bỏ chọn Phổ biến / Yêu thích."
               : "Thêm công thức đầu tiên để bắt đầu lập thực đơn cho gia đình."
           }
           action={
-            q || favoritesOnly ? (
+            q || favoritesOnly || popularOnly ? (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   setQ("");
                   setFavoritesOnly(false);
+                  setPopularOnly(false);
                 }}
               >
                 Xóa bộ lọc
@@ -413,6 +485,12 @@ export default function RecipesPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <CardTitle className="text-base leading-snug">{r.title}</CardTitle>
+                        {r.isPopular && (
+                          <Badge variant="warm" className="gap-0.5 text-[10px]">
+                            <Flame className="size-2.5" />
+                            Phổ biến
+                          </Badge>
+                        )}
                         {!r.isApproved && (
                           <Badge variant="warning" className="text-[10px]">
                             Chờ duyệt
@@ -437,6 +515,20 @@ export default function RecipesPage() {
                   <CardDescription className="line-clamp-2 min-h-[2.6em]">
                     {r.description}
                   </CardDescription>
+                  {r.allergenTags?.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {r.allergenTags.slice(0, 3).map((tag) => (
+                        <Badge key={tag} variant="warning" className="px-2 py-0 text-[10px]">
+                          Dị ứng: {tag}
+                        </Badge>
+                      ))}
+                      {r.allergenTags.length > 3 && (
+                        <Badge variant="muted" className="px-1.5 py-0 text-[10px]">
+                          +{r.allergenTags.length - 3}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
                 </CardHeader>
 
                 <CardContent className="mt-auto space-y-3">
@@ -528,6 +620,11 @@ export default function RecipesPage() {
                   <Badge variant={detailTarget.matchRatio >= 0.7 ? "success" : "default"}>
                     Khớp tủ lạnh: {detailTarget.matchedCount}/{detailTarget.ingredients.length}
                   </Badge>
+                  {detailTarget.isPopular && (
+                    <Badge variant="warm" className="gap-1">
+                      <Flame className="size-3" /> Phổ biến
+                    </Badge>
+                  )}
                   {!detailTarget.isApproved && <Badge variant="warning">Chờ duyệt</Badge>}
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
                     <Clock className="size-3.5" /> {detailTarget.prepMinutes} phút
@@ -567,6 +664,21 @@ export default function RecipesPage() {
                     </Button>
                   )}
                 </div>
+
+                {detailTarget.allergenTags?.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                      Cảnh báo dị ứng
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {detailTarget.allergenTags.map((tag) => (
+                        <Badge key={tag} variant="warning">
+                          {tag}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -751,6 +863,38 @@ export default function RecipesPage() {
               ))}
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="rec-allergens">Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)</Label>
+              <Input
+                id="rec-allergens"
+                value={allergenTagsInput}
+                onChange={(e) => setAllergenTagsInput(e.target.value)}
+                placeholder="tôm, hải sản, đậu phộng..."
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {ALLERGY_PRESETS.map((preset) => {
+                  const active = parseList(allergenTagsInput).some(
+                    (t) => t.toLowerCase() === preset.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setAllergenTagsInput((prev) => toggleListToken(prev, preset))}
+                      className={cn(
+                        "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
+                        active
+                          ? "border-destructive/30 bg-destructive-subtle text-destructive"
+                          : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="rec-instructions">Hướng dẫn chế biến</Label>
               <Textarea
@@ -827,6 +971,127 @@ export default function RecipesPage() {
                   onChange={(e) => setEditServings(e.target.value)}
                   required
                 />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Nguyên liệu</Label>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() =>
+                    setEditIngDrafts((prev) => [
+                      ...prev,
+                      {
+                        id: crypto.randomUUID(),
+                        displayName: "",
+                        quantity: "1",
+                        unitId: units[0]?.id ?? "",
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="size-3.5" /> Thêm dòng
+                </Button>
+              </div>
+              {editIngDrafts.map((draft, idx) => (
+                <div key={draft.id} className="grid grid-cols-12 items-center gap-1.5">
+                  <Input
+                    className="col-span-5"
+                    placeholder="Tên nguyên liệu"
+                    aria-label={`Tên nguyên liệu sửa ${idx + 1}`}
+                    value={draft.displayName}
+                    required
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditIngDrafts((prev) =>
+                        prev.map((d, i) => (i === idx ? { ...d, displayName: val } : d))
+                      );
+                    }}
+                  />
+                  <Input
+                    className="col-span-3"
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    aria-label={`Số lượng nguyên liệu sửa ${idx + 1}`}
+                    value={draft.quantity}
+                    required
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditIngDrafts((prev) =>
+                        prev.map((d, i) => (i === idx ? { ...d, quantity: val } : d))
+                      );
+                    }}
+                  />
+                  <Select
+                    value={draft.unitId}
+                    items={units.map((u) => ({ value: u.id, label: u.label }))}
+                    onValueChange={(val) => {
+                      if (!val) return;
+                      setEditIngDrafts((prev) =>
+                        prev.map((d, i) => (i === idx ? { ...d, unitId: val } : d))
+                      );
+                    }}
+                  >
+                    <SelectTrigger
+                      className="col-span-3"
+                      aria-label={`Đơn vị nguyên liệu sửa ${idx + 1}`}
+                    >
+                      <SelectValue placeholder="Đơn vị" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="col-span-1"
+                    disabled={editIngDrafts.length <= 1}
+                    aria-label="Xóa dòng nguyên liệu"
+                    onClick={() => setEditIngDrafts((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-rec-allergens">Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)</Label>
+              <Input
+                id="edit-rec-allergens"
+                value={editAllergensInput}
+                onChange={(e) => setEditAllergensInput(e.target.value)}
+                placeholder="tôm, hải sản, đậu phộng..."
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {ALLERGY_PRESETS.map((preset) => {
+                  const active = parseList(editAllergensInput).some(
+                    (t) => t.toLowerCase() === preset.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setEditAllergensInput((prev) => toggleListToken(prev, preset))}
+                      className={cn(
+                        "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
+                        active
+                          ? "border-destructive/30 bg-destructive-subtle text-destructive"
+                          : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <div className="space-y-1.5">

@@ -24,13 +24,21 @@
 | `TC-AI-04` | Fallback AI | Primary strategy ném `GEMINI_TIMEOUT` | Ngoại lệ | Chuyển sang `fallback_rule_based`, trả banner rõ ràng | PASS (auto) |
 | `TC-E2E-01` | Mua sắm → Kho → Trừ | Mua `500 g`, chuyển kho, dùng `0.2 kg` | Hợp lệ | Tồn kho `300 g`, có cả tx `purchase` & `consume` | PASS (auto) |
 | `TC-E2E-02` | Thực đơn → Nấu → AI | Đánh dấu đã nấu & gọi Gemini 3.5 Flash Lite | Hợp lệ | Trả ≥ 1 món an toàn đúng ràng buộc | PASS (auto) |
-| `TC-AUTH-01` | RBAC Admin | Tài khoản `member` gọi `/api/admin/metrics` | Ngoại lệ | HTTP `403 Forbidden` | Đã kiểm mã nguồn |
+| `TC-AUTH-01` | RBAC / Riêng tư | User khác truy cập danh sách mua sắm `isShared = false` | Ngoại lệ | Trả lỗi `403 FORBIDDEN` | PASS (auto) |
+| `TC-ERR-01` | Validate UUID | `parseUuid("not-a-uuid")` | Ngoại lệ | Ném `400 INVALID_ID` thay vì `500` | PASS (auto) |
+| `TC-ERR-02` | Map lỗi PostgreSQL | `22P02` / `23505` / `23503` | Ngoại lệ | Trả HTTP `400` / `409` tiếng Việt | PASS (auto) |
+| `TC-AI-05` | Alias dị ứng VN | Dị ứng `hải sản`, món `Canh chua tôm` không có `allergenTags` | Ngoại lệ | Loại bỏ chính xác nhờ từ điển alias tiếng Việt | PASS (auto) |
+| `TC-AI-06` | Gộp nhiều lô AI | 2 lô cà chua (`200 g` + `0.3 kg`) + thiếu hành tây | Biên | Gộp đủ `500 g`, `matchRatio = 0.5`, gắn cờ sắp hết hạn | PASS (auto) |
+| `TC-E2E-03` | FIFO & dedup thông báo | 2 lô bí đỏ (`150 g` +1n, `400 g` +7n), nấu cần `300 g`, đồng thời gọi `syncExpiryNotifications` | Hợp lệ / Biên | Chỉ sinh 1 notification; trừ hết lô +1n (`consumed`) & còn `250 g` lô +7n | PASS (auto) |
+| `TC-CAT-01` | Khớp danh mục nguyên liệu | Tra `Thịt băm`, `Tôm sú`, `ingredientId`, và nguyên liệu lạ | Hợp lệ / Biên | Khớp đúng `thit-gia-cam`, `thuy-hai-san`, fallback `do-kho-tinh-bot` | PASS (auto) |
+| `TC-RL-01` | Rate limit AI | 2 yêu cầu hợp lệ trong 10s, yêu cầu thứ 3 vượt ngưỡng | Ngoại lệ | Cho phép 2, chặn thứ 3 kèm `retryAfterSeconds`, mở lại sau cửa sổ | PASS (auto) |
+| `TC-REP-01` | Quy đổi khối lượng báo cáo | Trộn `g`, `kg`, `ml`, `qua` và `adjust` | Hợp lệ | Cộng gộp đúng `kg`, `lít`, `đv đếm` và tách riêng `adjust` | PASS (auto) |
+| `TC-SSE-01` | SSE event bus mua sắm | Gửi event cho hộ `hh-1` và `hh-2`, sau đó unsubscribe | Hợp lệ / Cô lập | Chỉ subscriber `hh-1` nhận đúng event trước khi hủy đăng ký | PASS (auto) |
 
 ## 3. Kết quả kiểm thử
-- Lệnh unit test: `bun test tests/core.test.ts` → **9 pass, 0 fail** (22 `expect()` assertions, ~127 ms).
-- Lệnh tích hợp (khi Docker PostgreSQL 16 đang chạy): `bun test` (bao gồm `tests/integration.test.ts`).
-- Kiểm tra TypeScript strict (`bun run typecheck`): **0 lỗi**.
-- Build production (`bun run build`): xem trạng thái lần chạy mới nhất.
+- Lệnh kiểm tra toàn diện (`bun run check`): `tsc --noEmit` **0 lỗi**, `biome check .` **0 lỗi** (116 files).
+- Lệnh unit + integration test (`bun test` với PostgreSQL 16 Docker đang chạy): **22 pass, 0 fail** (`73 expect()` assertions trong `tests/core.test.ts` + `tests/integration.test.ts`, ~10.36 s).
+- Build production (`bun run build`): đã xác minh thành công trên nhánh `feat/audit-and-completion`.
 
 ## 4. Ghi nhận lỗi & Cách khắc phục (Bug Log)
 | Mã lỗi | Mô tả | Nguyên nhân | Cách khắc phục |
@@ -41,3 +49,9 @@
 | `BUG-04` | Danh sách mua sắm riêng tư (`isShared = false`) chưa được chặn ở backend | `ShoppingService` chỉ lọc theo `householdId` | Bổ sung kiểm tra `or(isShared = true, createdBy = userId)` và trả `403 FORBIDDEN` khi truy cập trái phép |
 | `BUG-05` | Timeout ở `GeminiStrategy` vẫn để request HTTP chạy ngầm | `Promise.race` không hủy request bằng `AbortController` | Bổ sung `AbortController` + `abortSignal` + `clearTimeout` trong `finally`, tái sử dụng client và thêm `responseJsonSchema` |
 | `BUG-06` | Sử dụng API Zod v3 cũ (`z.string().uuid()` / `.email()`) trên Zod v4 | Chưa nâng cấp syntax | Migrate toàn bộ 9 vị trí sang `z.uuid()` / `z.email()` |
+| `BUG-07` | Dynamic routes `[id]` và lỗi PostgreSQL (`22P02`, `23503`, `23505`) trả `500` thay vì `400`/`409` | Thiếu validate UUID đầu vào và thiếu mapper lỗi PG trong `handleApiError` | Bổ sung `parseUuid()`, date regex query cho `/api/meal-plans`, map lỗi PG trong `src/lib/errors.ts` và áp dụng cho toàn bộ route động |
+| `BUG-08` | `MealPlanService` bỏ qua tỷ lệ khẩu phần & không trừ FIFO qua nhiều lô | Dùng `find()` không `orderBy`, không nhân `entry.servings / recipe.servings`, thiếu row lock | Sắp xếp `expiryDate ASC`, bổ sung `.for("update")`, cộng dồn trừ nhiều lô và thêm `GET /api/meal-plans/entries/[entryId]/cook` để xem trước |
+| `BUG-09` | `RecommendationPostProcessor` chỉ xét 1 lô, `matchRatio` lệch & thiếu alias dị ứng tiếng Việt | Dùng `find()` và kiểm chuỗi nguyên văn | Gộp nhiều lô quy đổi đơn vị, tính `matchRatio` theo tỷ lệ thực, thêm `ALLERGY_ALIASES` và word-boundary cho từ ngắn |
+| `BUG-10` | `syncExpiryNotifications` có thể sinh thông báo trùng khi gọi đồng thời | Thiếu unique index DB | Thêm `uq_notifications_household_item_type` trong `src/db/schema.ts` và `.onConflictDoNothing()` |
+| `BUG-11` | `member` có thể tự đổi `isShared` hoặc xóa danh sách của `owner`; `favorite` không check tồn tại | Thiếu kiểm tra creator/owner & existence check | Siết quyền `PATCH`/`DELETE` `shopping-lists/[id]` và kiểm tra `recipes` tồn tại trước khi toggle favorite |
+| `BUG-12` | `register` chưa gắn `activeHouseholdId` vào cookie; `AUTH_SECRET` mặc định thiếu cảnh báo production | Bỏ qua tham số thứ 3 & thiếu warning | Truyền `created.household.id` vào `setSessionCookie` và thêm `console.warn` trong `src/lib/env.ts` khi chạy production |

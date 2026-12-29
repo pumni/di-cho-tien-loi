@@ -4,7 +4,7 @@
 
 | Pattern | Vị trí trong code | Mục đích & Lợi ích cụ thể |
 |---|---|---|
-| **Repository Pattern** | `src/modules/*/repository.ts` | Cô lập toàn bộ câu lệnh Drizzle/SQL khỏi Service layer. Dễ viết unit test bằng mock repository mà không cần chạy PostgreSQL thật. |
+| **Service Layer & Data Layer (Drizzle)** | `src/modules/*/service.ts` + `src/db/schema.ts` | Tập trung quy tắc nghiệp vụ (chuyển đồ đã mua vào kho trong transaction, tính nguyên liệu thiếu, quy đổi đơn vị, trừ tồn kho FIFO) tách khỏi Next.js Route Handlers. Thiết kế ban đầu dự kiến tách thêm `repository.ts`, nhưng đã tinh gọn gọi Drizzle trực tiếp trong `service.ts` để tránh lớp trung gian mỏng thừa. |
 | **Facade Pattern** | `src/services/ai/facade.ts` (`MealRecommendationFacade`) | Che giấu sự phức tạp của luồng AI (xây prompt, hash cache, gọi Gemini, validate schema, đối chiếu kho, lọc dị ứng, fallback, ghi log) sau một phương thức duy nhất `getRecommendations()`. |
 | **Strategy Pattern** | `src/services/ai/strategies/*` (`IRecommendationStrategy`) | Hoán đổi linh hoạt giữa `GeminiStrategy` (LLM) và `RuleBasedFallbackStrategy` (thuật toán khớp công thức trên DB) mà không sửa code ở lớp gọi. |
 | **Service Layer Pattern** | `src/modules/*/service.ts` | Tập trung quy tắc nghiệp vụ (chuyển đồ đã mua vào kho trong transaction, tính nguyên liệu thiếu, quy đổi đơn vị, trừ tồn kho) tách khỏi Next.js Route Handlers. |

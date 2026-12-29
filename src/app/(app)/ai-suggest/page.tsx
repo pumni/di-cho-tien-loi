@@ -2,6 +2,7 @@
 
 import {
   AlertTriangle,
+  CalendarPlus,
   CheckCircle2,
   ChefHat,
   Clock,
@@ -16,10 +17,24 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Sheet,
   SheetBody,
@@ -30,7 +45,13 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
-import { cn } from "@/lib/utils";
+import {
+  type CatalogCategoryRef,
+  type CatalogIngredientRef,
+  pickFallbackCategory,
+  resolveIngredientCategory,
+} from "@/lib/catalog";
+import { cn, formatDateISO } from "@/lib/utils";
 
 interface VerifiedSuggestion {
   title: string;
@@ -50,6 +71,7 @@ interface VerifiedSuggestion {
     unitCode: string;
   }>;
   steps: string[];
+  allergenTags?: string[];
 }
 
 const CUISINE_PRESETS = ["Việt Nam", "Nhật Bản", "Hàn Quốc", "Châu Á", "Eat Clean"];
@@ -69,6 +91,104 @@ export default function AiSuggestPage() {
   const [suggestions, setSuggestions] = useState<VerifiedSuggestion[]>([]);
   const [activeSuggestion, setActiveSuggestion] = useState<VerifiedSuggestion | null>(null);
   const [addingTitle, setAddingTitle] = useState<string | null>(null);
+
+  // Add to Meal Plan dialog
+  const [mealTarget, setMealTarget] = useState<VerifiedSuggestion | null>(null);
+  const [planDate, setPlanDate] = useState(formatDateISO(new Date()));
+  const [planSlot, setPlanSlot] = useState("dinner");
+  const [savingMeal, setSavingMeal] = useState(false);
+
+  async function confirmAddToMealPlan(e: React.FormEvent) {
+    e.preventDefault();
+    if (!mealTarget) return;
+    setSavingMeal(true);
+    try {
+      const [catRes, planRes] = await Promise.all([
+        fetch("/api/catalog"),
+        fetch(`/api/meal-plans?startDate=${planDate}`),
+      ]);
+      if (!catRes.ok || !planRes.ok) {
+        toast.error("Không thể tải dữ liệu thực đơn.");
+        return;
+      }
+      const catJson = await catRes.json();
+      const planJson = await planRes.json();
+      const units = catJson.data.units as Array<{ id: string; code: string }>;
+      const fallbackUnitId = units[0]?.id;
+      if (!fallbackUnitId) {
+        toast.error("Chưa có đơn vị tính chuẩn trong hệ thống.");
+        return;
+      }
+
+      const rawIngredients = [
+        ...mealTarget.availableIngredients.map((a) => {
+          const parts = a.required.trim().split(/\s+/);
+          const qty = Number(parts[0]) || 1;
+          const code = parts[1] ?? "";
+          return {
+            displayName: a.name,
+            quantity: qty > 0 ? qty : 1,
+            unitId: units.find((u) => u.code === code)?.id ?? fallbackUnitId,
+          };
+        }),
+        ...mealTarget.missingIngredients
+          .filter((m) => !mealTarget.availableIngredients.some((a) => a.name === m.name))
+          .map((m) => ({
+            displayName: m.name,
+            quantity: m.quantity > 0 ? m.quantity : 1,
+            unitId: units.find((u) => u.code === m.unitCode)?.id ?? fallbackUnitId,
+          })),
+      ];
+
+      const recipeRes = await fetch("/api/recipes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: mealTarget.title,
+          description: mealTarget.description,
+          instructions: mealTarget.steps.join("\n"),
+          prepMinutes: Math.max(5, mealTarget.prepMinutes),
+          servings: Math.max(1, mealTarget.servings),
+          cuisineTags: [cuisinePreference || "Việt Nam"],
+          allergenTags: mealTarget.allergenTags ?? [],
+          ingredients: rawIngredients.length
+            ? rawIngredients
+            : [{ displayName: "Nguyên liệu theo gợi ý AI", quantity: 1, unitId: fallbackUnitId }],
+        }),
+      });
+      if (!recipeRes.ok) {
+        const errJson = await recipeRes.json();
+        toast.error(errJson?.error?.message ?? "Không thể lưu công thức từ gợi ý AI.");
+        return;
+      }
+      const recipeJson = await recipeRes.json();
+
+      const entryRes = await fetch(`/api/meal-plans/${planJson.data.id}/entries`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          mealDate: planDate,
+          mealSlot: planSlot,
+          recipeId: recipeJson.data.id,
+          servings: Math.max(1, mealTarget.servings),
+        }),
+      });
+      if (entryRes.ok) {
+        toast.success(
+          "Đã thêm vào thực đơn!",
+          `"${mealTarget.title}" đã được lên lịch ngày ${planDate}.`
+        );
+        setMealTarget(null);
+      } else {
+        const errJson = await entryRes.json();
+        toast.error(errJson?.error?.message ?? "Không thể thêm món vào thực đơn.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setSavingMeal(false);
+    }
+  }
 
   async function fetchSuggestions(forceRefresh = false) {
     setLoading(true);
@@ -133,19 +253,27 @@ export default function AiSuggestPage() {
       }
       const catJson = await catRes.json();
       const listJson = await listRes.json();
-      const defaultCat = catJson.data.categories[0];
+      const categories = (catJson.data.categories ?? []) as CatalogCategoryRef[];
+      const catalogIngredients = (catJson.data.ingredients ?? []) as CatalogIngredientRef[];
+      const defaultCat = pickFallbackCategory(categories);
+      if (!defaultCat) {
+        toast.error("Chưa có danh mục thực phẩm chuẩn trong hệ thống.");
+        return;
+      }
       const units = catJson.data.units as Array<{ id: string; code: string }>;
       const listId = listJson.data.id;
 
       for (const m of s.missingIngredients) {
         const unitObj = units.find((u) => u.code === m.unitCode) ?? units[0];
+        const resolved = resolveIngredientCategory(m.name, null, catalogIngredients, defaultCat.id);
         await fetch(`/api/shopping-lists/${listId}/items`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            ingredientId: resolved.ingredientId,
             itemName: m.name,
             quantity: m.quantity,
-            categoryId: defaultCat.id,
+            categoryId: resolved.categoryId,
             unitId: unitObj.id,
           }),
         });
@@ -385,7 +513,7 @@ export default function AiSuggestPage() {
                   </span>
                 </div>
 
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     variant="outline"
@@ -394,6 +522,17 @@ export default function AiSuggestPage() {
                   >
                     <ChefHat className="size-4" />
                     Xem cách làm
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setPlanDate(formatDateISO(new Date()));
+                      setMealTarget(s);
+                    }}
+                  >
+                    <CalendarPlus className="size-4" />
+                    Thực đơn
                   </Button>
                   <Button
                     size="sm"
@@ -517,23 +656,97 @@ export default function AiSuggestPage() {
                   </ol>
                 </div>
 
-                {activeSuggestion.missingIngredients.length > 0 && (
+                <div className="flex flex-col gap-2">
                   <Button
                     className="w-full"
-                    disabled={addingTitle === activeSuggestion.title}
-                    onClick={() => addMissingToShopping(activeSuggestion)}
+                    variant="outline"
+                    onClick={() => {
+                      setPlanDate(formatDateISO(new Date()));
+                      setMealTarget(activeSuggestion);
+                    }}
                   >
-                    <ShoppingCart className="size-4" />
-                    {addingTitle === activeSuggestion.title
-                      ? "Đang thêm..."
-                      : `Thêm ${activeSuggestion.missingIngredients.length} nguyên liệu thiếu vào danh sách mua`}
+                    <CalendarPlus className="size-4" />
+                    Thêm món này vào thực đơn tuần
                   </Button>
-                )}
+                  {activeSuggestion.missingIngredients.length > 0 && (
+                    <Button
+                      className="w-full"
+                      disabled={addingTitle === activeSuggestion.title}
+                      onClick={() => addMissingToShopping(activeSuggestion)}
+                    >
+                      <ShoppingCart className="size-4" />
+                      {addingTitle === activeSuggestion.title
+                        ? "Đang thêm..."
+                        : `Thêm ${activeSuggestion.missingIngredients.length} nguyên liệu thiếu vào danh sách mua`}
+                    </Button>
+                  )}
+                </div>
               </SheetBody>
             </>
           )}
         </SheetContent>
       </Sheet>
+
+      {/* Dialog: Thêm món gợi ý AI vào thực đơn */}
+      <Dialog open={mealTarget !== null} onOpenChange={(open) => !open && setMealTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Thêm món vào thực đơn tuần</DialogTitle>
+            <DialogDescription>
+              {mealTarget
+                ? `Lưu "${mealTarget.title}" vào lịch nấu ăn. Công thức sẽ được giữ ở trạng thái chờ duyệt trong kho chung.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={confirmAddToMealPlan} className="space-y-3.5">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="ai-plan-date">Ngày</Label>
+                <Input
+                  id="ai-plan-date"
+                  type="date"
+                  value={planDate}
+                  onChange={(e) => setPlanDate(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="ai-plan-slot">Buổi ăn</Label>
+                <Select
+                  value={planSlot}
+                  items={{
+                    breakfast: "Bữa sáng",
+                    lunch: "Bữa trưa",
+                    dinner: "Bữa tối",
+                    snack: "Bữa phụ",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setPlanSlot(val);
+                  }}
+                >
+                  <SelectTrigger id="ai-plan-slot">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="breakfast">Bữa sáng</SelectItem>
+                    <SelectItem value="lunch">Bữa trưa</SelectItem>
+                    <SelectItem value="dinner">Bữa tối</SelectItem>
+                    <SelectItem value="snack">Bữa phụ</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setMealTarget(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={savingMeal}>
+                {savingMeal ? "Đang lưu..." : "Xác nhận thêm"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

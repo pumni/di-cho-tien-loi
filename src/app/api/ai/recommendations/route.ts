@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { userPreferences } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
-import { handleApiError, jsonOk } from "@/lib/errors";
+import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { normalizeText } from "@/lib/utils";
 import { fridgeService } from "@/modules/fridge/service";
 import { MealRecommendationFacade } from "@/services/ai/facade";
@@ -20,6 +21,14 @@ const aiRequestSchema = z.object({
 export async function POST(req: Request) {
   try {
     const auth = await requireHousehold();
+    const limit = checkRateLimit(`ai:${auth.householdId}:${auth.userId}`, 20, 60_000);
+    if (!limit.allowed) {
+      throw new AppError(
+        429,
+        "RATE_LIMITED",
+        `Bạn đã gửi quá nhiều yêu cầu gợi ý AI. Vui lòng thử lại sau ${limit.retryAfterSeconds} giây.`
+      );
+    }
     const body = aiRequestSchema.parse(await req.json().catch(() => ({})));
 
     const [pref] = await db

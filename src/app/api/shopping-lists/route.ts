@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
+import { emitShoppingEvent } from "@/lib/shopping-events";
 import { formatDateISO } from "@/lib/utils";
 import { shoppingService } from "@/modules/shopping/service";
 
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
       })
       .returning();
 
+    emitShoppingEvent(auth.householdId, "lists_changed", created.id);
     return jsonOk(created, 201);
   } catch (err) {
     return handleApiError(err);

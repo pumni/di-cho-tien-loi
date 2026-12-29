@@ -1,7 +1,17 @@
 "use client";
 
-import { Info, Plus, Refrigerator, Search, Trash2, Utensils } from "lucide-react";
+import { Info, Pencil, Plus, Refrigerator, Search, Trash2, Utensils, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -63,6 +73,7 @@ export default function FridgePage() {
   const [q, setQ] = useState("");
   const [expiryFilter, setExpiryFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [initializedFromUrl, setInitializedFromUrl] = useState(false);
 
@@ -79,10 +90,20 @@ export default function FridgePage() {
   // Action dialogs
   const [consumeTarget, setConsumeTarget] = useState<FridgeItem | null>(null);
   const [consumeQty, setConsumeQty] = useState("1");
+  const [consumeUnitCode, setConsumeUnitCode] = useState("g");
   const [consuming, setConsuming] = useState(false);
   const [wasteTarget, setWasteTarget] = useState<FridgeItem | null>(null);
   const [wasteReason, setWasteReason] = useState("Hết hạn sử dụng");
   const [wasting, setWasting] = useState(false);
+
+  // Edit & Delete dialogs
+  const [editTarget, setEditTarget] = useState<FridgeItem | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editQty, setEditQty] = useState("1");
+  const [editLocation, setEditLocation] = useState("cooler");
+  const [editExpiry, setEditExpiry] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<FridgeItem | null>(null);
 
   // Tip detail dialog
   const [tipTarget, setTipTarget] = useState<FridgeItem | null>(null);
@@ -119,6 +140,7 @@ export default function FridgePage() {
       const params = new URLSearchParams();
       if (q.trim()) params.set("q", q.trim());
       if (expiryFilter !== "all") params.set("expiryState", expiryFilter);
+      if (categoryFilter !== "all") params.set("categoryId", categoryFilter);
       const res = await fetch(`/api/fridge?${params.toString()}`);
       if (!res.ok) return;
       const json = await res.json();
@@ -126,7 +148,7 @@ export default function FridgePage() {
     } finally {
       setLoading(false);
     }
-  }, [q, expiryFilter]);
+  }, [q, expiryFilter, categoryFilter]);
 
   useEffect(() => {
     loadCatalog();
@@ -186,7 +208,25 @@ export default function FridgePage() {
 
   function openConsumeDialog(item: FridgeItem) {
     setConsumeTarget(item);
+    setConsumeUnitCode(item.unitCode);
     setConsumeQty(formatQuantity(Math.min(1, Number(item.quantity))));
+  }
+
+  function getCompatibleUnits(unitCode: string): Array<{ code: string; label: string }> {
+    if (unitCode === "g" || unitCode === "kg") {
+      return [
+        { code: "g", label: "g" },
+        { code: "kg", label: "kg" },
+      ];
+    }
+    if (unitCode === "ml" || unitCode === "l") {
+      return [
+        { code: "ml", label: "ml" },
+        { code: "l", label: "lít" },
+      ];
+    }
+    const found = units.find((u) => u.code === unitCode);
+    return [{ code: unitCode, label: found?.label ?? unitCode }];
   }
 
   async function confirmConsume(e: React.FormEvent) {
@@ -199,7 +239,7 @@ export default function FridgePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           quantity: Number(consumeQty),
-          unitCode: consumeTarget.unitCode,
+          unitCode: consumeUnitCode,
         }),
       });
       const json = await res.json();
@@ -214,6 +254,58 @@ export default function FridgePage() {
       toast.error("Không thể kết nối máy chủ.");
     } finally {
       setConsuming(false);
+    }
+  }
+
+  function openEditDialog(item: FridgeItem) {
+    setEditTarget(item);
+    setEditName(item.itemName);
+    setEditQty(formatQuantity(item.quantity));
+    setEditLocation(item.storageLocation);
+    setEditExpiry(item.expiryDate);
+  }
+
+  async function confirmEdit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSavingEdit(true);
+    try {
+      const res = await fetch(`/api/fridge/${editTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          itemName: editName.trim(),
+          quantity: Number(editQty),
+          storageLocation: editLocation,
+          expiryDate: editExpiry,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        toast.success(`Đã cập nhật "${editName.trim()}".`);
+        setEditTarget(null);
+        await loadItems();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể cập nhật thực phẩm.");
+      }
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget) return;
+    const res = await fetch(`/api/fridge/${deleteTarget.id}`, { method: "DELETE" });
+    const json = await res.json();
+    if (res.ok) {
+      toast.success(`Đã xóa lô "${deleteTarget.itemName}".`);
+      setDeleteTarget(null);
+      await loadItems();
+    } else {
+      setDeleteTarget(null);
+      toast.error(json?.error?.message ?? "Không thể xóa thực phẩm.");
     }
   }
 
@@ -286,6 +378,28 @@ export default function FridgePage() {
             />
           </div>
           <Select
+            value={categoryFilter}
+            items={[
+              { value: "all", label: "Tất cả danh mục" },
+              ...categories.map((c) => ({ value: c.id, label: c.name })),
+            ]}
+            onValueChange={(val) => {
+              if (val) setCategoryFilter(val);
+            }}
+          >
+            <SelectTrigger className="sm:w-48" aria-label="Lọc theo danh mục">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tất cả danh mục</SelectItem>
+              {categories.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select
             value={locationFilter}
             items={locationChips.map((chip) => ({
               value: chip.key,
@@ -347,17 +461,17 @@ export default function FridgePage() {
         <EmptyState
           icon={Refrigerator}
           title={
-            q || expiryFilter !== "all" || locationFilter !== "all"
+            q || expiryFilter !== "all" || locationFilter !== "all" || categoryFilter !== "all"
               ? "Không tìm thấy thực phẩm phù hợp"
               : "Tủ lạnh của bạn đang trống"
           }
           description={
-            q || expiryFilter !== "all" || locationFilter !== "all"
+            q || expiryFilter !== "all" || locationFilter !== "all" || categoryFilter !== "all"
               ? "Thử xóa bộ lọc hoặc tìm bằng từ khóa khác."
               : "Thêm thực phẩm mới hoặc chuyển đồ đã mua từ danh sách đi chợ vào tủ lạnh."
           }
           action={
-            q || expiryFilter !== "all" || locationFilter !== "all" ? (
+            q || expiryFilter !== "all" || locationFilter !== "all" || categoryFilter !== "all" ? (
               <Button
                 variant="outline"
                 size="sm"
@@ -365,6 +479,7 @@ export default function FridgePage() {
                   setQ("");
                   setExpiryFilter("all");
                   setLocationFilter("all");
+                  setCategoryFilter("all");
                 }}
               >
                 Xóa bộ lọc
@@ -455,12 +570,32 @@ export default function FridgePage() {
                       <Button
                         size="icon-sm"
                         variant="ghost"
+                        onClick={() => openEditDialog(item)}
+                        aria-label={`Sửa ${item.itemName}`}
+                        title="Chỉnh sửa lô thực phẩm"
+                        className="text-muted-foreground hover:bg-secondary hover:text-foreground"
+                      >
+                        <Pencil className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
                         onClick={() => setWasteTarget(item)}
                         aria-label={`Bỏ đi ${item.itemName}`}
                         title="Đánh dấu lãng phí / bỏ đi"
-                        className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                        className="text-muted-foreground hover:bg-warning-subtle hover:text-warning"
                       >
                         <Trash2 className="size-4" />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        onClick={() => setDeleteTarget(item)}
+                        aria-label={`Xóa nhầm ${item.itemName}`}
+                        title="Xóa bản ghi nhập nhầm"
+                        className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                      >
+                        <X className="size-4" />
                       </Button>
                     </div>
                   </div>
@@ -635,17 +770,48 @@ export default function FridgePage() {
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={confirmConsume} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="consume-qty">Số lượng sử dụng ({consumeTarget?.unitLabel})</Label>
-              <Input
-                id="consume-qty"
-                type="number"
-                step="any"
-                min="0.01"
-                required
-                value={consumeQty}
-                onChange={(e) => setConsumeQty(e.target.value)}
-              />
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="col-span-2 space-y-1.5">
+                <Label htmlFor="consume-qty">Số lượng sử dụng</Label>
+                <Input
+                  id="consume-qty"
+                  type="number"
+                  step="any"
+                  min="0.001"
+                  required
+                  value={consumeQty}
+                  onChange={(e) => setConsumeQty(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="consume-unit">Đơn vị</Label>
+                <Select
+                  value={consumeUnitCode}
+                  items={
+                    consumeTarget
+                      ? getCompatibleUnits(consumeTarget.unitCode).map((u) => ({
+                          value: u.code,
+                          label: u.label,
+                        }))
+                      : []
+                  }
+                  onValueChange={(val) => {
+                    if (val) setConsumeUnitCode(val);
+                  }}
+                >
+                  <SelectTrigger id="consume-unit">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {consumeTarget &&
+                      getCompatibleUnits(consumeTarget.unitCode).map((u) => (
+                        <SelectItem key={u.code} value={u.code}>
+                          {u.label}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setConsumeTarget(null)}>
@@ -691,6 +857,104 @@ export default function FridgePage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Dialog: Chỉnh sửa lô thực phẩm */}
+      <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Chỉnh sửa lô thực phẩm</DialogTitle>
+            <DialogDescription>
+              Cập nhật tên, số lượng (tự ghi lịch sử điều chỉnh), ngăn lưu trữ hoặc hạn dùng.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={confirmEdit} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-fridge-name">Tên thực phẩm</Label>
+              <Input
+                id="edit-fridge-name"
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-fridge-qty">Số lượng ({editTarget?.unitLabel})</Label>
+                <Input
+                  id="edit-fridge-qty"
+                  type="number"
+                  step="any"
+                  min="0"
+                  value={editQty}
+                  onChange={(e) => setEditQty(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-fridge-loc">Ngăn lưu trữ</Label>
+                <Select
+                  value={editLocation}
+                  items={{
+                    cooler: "Ngăn mát",
+                    freezer: "Ngăn đông",
+                    pantry: "Kệ khô",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setEditLocation(val);
+                  }}
+                >
+                  <SelectTrigger id="edit-fridge-loc">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="cooler">Ngăn mát</SelectItem>
+                    <SelectItem value="freezer">Ngăn đông</SelectItem>
+                    <SelectItem value="pantry">Kệ khô</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-fridge-expiry">Hạn sử dụng</Label>
+              <Input
+                id="edit-fridge-expiry"
+                type="date"
+                value={editExpiry}
+                onChange={(e) => setEditExpiry(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={savingEdit}>
+                {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* AlertDialog: Xóa bản ghi nhập nhầm */}
+      <AlertDialog
+        open={deleteTarget !== null}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa bản ghi nhập nhầm?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bản ghi &ldquo;{deleteTarget?.itemName}&rdquo; sẽ bị xóa khỏi tủ lạnh (không tính vào
+              lãng phí). Nếu thực phẩm bị hỏng/hết hạn, hãy dùng nút đánh dấu lãng phí.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDelete}>Xóa bản ghi</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

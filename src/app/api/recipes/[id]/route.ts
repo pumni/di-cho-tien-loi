@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { recipes } from "@/db/schema";
+import { recipeIngredients, recipes } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
-import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 
 const patchRecipeSchema = z.object({
   title: z.string().min(2).max(160).optional(),
@@ -11,16 +11,30 @@ const patchRecipeSchema = z.object({
   instructions: z.string().min(5).max(5000).optional(),
   prepMinutes: z.coerce.number().int().min(5).max(480).optional(),
   servings: z.coerce.number().int().min(1).max(20).optional(),
+  cuisineTags: z.array(z.string().min(1).max(40)).optional(),
+  allergenTags: z.array(z.string().min(1).max(40)).optional(),
   isApproved: z.boolean().optional(),
+  ingredients: z
+    .array(
+      z.object({
+        displayName: z.string().min(1).max(140),
+        quantity: z.coerce.number().positive(),
+        unitId: z.uuid(),
+        isOptional: z.boolean().optional().default(false),
+      })
+    )
+    .min(1)
+    .optional(),
 });
 
 export async function PATCH(req: Request, context: RouteContext<"/api/recipes/[id]">) {
   try {
     const auth = await requireAuth();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã công thức");
     const body = patchRecipeSchema.parse(await req.json());
 
-    const [existing] = await db.select().from(recipes).where(eq(recipes.id, id)).limit(1);
+    const [existing] = await db.select().from(recipes).where(eq(recipes.id, validId)).limit(1);
 
     if (!existing) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy công thức.");
@@ -36,6 +50,12 @@ export async function PATCH(req: Request, context: RouteContext<"/api/recipes/[i
     if (body.instructions !== undefined) updates.instructions = body.instructions.trim();
     if (body.prepMinutes !== undefined) updates.prepMinutes = body.prepMinutes;
     if (body.servings !== undefined) updates.servings = body.servings;
+    if (body.cuisineTags !== undefined) {
+      updates.cuisineTags = body.cuisineTags.map((t) => t.trim()).filter(Boolean);
+    }
+    if (body.allergenTags !== undefined) {
+      updates.allergenTags = body.allergenTags.map((t) => t.trim()).filter(Boolean);
+    }
     if (body.isApproved !== undefined) {
       if (auth.role !== "admin") {
         throw new AppError(403, "FORBIDDEN", "Chỉ quản trị viên mới có quyền duyệt công thức.");
@@ -43,11 +63,36 @@ export async function PATCH(req: Request, context: RouteContext<"/api/recipes/[i
       updates.isApproved = body.isApproved;
     }
 
-    if (Object.keys(updates).length === 0) {
+    if (Object.keys(updates).length === 0 && body.ingredients === undefined) {
       throw new AppError(400, "EMPTY_UPDATE", "Không có thông tin nào để cập nhật.");
     }
 
-    const [updated] = await db.update(recipes).set(updates).where(eq(recipes.id, id)).returning();
+    const updated = await db.transaction(async (tx) => {
+      let row = existing;
+      if (Object.keys(updates).length > 0) {
+        const [saved] = await tx
+          .update(recipes)
+          .set(updates)
+          .where(eq(recipes.id, validId))
+          .returning();
+        row = saved;
+      }
+
+      if (body.ingredients !== undefined) {
+        await tx.delete(recipeIngredients).where(eq(recipeIngredients.recipeId, validId));
+        await tx.insert(recipeIngredients).values(
+          body.ingredients.map((ing) => ({
+            recipeId: validId,
+            displayName: ing.displayName.trim(),
+            quantity: String(ing.quantity),
+            unitId: ing.unitId,
+            isOptional: ing.isOptional,
+          }))
+        );
+      }
+
+      return row;
+    });
 
     return jsonOk(updated);
   } catch (err) {
@@ -59,8 +104,9 @@ export async function DELETE(_req: Request, context: RouteContext<"/api/recipes/
   try {
     const auth = await requireAuth();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã công thức");
 
-    const [existing] = await db.select().from(recipes).where(eq(recipes.id, id)).limit(1);
+    const [existing] = await db.select().from(recipes).where(eq(recipes.id, validId)).limit(1);
 
     if (!existing) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy công thức.");
@@ -70,8 +116,8 @@ export async function DELETE(_req: Request, context: RouteContext<"/api/recipes/
       throw new AppError(403, "FORBIDDEN", "Bạn không có quyền xóa công thức này.");
     }
 
-    await db.delete(recipes).where(eq(recipes.id, id));
-    return jsonOk({ deletedId: id });
+    await db.delete(recipes).where(eq(recipes.id, validId));
+    return jsonOk({ deletedId: validId });
   } catch (err) {
     return handleApiError(err);
   }

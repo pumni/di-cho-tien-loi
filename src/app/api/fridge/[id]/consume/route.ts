@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { requireHousehold } from "@/lib/auth";
-import { handleApiError, jsonOk } from "@/lib/errors";
+import { handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 import { fridgeService } from "@/modules/fridge/service";
 
 const consumeSchema = z.object({
@@ -13,9 +13,10 @@ export async function POST(req: Request, context: RouteContext<"/api/fridge/[id]
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã thực phẩm");
     const body = consumeSchema.parse(await req.json());
     const updated = await fridgeService.consume(
-      id,
+      validId,
       auth.householdId,
       auth.userId,
       body.quantity,
