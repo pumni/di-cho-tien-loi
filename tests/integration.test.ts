@@ -185,7 +185,7 @@ describe("Integration E2E flows (PostgreSQL)", () => {
 
     expect(aiRes.suggestions.length).toBeGreaterThan(0);
     expect(["gemini", "fallback_rule_based"]).toContain(aiRes.source);
-  }, 20000);
+  }, 30000);
 
   test("Flow 3: FIFO multi-batch deduction, private list 403, and notification deduplication", async () => {
     const today = formatDateISO(new Date());

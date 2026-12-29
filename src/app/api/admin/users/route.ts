@@ -14,6 +14,8 @@ const createUserSchema = z.object({
 
 const patchUserSchema = z.object({
   id: z.uuid(),
+  fullName: z.string().min(2, "Họ tên tối thiểu 2 ký tự").max(120).optional(),
+  newPassword: z.string().min(8, "Mật khẩu mới tối thiểu 8 ký tự").max(100).optional(),
   role: z.enum(["owner", "member", "admin"]).optional(),
   isActive: z.boolean().optional(),
 });
@@ -107,6 +109,10 @@ export async function PATCH(req: Request) {
     const auth = await requireAdmin();
     const body = patchUserSchema.parse(await req.json());
     const updates: Record<string, unknown> = {};
+    if (body.fullName !== undefined) updates.fullName = body.fullName.trim();
+    if (body.newPassword !== undefined) {
+      updates.passwordHash = await hashPassword(body.newPassword);
+    }
     if (body.role !== undefined) updates.role = body.role;
     if (body.isActive !== undefined) updates.isActive = body.isActive;
 

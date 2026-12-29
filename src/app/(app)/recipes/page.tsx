@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChefHat,
   Clock,
+  Flame,
   Heart,
   Pencil,
   Plus,
@@ -98,11 +99,13 @@ interface RecipeItem {
   isApproved: boolean;
   createdBy: string | null;
   isFavorite: boolean;
+  isPopular?: boolean;
   matchedCount: number;
   matchRatio: number;
   ingredients: Array<{
     displayName: string;
     quantity: string;
+    unitId: string;
     unitLabel: string;
   }>;
 }
@@ -131,6 +134,7 @@ export default function RecipesPage() {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [q, setQ] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [popularOnly, setPopularOnly] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Detail Sheet
@@ -156,6 +160,7 @@ export default function RecipesPage() {
   const [editPrep, setEditPrep] = useState("30");
   const [editServings, setEditServings] = useState("2");
   const [editAllergensInput, setEditAllergensInput] = useState("");
+  const [editIngDrafts, setEditIngDrafts] = useState<IngredientDraft[]>([]);
 
   // Delete Dialog
   const [deleteTarget, setDeleteTarget] = useState<RecipeItem | null>(null);
@@ -183,6 +188,7 @@ export default function RecipesPage() {
       const params = new URLSearchParams();
       if (q.trim()) params.set("q", q.trim());
       if (favoritesOnly) params.set("favoritesOnly", "true");
+      if (popularOnly) params.set("popularOnly", "true");
       const res = await fetch(`/api/recipes?${params.toString()}`);
       if (!res.ok) return;
       const json = await res.json();
@@ -190,7 +196,7 @@ export default function RecipesPage() {
     } finally {
       setLoading(false);
     }
-  }, [q, favoritesOnly]);
+  }, [q, favoritesOnly, popularOnly]);
 
   useEffect(() => {
     loadMeta();
@@ -306,11 +312,26 @@ export default function RecipesPage() {
     setEditPrep(String(r.prepMinutes));
     setEditServings(String(r.servings));
     setEditAllergensInput((r.allergenTags ?? []).join(", "));
+    setEditIngDrafts(
+      r.ingredients.length > 0
+        ? r.ingredients.map((i) => ({
+            id: crypto.randomUUID(),
+            displayName: i.displayName,
+            quantity: formatQuantity(i.quantity),
+            unitId: i.unitId || units[0]?.id || "",
+          }))
+        : [{ id: crypto.randomUUID(), displayName: "", quantity: "1", unitId: units[0]?.id ?? "" }]
+    );
   }
 
   async function handleSaveEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editTarget) return;
+    const validIngs = editIngDrafts.filter((i) => i.displayName.trim() && Number(i.quantity) > 0);
+    if (validIngs.length === 0) {
+      toast.error("Vui lòng nhập ít nhất 1 nguyên liệu hợp lệ.");
+      return;
+    }
     setSavingEdit(true);
     try {
       const res = await fetch(`/api/recipes/${editTarget.id}`, {
@@ -323,6 +344,11 @@ export default function RecipesPage() {
           prepMinutes: Number(editPrep),
           servings: Number(editServings),
           allergenTags: parseList(editAllergensInput),
+          ingredients: validIngs.map((i) => ({
+            displayName: i.displayName.trim(),
+            quantity: Number(i.quantity),
+            unitId: i.unitId,
+          })),
         }),
       });
       const json = await res.json();
@@ -368,7 +394,7 @@ export default function RecipesPage() {
         }
       />
 
-      {/* Search & Favorites bar */}
+      {/* Search, Popular & Favorites bar */}
       <div className="flex flex-col gap-2.5 sm:flex-row">
         <div className="relative flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -380,13 +406,22 @@ export default function RecipesPage() {
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
-        <Button
-          variant={favoritesOnly ? "warm" : "outline"}
-          onClick={() => setFavoritesOnly((v) => !v)}
-        >
-          <Heart className={`size-4 ${favoritesOnly ? "fill-current" : ""}`} />
-          Yêu thích
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          <Button
+            variant={popularOnly ? "default" : "outline"}
+            onClick={() => setPopularOnly((v) => !v)}
+          >
+            <Flame className={`size-4 ${popularOnly ? "fill-current" : ""}`} />
+            Phổ biến
+          </Button>
+          <Button
+            variant={favoritesOnly ? "warm" : "outline"}
+            onClick={() => setFavoritesOnly((v) => !v)}
+          >
+            <Heart className={`size-4 ${favoritesOnly ? "fill-current" : ""}`} />
+            Yêu thích
+          </Button>
+        </div>
       </div>
 
       {/* Recipe grid */}
@@ -409,21 +444,24 @@ export default function RecipesPage() {
         <EmptyState
           icon={BookOpen}
           title={
-            q || favoritesOnly ? "Không tìm thấy công thức phù hợp" : "Kho công thức đang trống"
+            q || favoritesOnly || popularOnly
+              ? "Không tìm thấy công thức phù hợp"
+              : "Kho công thức đang trống"
           }
           description={
-            q || favoritesOnly
-              ? "Thử xóa bộ lọc tìm kiếm hoặc bỏ chọn Yêu thích."
+            q || favoritesOnly || popularOnly
+              ? "Thử xóa bộ lọc tìm kiếm hoặc bỏ chọn Phổ biến / Yêu thích."
               : "Thêm công thức đầu tiên để bắt đầu lập thực đơn cho gia đình."
           }
           action={
-            q || favoritesOnly ? (
+            q || favoritesOnly || popularOnly ? (
               <Button
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   setQ("");
                   setFavoritesOnly(false);
+                  setPopularOnly(false);
                 }}
               >
                 Xóa bộ lọc
@@ -447,6 +485,12 @@ export default function RecipesPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <CardTitle className="text-base leading-snug">{r.title}</CardTitle>
+                        {r.isPopular && (
+                          <Badge variant="warm" className="gap-0.5 text-[10px]">
+                            <Flame className="size-2.5" />
+                            Phổ biến
+                          </Badge>
+                        )}
                         {!r.isApproved && (
                           <Badge variant="warning" className="text-[10px]">
                             Chờ duyệt
@@ -576,6 +620,11 @@ export default function RecipesPage() {
                   <Badge variant={detailTarget.matchRatio >= 0.7 ? "success" : "default"}>
                     Khớp tủ lạnh: {detailTarget.matchedCount}/{detailTarget.ingredients.length}
                   </Badge>
+                  {detailTarget.isPopular && (
+                    <Badge variant="warm" className="gap-1">
+                      <Flame className="size-3" /> Phổ biến
+                    </Badge>
+                  )}
                   {!detailTarget.isApproved && <Badge variant="warning">Chờ duyệt</Badge>}
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
                     <Clock className="size-3.5" /> {detailTarget.prepMinutes} phút
@@ -923,6 +972,96 @@ export default function RecipesPage() {
                   required
                 />
               </div>
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Nguyên liệu</Label>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() =>
+                    setEditIngDrafts((prev) => [
+                      ...prev,
+                      {
+                        id: crypto.randomUUID(),
+                        displayName: "",
+                        quantity: "1",
+                        unitId: units[0]?.id ?? "",
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="size-3.5" /> Thêm dòng
+                </Button>
+              </div>
+              {editIngDrafts.map((draft, idx) => (
+                <div key={draft.id} className="grid grid-cols-12 items-center gap-1.5">
+                  <Input
+                    className="col-span-5"
+                    placeholder="Tên nguyên liệu"
+                    aria-label={`Tên nguyên liệu sửa ${idx + 1}`}
+                    value={draft.displayName}
+                    required
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditIngDrafts((prev) =>
+                        prev.map((d, i) => (i === idx ? { ...d, displayName: val } : d))
+                      );
+                    }}
+                  />
+                  <Input
+                    className="col-span-3"
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    aria-label={`Số lượng nguyên liệu sửa ${idx + 1}`}
+                    value={draft.quantity}
+                    required
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setEditIngDrafts((prev) =>
+                        prev.map((d, i) => (i === idx ? { ...d, quantity: val } : d))
+                      );
+                    }}
+                  />
+                  <Select
+                    value={draft.unitId}
+                    items={units.map((u) => ({ value: u.id, label: u.label }))}
+                    onValueChange={(val) => {
+                      if (!val) return;
+                      setEditIngDrafts((prev) =>
+                        prev.map((d, i) => (i === idx ? { ...d, unitId: val } : d))
+                      );
+                    }}
+                  >
+                    <SelectTrigger
+                      className="col-span-3"
+                      aria-label={`Đơn vị nguyên liệu sửa ${idx + 1}`}
+                    >
+                      <SelectValue placeholder="Đơn vị" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="col-span-1"
+                    disabled={editIngDrafts.length <= 1}
+                    aria-label="Xóa dòng nguyên liệu"
+                    onClick={() => setEditIngDrafts((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+              ))}
             </div>
             <div className="space-y-2">
               <Label htmlFor="edit-rec-allergens">Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)</Label>

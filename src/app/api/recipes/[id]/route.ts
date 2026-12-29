@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { recipes } from "@/db/schema";
+import { recipeIngredients, recipes } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 
@@ -14,6 +14,17 @@ const patchRecipeSchema = z.object({
   cuisineTags: z.array(z.string().min(1).max(40)).optional(),
   allergenTags: z.array(z.string().min(1).max(40)).optional(),
   isApproved: z.boolean().optional(),
+  ingredients: z
+    .array(
+      z.object({
+        displayName: z.string().min(1).max(140),
+        quantity: z.coerce.number().positive(),
+        unitId: z.uuid(),
+        isOptional: z.boolean().optional().default(false),
+      })
+    )
+    .min(1)
+    .optional(),
 });
 
 export async function PATCH(req: Request, context: RouteContext<"/api/recipes/[id]">) {
@@ -52,15 +63,36 @@ export async function PATCH(req: Request, context: RouteContext<"/api/recipes/[i
       updates.isApproved = body.isApproved;
     }
 
-    if (Object.keys(updates).length === 0) {
+    if (Object.keys(updates).length === 0 && body.ingredients === undefined) {
       throw new AppError(400, "EMPTY_UPDATE", "Không có thông tin nào để cập nhật.");
     }
 
-    const [updated] = await db
-      .update(recipes)
-      .set(updates)
-      .where(eq(recipes.id, validId))
-      .returning();
+    const updated = await db.transaction(async (tx) => {
+      let row = existing;
+      if (Object.keys(updates).length > 0) {
+        const [saved] = await tx
+          .update(recipes)
+          .set(updates)
+          .where(eq(recipes.id, validId))
+          .returning();
+        row = saved;
+      }
+
+      if (body.ingredients !== undefined) {
+        await tx.delete(recipeIngredients).where(eq(recipeIngredients.recipeId, validId));
+        await tx.insert(recipeIngredients).values(
+          body.ingredients.map((ing) => ({
+            recipeId: validId,
+            displayName: ing.displayName.trim(),
+            quantity: String(ing.quantity),
+            unitId: ing.unitId,
+            isOptional: ing.isOptional,
+          }))
+        );
+      }
+
+      return row;
+    });
 
     return jsonOk(updated);
   } catch (err) {

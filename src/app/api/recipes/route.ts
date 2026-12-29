@@ -33,6 +33,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const q = url.searchParams.get("q")?.trim().toLowerCase() ?? "";
     const favoritesOnly = url.searchParams.get("favoritesOnly") === "true";
+    const popularOnly = url.searchParams.get("popularOnly") === "true";
 
     const recipesQuery =
       auth.role === "admin"
@@ -50,6 +51,7 @@ export async function GET(req: Request) {
           recipeId: recipeIngredients.recipeId,
           displayName: recipeIngredients.displayName,
           quantity: recipeIngredients.quantity,
+          unitId: recipeIngredients.unitId,
           unitCode: units.code,
           unitLabel: units.label,
         })
@@ -64,6 +66,13 @@ export async function GET(req: Request) {
 
     const favSet = new Set(favs.map((f) => f.recipeId));
     const fridgeNorms = fridge.map((f) => normalizeText(f.itemName));
+    const popularIds = new Set(
+      [...allRecipes]
+        .filter((r) => r.cookCount > 0)
+        .sort((a, b) => b.cookCount - a.cookCount)
+        .slice(0, 3)
+        .map((r) => r.id)
+    );
 
     const result = allRecipes
       .map((r) => {
@@ -77,12 +86,14 @@ export async function GET(req: Request) {
           ...r,
           ingredients: ings,
           isFavorite: favSet.has(r.id),
+          isPopular: popularIds.has(r.id),
           matchedCount,
           matchRatio: ings.length > 0 ? Number((matchedCount / ings.length).toFixed(2)) : 0,
         };
       })
       .filter((r) => {
         if (favoritesOnly && !r.isFavorite) return false;
+        if (popularOnly && !r.isPopular) return false;
         if (q) {
           const inTitle = r.title.toLowerCase().includes(q);
           const inIng = r.ingredients.some((i) => i.displayName.toLowerCase().includes(q));

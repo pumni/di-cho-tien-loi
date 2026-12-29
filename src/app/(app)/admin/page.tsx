@@ -2,12 +2,14 @@
 
 import {
   BookOpen,
+  Carrot,
   CheckCircle2,
   FolderOpen,
   Pencil,
   Plus,
   Refrigerator,
   Ruler,
+  Search,
   Sparkles,
   Trash2,
   UserPlus,
@@ -105,6 +107,17 @@ interface AdminRecipe {
   isApproved: boolean;
   isSystem: boolean;
 }
+interface AdminIngredient {
+  id: string;
+  name: string;
+  normalizedName: string;
+  categoryId: string;
+  categoryName: string;
+  defaultUnitId: string;
+  defaultUnitLabel: string;
+  aliases: string[];
+  isVerified: boolean;
+}
 
 const dimensionLabel: Record<string, string> = {
   mass: "Khối lượng",
@@ -119,6 +132,8 @@ export default function AdminPage() {
   const [units, setUnits] = useState<UnitItem[]>([]);
   const [conversions, setConversions] = useState<UnitConversionItem[]>([]);
   const [recipes, setRecipes] = useState<AdminRecipe[]>([]);
+  const [ingredientsList, setIngredientsList] = useState<AdminIngredient[]>([]);
+  const [ingSearch, setIngSearch] = useState("");
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -130,6 +145,10 @@ export default function AdminPage() {
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState<"owner" | "member" | "admin">("owner");
   const [creatingUser, setCreatingUser] = useState(false);
+  const [editUserTarget, setEditUserTarget] = useState<AdminUser | null>(null);
+  const [editUserName, setEditUserName] = useState("");
+  const [editUserPassword, setEditUserPassword] = useState("");
+  const [savingUser, setSavingUser] = useState(false);
   const [deleteUserTarget, setDeleteUserTarget] = useState<AdminUser | null>(null);
 
   // Category Create / Edit / Delete
@@ -164,41 +183,62 @@ export default function AdminPage() {
   // Recipe Delete
   const [deleteRecipeTarget, setDeleteRecipeTarget] = useState<AdminRecipe | null>(null);
 
+  // Ingredients Create / Edit / Delete
+  const [ingName, setIngName] = useState("");
+  const [ingCatId, setIngCatId] = useState("");
+  const [ingUnitId, setIngUnitId] = useState("");
+  const [ingAliases, setIngAliases] = useState("");
+  const [creatingIng, setCreatingIng] = useState(false);
+  const [editIngTarget, setEditIngTarget] = useState<AdminIngredient | null>(null);
+  const [editIngName, setEditIngName] = useState("");
+  const [editIngCatId, setEditIngCatId] = useState("");
+  const [editIngUnitId, setEditIngUnitId] = useState("");
+  const [editIngAliases, setEditIngAliases] = useState("");
+  const [savingIng, setSavingIng] = useState(false);
+  const [deleteIngTarget, setDeleteIngTarget] = useState<AdminIngredient | null>(null);
+
   const load = useCallback(async () => {
     try {
-      const [mRes, uRes, cRes, unitRes, rRes, meRes] = await Promise.all([
+      const [mRes, uRes, cRes, unitRes, rRes, ingRes, meRes] = await Promise.all([
         fetch("/api/admin/metrics"),
         fetch("/api/admin/users"),
         fetch("/api/admin/categories"),
         fetch("/api/admin/units"),
         fetch("/api/recipes"),
+        fetch("/api/admin/ingredients"),
         fetch("/api/auth/me"),
       ]);
       if (mRes.status === 403 || uRes.status === 403) {
         setError("Bạn không có quyền truy cập trang quản trị (cần vai trò quản trị viên).");
         return;
       }
-      const [mJson, uJson, cJson, unitJson, rJson, meJson] = await Promise.all([
+      const [mJson, uJson, cJson, unitJson, rJson, ingJson, meJson] = await Promise.all([
         mRes.json(),
         uRes.json(),
         cRes.json(),
         unitRes.json(),
         rRes.json(),
+        ingRes.json(),
         meRes.json(),
       ]);
+      const loadedCats: Category[] = cJson.data ?? [];
+      const loadedUnits: UnitItem[] = unitJson.data?.units ?? [];
       setMetrics(mJson.data);
       setUsers(uJson.data ?? []);
-      setCategories(cJson.data ?? []);
-      setUnits(unitJson.data?.units ?? []);
+      setCategories(loadedCats);
+      setUnits(loadedUnits);
       setConversions(unitJson.data?.conversions ?? []);
       setRecipes(rJson.data ?? []);
+      setIngredientsList(ingJson.data ?? []);
       setCurrentUserId(meJson.data?.userId ?? null);
+      if (loadedCats.length > 0 && !ingCatId) setIngCatId(loadedCats[0].id);
+      if (loadedUnits.length > 0 && !ingUnitId) setIngUnitId(loadedUnits[0].id);
     } catch {
       setError("Không thể tải dữ liệu quản trị.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [ingCatId, ingUnitId]);
 
   useEffect(() => {
     load();
@@ -232,6 +272,46 @@ export default function AdminPage() {
       }
     } finally {
       setCreatingUser(false);
+    }
+  }
+
+  function openEditUser(user: AdminUser) {
+    setEditUserTarget(user);
+    setEditUserName(user.fullName);
+    setEditUserPassword("");
+  }
+
+  async function saveEditUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editUserTarget) return;
+    setSavingUser(true);
+    try {
+      const payload: Record<string, unknown> = {
+        id: editUserTarget.id,
+        fullName: editUserName.trim(),
+      };
+      if (editUserPassword.trim()) {
+        payload.newPassword = editUserPassword;
+      }
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        toast.success(
+          editUserPassword.trim()
+            ? "Đã cập nhật tên & đặt lại mật khẩu."
+            : "Đã cập nhật thông tin tài khoản."
+        );
+        setEditUserTarget(null);
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể cập nhật tài khoản.");
+      }
+    } finally {
+      setSavingUser(false);
     }
   }
 
@@ -502,6 +582,109 @@ export default function AdminPage() {
     }
   }
 
+  async function createIngredient(e: React.FormEvent) {
+    e.preventDefault();
+    if (!ingName.trim() || !ingCatId || !ingUnitId) return;
+    setCreatingIng(true);
+    try {
+      const res = await fetch("/api/admin/ingredients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: ingName.trim(),
+          categoryId: ingCatId,
+          defaultUnitId: ingUnitId,
+          aliases: ingAliases
+            .split(",")
+            .map((a) => a.trim())
+            .filter(Boolean),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setIngName("");
+        setIngAliases("");
+        toast.success("Đã thêm nguyên liệu chuẩn mới.");
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể thêm nguyên liệu.");
+      }
+    } finally {
+      setCreatingIng(false);
+    }
+  }
+
+  function openEditIngredient(ing: AdminIngredient) {
+    setEditIngTarget(ing);
+    setEditIngName(ing.name);
+    setEditIngCatId(ing.categoryId);
+    setEditIngUnitId(ing.defaultUnitId);
+    setEditIngAliases((ing.aliases ?? []).join(", "));
+  }
+
+  async function saveEditIngredient(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editIngTarget) return;
+    setSavingIng(true);
+    try {
+      const res = await fetch(`/api/admin/ingredients/${editIngTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editIngName.trim(),
+          categoryId: editIngCatId,
+          defaultUnitId: editIngUnitId,
+          aliases: editIngAliases
+            .split(",")
+            .map((a) => a.trim())
+            .filter(Boolean),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setEditIngTarget(null);
+        toast.success("Đã cập nhật nguyên liệu chuẩn.");
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể cập nhật nguyên liệu.");
+      }
+    } finally {
+      setSavingIng(false);
+    }
+  }
+
+  async function toggleIngredientVerified(ing: AdminIngredient) {
+    const res = await fetch(`/api/admin/ingredients/${ing.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isVerified: !ing.isVerified }),
+    });
+    if (res.ok) {
+      toast.success(
+        !ing.isVerified ? `Đã xác minh "${ing.name}".` : `Đã gỡ xác minh "${ing.name}".`
+      );
+      await load();
+    } else {
+      toast.error("Không thể cập nhật trạng thái xác minh.");
+    }
+  }
+
+  async function confirmDeleteIngredient() {
+    if (!deleteIngTarget) return;
+    const res = await fetch(`/api/admin/ingredients/${deleteIngTarget.id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setDeleteIngTarget(null);
+      toast.success(`Đã xóa nguyên liệu "${deleteIngTarget.name}".`);
+      await load();
+    } else {
+      setDeleteIngTarget(null);
+      toast.error(json?.error?.message ?? "Không thể xóa nguyên liệu.");
+    }
+  }
+
   if (error) {
     return <Alert variant="danger">{error}</Alert>;
   }
@@ -662,6 +845,10 @@ export default function AdminPage() {
             <Ruler className="size-4" />
             Đơn vị tính
           </TabsTrigger>
+          <TabsTrigger value="ingredients">
+            <Carrot className="size-4" />
+            Nguyên liệu
+          </TabsTrigger>
           <TabsTrigger value="recipes">
             <BookOpen className="size-4" />
             Công thức
@@ -758,6 +945,15 @@ export default function AdminPage() {
                         </td>
                         <td className="py-3 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              aria-label={`Sửa tài khoản ${u.email}`}
+                              title="Sửa họ tên / đặt lại mật khẩu"
+                              onClick={() => openEditUser(u)}
+                            >
+                              <Pencil className="size-4 text-muted-foreground" />
+                            </Button>
                             <Button
                               size="sm"
                               variant={u.isActive ? "outline" : "secondary"}
@@ -1080,6 +1276,150 @@ export default function AdminPage() {
           </Card>
         </TabsContent>
 
+        {/* Tab: Ingredients Catalog */}
+        <TabsContent value="ingredients" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Quản lý nguyên liệu chuẩn ({ingredientsList.length})</CardTitle>
+              <CardDescription>
+                Dùng để tự động phân loại nguyên liệu thiếu sang đúng danh mục khi tạo danh sách mua
+                sắm.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form
+                onSubmit={createIngredient}
+                className="grid grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3 sm:grid-cols-12"
+              >
+                <Input
+                  className="sm:col-span-3"
+                  aria-label="Tên nguyên liệu chuẩn"
+                  placeholder="Tên nguyên liệu..."
+                  required
+                  value={ingName}
+                  onChange={(e) => setIngName(e.target.value)}
+                />
+                <Select
+                  value={ingCatId}
+                  items={categories.map((c) => ({ value: c.id, label: c.name }))}
+                  onValueChange={(val) => {
+                    if (val) setIngCatId(val);
+                  }}
+                >
+                  <SelectTrigger className="sm:col-span-3" aria-label="Danh mục nguyên liệu">
+                    <SelectValue placeholder="Danh mục" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Select
+                  value={ingUnitId}
+                  items={units.map((u) => ({ value: u.id, label: u.label }))}
+                  onValueChange={(val) => {
+                    if (val) setIngUnitId(val);
+                  }}
+                >
+                  <SelectTrigger className="sm:col-span-2" aria-label="Đơn vị mặc định">
+                    <SelectValue placeholder="Đơn vị" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {units.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <Input
+                  className="sm:col-span-2"
+                  aria-label="Tên gọi khác"
+                  placeholder="Alias (phẩy)"
+                  value={ingAliases}
+                  onChange={(e) => setIngAliases(e.target.value)}
+                />
+                <Button type="submit" className="sm:col-span-2" disabled={creatingIng}>
+                  <Plus className="size-4" />
+                  Thêm
+                </Button>
+              </form>
+
+              <div className="relative">
+                <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  aria-label="Tìm nguyên liệu chuẩn"
+                  placeholder="Lọc nguyên liệu theo tên hoặc danh mục..."
+                  value={ingSearch}
+                  onChange={(e) => setIngSearch(e.target.value)}
+                />
+              </div>
+
+              <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
+                {ingredientsList
+                  .filter((ing) => {
+                    const kw = ingSearch.trim().toLowerCase();
+                    if (!kw) return true;
+                    return (
+                      ing.name.toLowerCase().includes(kw) ||
+                      ing.categoryName.toLowerCase().includes(kw) ||
+                      ing.aliases.some((a) => a.toLowerCase().includes(kw))
+                    );
+                  })
+                  .map((ing) => (
+                    <li
+                      key={ing.id}
+                      className="flex flex-col gap-2 bg-card px-4 py-3 hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-foreground">{ing.name}</p>
+                          <Badge variant={ing.isVerified ? "success" : "warning"}>
+                            {ing.isVerified ? "Đã xác minh" : "Chưa xác minh"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {ing.categoryName} · Đơn vị chuẩn: {ing.defaultUnitLabel}
+                          {ing.aliases.length > 0 ? ` · Alias: ${ing.aliases.join(", ")}` : ""}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => toggleIngredientVerified(ing)}
+                        >
+                          {ing.isVerified ? "Bỏ xác minh" : "Xác minh"}
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Sửa nguyên liệu ${ing.name}`}
+                          onClick={() => openEditIngredient(ing)}
+                        >
+                          <Pencil className="size-4 text-muted-foreground" />
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Xóa nguyên liệu ${ing.name}`}
+                          onClick={() => setDeleteIngTarget(ing)}
+                          className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         {/* Tab: Recipes Moderation */}
         <TabsContent value="recipes" className="mt-4">
           <Card>
@@ -1268,6 +1608,157 @@ export default function AdminPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      {/* Dialog: Sửa tài khoản người dùng */}
+      <Dialog
+        open={editUserTarget !== null}
+        onOpenChange={(open) => !open && setEditUserTarget(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sửa tài khoản người dùng</DialogTitle>
+            <DialogDescription>
+              {editUserTarget
+                ? `Email: ${editUserTarget.email}. Để trống mật khẩu nếu không muốn đặt lại.`
+                : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveEditUser} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-user-name">Họ và tên</Label>
+              <Input
+                id="edit-user-name"
+                value={editUserName}
+                onChange={(e) => setEditUserName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-user-pw">Mật khẩu mới (tùy chọn, ≥ 8 ký tự)</Label>
+              <Input
+                id="edit-user-pw"
+                type="password"
+                minLength={8}
+                placeholder="Để trống nếu giữ nguyên mật khẩu"
+                value={editUserPassword}
+                onChange={(e) => setEditUserPassword(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditUserTarget(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={savingUser}>
+                {savingUser ? "Đang lưu..." : "Lưu thay đổi"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Sửa nguyên liệu chuẩn */}
+      <Dialog
+        open={editIngTarget !== null}
+        onOpenChange={(open) => !open && setEditIngTarget(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sửa nguyên liệu chuẩn</DialogTitle>
+            <DialogDescription>Cập nhật tên, danh mục, đơn vị mặc định và alias.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveEditIngredient} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-ing-name">Tên nguyên liệu</Label>
+              <Input
+                id="edit-ing-name"
+                value={editIngName}
+                onChange={(e) => setEditIngName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-ing-cat">Danh mục</Label>
+                <Select
+                  value={editIngCatId}
+                  items={categories.map((c) => ({ value: c.id, label: c.name }))}
+                  onValueChange={(val) => {
+                    if (val) setEditIngCatId(val);
+                  }}
+                >
+                  <SelectTrigger id="edit-ing-cat">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories.map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-ing-unit">Đơn vị chuẩn</Label>
+                <Select
+                  value={editIngUnitId}
+                  items={units.map((u) => ({ value: u.id, label: u.label }))}
+                  onValueChange={(val) => {
+                    if (val) setEditIngUnitId(val);
+                  }}
+                >
+                  <SelectTrigger id="edit-ing-unit">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {units.map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-ing-aliases">Tên gọi khác (cách nhau dấu phẩy)</Label>
+              <Input
+                id="edit-ing-aliases"
+                value={editIngAliases}
+                onChange={(e) => setEditIngAliases(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditIngTarget(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={savingIng}>
+                {savingIng ? "Đang lưu..." : "Lưu thay đổi"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* AlertDialog: Xác nhận xóa nguyên liệu chuẩn */}
+      <AlertDialog
+        open={deleteIngTarget !== null}
+        onOpenChange={(open) => !open && setDeleteIngTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa nguyên liệu chuẩn?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bạn chắc chắn muốn xóa &ldquo;{deleteIngTarget?.name}&rdquo; khỏi danh mục nguyên liệu
+              chuẩn?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteIngredient}>Xóa nguyên liệu</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* AlertDialog: Xóa tài khoản */}
       <AlertDialog
