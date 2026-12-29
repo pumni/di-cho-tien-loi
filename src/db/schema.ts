@@ -349,7 +349,14 @@ export const notifications = pgTable(
     isRead: boolean("is_read").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index("idx_notifications_household_read").on(t.householdId, t.isRead)]
+  (t) => [
+    index("idx_notifications_household_read").on(t.householdId, t.isRead),
+    uniqueIndex("uq_notifications_household_item_type").on(
+      t.householdId,
+      t.refFridgeItemId,
+      t.type
+    ),
+  ]
 );
 
 export const aiRecommendationCache = pgTable(

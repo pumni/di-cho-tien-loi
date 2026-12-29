@@ -10,6 +10,62 @@ import {
 
 const arraySchema = z.array(rawMealSuggestionSchema).min(1).max(6);
 
+const ALLERGY_ALIASES: Record<string, string[]> = {
+  "hai san": [
+    "tom",
+    "cua",
+    "muc",
+    "ngheu",
+    "so",
+    "hau",
+    "oc",
+    "ghẹ",
+    "ghe",
+    "ca hoi",
+    "ca thu",
+    "hai san",
+    "nuoc mam",
+  ],
+  "dong vat co vo": ["tom", "cua", "ghe", "ngheu", "so", "hau", "oc", "muc"],
+  "dau phong": ["dau phong", "lac", "peanut", "bo dau phong"],
+  sua: ["sua", "pho mai", "bo sua", "kem sua", "milk", "cheese", "butter", "yogurt"],
+  trung: ["trung", "egg", "mayonnaise"],
+  gluten: ["gluten", "bot mi", "mi y", "banh mi", "mi goi", "wheat"],
+  "dau nanh": ["dau nanh", "dau hu", "dau phu", "nuoc tuong", "xi dau", "soy", "tofu"],
+  "cac loai hat": ["hanh nhan", "oc cho", "hat dieu", "hat de", "almond", "walnut", "cashew"],
+};
+
+function expandAllergyTerms(rawAllergies: string[]): string[] {
+  const terms = new Set<string>();
+  for (const raw of rawAllergies) {
+    const norm = normalizeText(raw);
+    if (!norm) continue;
+    terms.add(norm);
+    const aliases = ALLERGY_ALIASES[norm];
+    if (aliases) {
+      for (const alias of aliases) {
+        const aliasNorm = normalizeText(alias);
+        if (aliasNorm) terms.add(aliasNorm);
+      }
+    }
+  }
+  return Array.from(terms);
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function containsTerm(haystack: string, term: string): boolean {
+  if (!haystack || !term) return false;
+  // Use word-boundary matching for short tokens (<= 3 chars, e.g., "ca", "oc", "so", "lac")
+  if (term.length <= 3) {
+    const pattern = new RegExp(`(?:^|\\s)${escapeRegExp(term)}(?:\\s|$)`);
+    return pattern.test(haystack);
+  }
+  return haystack.includes(term);
+}
+
 export class RecommendationPostProcessor {
   constructor(private readonly converter: UnitConverter = new UnitConverter()) {}
 
@@ -35,17 +91,20 @@ export class RecommendationPostProcessor {
       const availableIngredients: VerifiedMealSuggestion["availableIngredients"] = [];
       const missingIngredients: VerifiedMealSuggestion["missingIngredients"] = [];
       const expiringUsed = new Set<string>();
+      let ratioSum = 0;
 
       for (const req of s.ingredients) {
         const reqNorm = normalizeText(req.name);
-        const match = fridgeItems.find(
-          (f) =>
-            f.normalizedName === reqNorm ||
-            f.normalizedName.includes(reqNorm) ||
-            reqNorm.includes(f.normalizedName)
-        );
+        const matches = fridgeItems
+          .filter(
+            (f) =>
+              f.normalizedName === reqNorm ||
+              f.normalizedName.includes(reqNorm) ||
+              reqNorm.includes(f.normalizedName)
+          )
+          .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
 
-        if (!match) {
+        if (matches.length === 0) {
           missingIngredients.push({
             name: req.name,
             quantity: req.quantity,
@@ -54,58 +113,58 @@ export class RecommendationPostProcessor {
           continue;
         }
 
-        let inFridgeQtyInReqUnit = match.quantity;
+        let totalInReqUnit = 0;
         let comparable = true;
+        let anyExpiring = false;
+        const unitTotals = new Map<string, number>();
 
-        if (match.unitCode !== req.unitCode) {
-          if (this.converter.canConvert(match.unitCode, req.unitCode)) {
-            inFridgeQtyInReqUnit = this.converter.convert(
-              match.quantity,
-              match.unitCode,
-              req.unitCode
-            );
+        for (const match of matches) {
+          unitTotals.set(match.unitCode, (unitTotals.get(match.unitCode) ?? 0) + match.quantity);
+          if (match.isExpiringSoon) {
+            anyExpiring = true;
+            expiringUsed.add(match.itemName);
+          }
+
+          if (match.unitCode === req.unitCode) {
+            totalInReqUnit += match.quantity;
+          } else if (this.converter.canConvert(match.unitCode, req.unitCode)) {
+            totalInReqUnit += this.converter.convert(match.quantity, match.unitCode, req.unitCode);
           } else {
             comparable = false;
           }
         }
 
-        if (!comparable || inFridgeQtyInReqUnit >= req.quantity) {
+        const inFridgeSummary = Array.from(unitTotals.entries())
+          .map(([code, qty]) => `${Number(qty.toFixed(2))} ${code}`)
+          .join(" + ");
+
+        if (!comparable || totalInReqUnit >= req.quantity) {
           availableIngredients.push({
             name: req.name,
             required: `${req.quantity} ${req.unitCode}`,
-            inFridge: `${match.quantity} ${match.unitCode}`,
-            isExpiringSoon: match.isExpiringSoon,
+            inFridge: inFridgeSummary,
+            isExpiringSoon: anyExpiring,
           });
-          if (match.isExpiringSoon) expiringUsed.add(match.itemName);
+          ratioSum += 1;
         } else {
-          const deficit = Number((req.quantity - inFridgeQtyInReqUnit).toFixed(2));
+          const deficit = Number((req.quantity - totalInReqUnit).toFixed(2));
           availableIngredients.push({
             name: req.name,
             required: `${req.quantity} ${req.unitCode}`,
-            inFridge: `${match.quantity} ${match.unitCode}`,
-            isExpiringSoon: match.isExpiringSoon,
+            inFridge: inFridgeSummary,
+            isExpiringSoon: anyExpiring,
           });
           missingIngredients.push({
             name: req.name,
             quantity: deficit,
             unitCode: req.unitCode,
           });
-          if (match.isExpiringSoon) expiringUsed.add(match.itemName);
+          ratioSum += Math.max(0, Math.min(1, totalInReqUnit / req.quantity));
         }
       }
 
       const matchRatio =
-        s.ingredients.length > 0
-          ? Number(
-              (
-                (s.ingredients.length -
-                  missingIngredients.filter(
-                    (m) => !availableIngredients.some((a) => a.name === m.name)
-                  ).length) /
-                s.ingredients.length
-              ).toFixed(2)
-            )
-          : 0;
+        s.ingredients.length > 0 ? Number((ratioSum / s.ingredients.length).toFixed(2)) : 0;
 
       return {
         title: s.title,
@@ -126,19 +185,20 @@ export class RecommendationPostProcessor {
     suggestions: VerifiedMealSuggestion[],
     allergies: string[]
   ): VerifiedMealSuggestion[] {
-    const normalizedAllergies = allergies.map((a) => normalizeText(a)).filter((a) => a.length > 0);
+    const terms = expandAllergyTerms(allergies);
 
-    if (normalizedAllergies.length === 0) return suggestions;
+    if (terms.length === 0) return suggestions;
 
     return suggestions.filter((s) => {
       const haystacks = [
         normalizeText(s.title),
+        normalizeText(s.description),
         ...s.allergenTags.map((t) => normalizeText(t)),
         ...s.availableIngredients.map((i) => normalizeText(i.name)),
         ...s.missingIngredients.map((i) => normalizeText(i.name)),
       ];
 
-      return !normalizedAllergies.some((allergen) => haystacks.some((h) => h.includes(allergen)));
+      return !terms.some((allergen) => haystacks.some((h) => containsTerm(h, allergen)));
     });
   }
 }

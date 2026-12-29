@@ -211,14 +211,19 @@ export class FridgeService {
           ? `Vui lòng kiểm tra và đánh dấu hủy nếu không còn dùng được.`
           : `Hãy ưu tiên sử dụng "${item.itemName}" hoặc bấm Gợi ý món ăn AI để tránh lãng phí.`;
 
-      await db.insert(notifications).values({
-        householdId,
-        type,
-        title,
-        message,
-        refFridgeItemId: item.id,
-        isRead: false,
-      });
+      await db
+        .insert(notifications)
+        .values({
+          householdId,
+          type,
+          title,
+          message,
+          refFridgeItemId: item.id,
+          isRead: false,
+        })
+        .onConflictDoNothing({
+          target: [notifications.householdId, notifications.refFridgeItemId, notifications.type],
+        });
     }
   }
 }

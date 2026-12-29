@@ -1,7 +1,17 @@
 "use client";
 
-import { Check, Copy, KeyRound, UserPlus, Users } from "lucide-react";
+import { Check, Copy, KeyRound, Trash2, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +24,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
 
 interface FamilyData {
-  household: { id: string; name: string };
+  household: { id: string; name: string; ownerId: string };
   members: Array<{
     userId: string;
     fullName: string;
@@ -32,22 +42,51 @@ const roleLabelMap: Record<string, string> = {
 
 export default function FamilyPage() {
   const [data, setData] = useState<FamilyData | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [currentHouseholdRole, setCurrentHouseholdRole] = useState<string | null>(null);
+  const [currentRole, setCurrentRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [joinCode, setJoinCode] = useState("");
   const [creatingInvite, setCreatingInvite] = useState(false);
   const [joining, setJoining] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<FamilyData["members"][number] | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/family");
-      if (!res.ok) return;
-      const json = await res.json();
-      setData(json.data);
+      const [famRes, meRes] = await Promise.all([fetch("/api/family"), fetch("/api/auth/me")]);
+      if (famRes.ok) {
+        const json = await famRes.json();
+        setData(json.data);
+      }
+      if (meRes.ok) {
+        const meJson = await meRes.json();
+        setCurrentUserId(meJson.data?.userId ?? null);
+        setCurrentHouseholdRole(meJson.data?.householdRole ?? null);
+        setCurrentRole(meJson.data?.role ?? null);
+      }
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const canManageMembers = currentHouseholdRole === "owner" || currentRole === "admin";
+
+  async function confirmRemoveMember() {
+    if (!removeTarget) return;
+    const res = await fetch(`/api/family/members/${removeTarget.userId}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (res.ok) {
+      toast.success(`Đã gỡ ${removeTarget.fullName} khỏi nhóm gia đình.`);
+      setRemoveTarget(null);
+      await load();
+    } else {
+      setRemoveTarget(null);
+      toast.error(json?.error?.message ?? "Không thể gỡ thành viên.");
+    }
+  }
 
   useEffect(() => {
     load();
@@ -165,9 +204,25 @@ export default function FamilyPage() {
                         <p className="truncate text-xs text-muted-foreground">{m.email}</p>
                       </div>
                     </div>
-                    <Badge variant={m.role === "owner" ? "success" : "default"}>
-                      {roleLabelMap[m.role] ?? m.role}
-                    </Badge>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <Badge variant={m.role === "owner" ? "success" : "default"}>
+                        {roleLabelMap[m.role] ?? m.role}
+                      </Badge>
+                      {canManageMembers &&
+                        m.userId !== data?.household?.ownerId &&
+                        m.userId !== currentUserId && (
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={`Gỡ thành viên ${m.fullName}`}
+                            title="Gỡ thành viên khỏi nhóm"
+                            onClick={() => setRemoveTarget(m)}
+                            className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -264,6 +319,26 @@ export default function FamilyPage() {
           </Card>
         </div>
       </div>
+
+      {/* AlertDialog: Xác nhận gỡ thành viên */}
+      <AlertDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => !open && setRemoveTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Gỡ thành viên khỏi nhóm?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bạn chắc chắn muốn gỡ &ldquo;{removeTarget?.fullName}&rdquo; khỏi nhóm gia đình? Người
+              này sẽ không còn truy cập được tủ lạnh và danh sách chia sẻ của nhóm.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmRemoveMember}>Gỡ thành viên</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

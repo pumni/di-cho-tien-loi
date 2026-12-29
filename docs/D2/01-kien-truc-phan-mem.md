@@ -5,7 +5,7 @@
 Hệ thống sử dụng **Layered Architecture (Kiến trúc phân lớp)** triển khai theo mô hình **Client–Server (Modular Monolith)** trên **Next.js (App Router) + Bun + PostgreSQL**.
 
 ### Lý do lựa chọn (phù hợp solo developer & đúng yêu cầu môn học)
-- **Tách biệt mối quan tâm rõ ràng (Separation of Concerns):** Presentation (`app/`, `components/`), API Controller (`app/api/`), Business Logic (`modules/*/service.ts`), Data Access (`modules/*/repository.ts`), và AI Integration (`services/ai/`).
+- **Tách biệt mối quan tâm rõ ràng (Separation of Concerns):** Presentation (`app/`, `components/`), API Controller (`app/api/`), Business Logic (`modules/*/service.ts`), Data Layer (`db/schema.ts` + Drizzle ORM — tinh gọn không tạo thêm file `repository.ts` mỏng để tránh boilerplate cho solo developer), và AI Integration (`services/ai/`).
 - **Tối ưu chi phí vận hành 1 người:** Dùng chung một codebase TypeScript/Next.js với type safety xuyên suốt từ schema DB (Drizzle) đến API (Zod) và UI.
 - **Sẵn sàng mở rộng:** Các module được cô lập theo domain nên về sau có thể tách AI service hoặc thêm WebSocket worker mà không phải viết lại logic cốt lõi.
 

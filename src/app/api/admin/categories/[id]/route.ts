@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { foodCategories } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
-import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 import { normalizeText } from "@/lib/utils";
 
 const patchCategorySchema = z.object({
@@ -16,6 +16,7 @@ export async function PATCH(req: Request, context: RouteContext<"/api/admin/cate
   try {
     await requireAdmin();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã danh mục");
     const body = patchCategorySchema.parse(await req.json());
 
     const updates: Record<string, unknown> = {};
@@ -35,7 +36,7 @@ export async function PATCH(req: Request, context: RouteContext<"/api/admin/cate
     const [updated] = await db
       .update(foodCategories)
       .set(updates)
-      .where(eq(foodCategories.id, id))
+      .where(eq(foodCategories.id, validId))
       .returning();
 
     if (!updated) {
@@ -52,8 +53,12 @@ export async function DELETE(_req: Request, context: RouteContext<"/api/admin/ca
   try {
     await requireAdmin();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã danh mục");
 
-    const [deleted] = await db.delete(foodCategories).where(eq(foodCategories.id, id)).returning();
+    const [deleted] = await db
+      .delete(foodCategories)
+      .where(eq(foodCategories.id, validId))
+      .returning();
 
     if (!deleted) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh mục thực phẩm.");

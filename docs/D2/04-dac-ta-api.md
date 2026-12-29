@@ -135,8 +135,12 @@
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|:---:|---|
-| `GET/POST/PATCH/DELETE` | `/api/admin/users` | Admin | Quản lý tài khoản người dùng |
-| `GET/POST/PATCH/DELETE` | `/api/admin/categories` | Admin | Quản lý danh mục thực phẩm & gợi ý bảo quản |
-| `GET/POST/PATCH/DELETE` | `/api/admin/units` | Admin | Quản lý đơn vị tính & hệ số quy đổi |
-| `GET/POST/PATCH/DELETE` | `/api/admin/recipes` | Admin | Quản lý & kiểm duyệt công thức nền |
+| `GET/POST/PATCH/DELETE` | `/api/admin/users` | Admin | Quản lý tài khoản người dùng (`DELETE` nhận `?id=<uuid>` hoặc JSON `{ id }`) |
+| `GET/POST` | `/api/admin/categories` | Admin | Liệt kê & tạo danh mục thực phẩm chuẩn |
+| `PATCH/DELETE` | `/api/admin/categories/:id` | Admin | Sửa & xóa danh mục thực phẩm |
+| `GET/POST` | `/api/admin/units` | Admin | Liệt kê đơn vị tính, quy tắc quy đổi & tạo đơn vị mới |
+| `PATCH/DELETE` | `/api/admin/units/:id` | Admin | Sửa & xóa đơn vị tính |
+| `GET/POST/PATCH/DELETE` | `/api/recipes` & `/api/recipes/:id` | Auth / Admin | CRUD công thức; riêng `admin` xem được cả công thức chờ duyệt và cập nhật `isApproved` |
 | `GET` | `/api/admin/metrics` | Admin | Thống kê vận hành (tổng user, bản ghi kho, lượt gọi AI / fallback) |
+
+> *Ghi chú đồng bộ:* Ngoài `POST /api/meal-plans/entries/:entryId/cook`, API hỗ trợ thêm `GET /api/meal-plans/entries/:entryId/cook` để xem trước danh sách lô nguyên liệu sẽ trừ theo thứ tự **FIFO (`expiryDate ASC`)** và tỷ lệ khẩu phần trước khi người dùng xác nhận. Toàn bộ tham số `[id]` đều được kiểm tra UUID và map mã lỗi PostgreSQL (`22P02` → `400`, `23505`/`23503` → `409`).

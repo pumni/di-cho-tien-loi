@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { shoppingListItems, shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
-import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 
 const addItemSchema = z.object({
   itemName: z.string().min(1).max(140),
@@ -17,6 +17,7 @@ export async function POST(req: Request, context: RouteContext<"/api/shopping-li
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã danh sách mua sắm");
     const body = addItemSchema.parse(await req.json());
 
     const [list] = await db
@@ -26,7 +27,7 @@ export async function POST(req: Request, context: RouteContext<"/api/shopping-li
         createdBy: shoppingLists.createdBy,
       })
       .from(shoppingLists)
-      .where(and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId)))
+      .where(and(eq(shoppingLists.id, validId), eq(shoppingLists.householdId, auth.householdId)))
       .limit(1);
 
     if (!list) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
@@ -37,7 +38,7 @@ export async function POST(req: Request, context: RouteContext<"/api/shopping-li
     const [created] = await db
       .insert(shoppingListItems)
       .values({
-        listId: id,
+        listId: validId,
         itemName: body.itemName.trim(),
         categoryId: body.categoryId,
         quantity: String(body.quantity),

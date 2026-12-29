@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { householdMembers, shoppingListItems, shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
-import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 
 const patchItemSchema = z.object({
   isPurchased: z.boolean().optional(),
@@ -36,7 +36,9 @@ export async function PATCH(
   try {
     const auth = await requireHousehold();
     const { id, itemId } = await context.params;
-    await assertListOwnership(id, auth.householdId, auth.userId);
+    const validListId = parseUuid(id, "Mã danh sách mua sắm");
+    const validItemId = parseUuid(itemId, "Mã mặt hàng");
+    await assertListOwnership(validListId, auth.householdId, auth.userId);
     const body = patchItemSchema.parse(await req.json());
 
     const updates: Record<string, unknown> = {};
@@ -77,7 +79,7 @@ export async function PATCH(
     const [updated] = await db
       .update(shoppingListItems)
       .set(updates)
-      .where(and(eq(shoppingListItems.id, itemId), eq(shoppingListItems.listId, id)))
+      .where(and(eq(shoppingListItems.id, validItemId), eq(shoppingListItems.listId, validListId)))
       .returning();
 
     if (!updated) throw new AppError(404, "NOT_FOUND", "Không tìm thấy mặt hàng.");
@@ -94,11 +96,13 @@ export async function DELETE(
   try {
     const auth = await requireHousehold();
     const { id, itemId } = await context.params;
-    await assertListOwnership(id, auth.householdId, auth.userId);
+    const validListId = parseUuid(id, "Mã danh sách mua sắm");
+    const validItemId = parseUuid(itemId, "Mã mặt hàng");
+    await assertListOwnership(validListId, auth.householdId, auth.userId);
 
     const [deleted] = await db
       .delete(shoppingListItems)
-      .where(and(eq(shoppingListItems.id, itemId), eq(shoppingListItems.listId, id)))
+      .where(and(eq(shoppingListItems.id, validItemId), eq(shoppingListItems.listId, validListId)))
       .returning();
 
     if (!deleted) throw new AppError(404, "NOT_FOUND", "Không tìm thấy mặt hàng.");

@@ -32,9 +32,9 @@ flowchart LR
 |---|---|---|
 | `/login`, `/register` | Public | Đăng nhập, đăng ký tài khoản |
 | `/dashboard` | Owner, Member | Tổng quan: cảnh báo hết hạn, tiến độ mua sắm, bữa ăn hôm nay, lối tắt gợi ý AI |
-| `/shopping` & `/shopping/[id]` | Owner, Member | Danh sách mua sắm theo danh mục, chia sẻ nhóm, tick đã mua, chuyển vào tủ lạnh |
-| `/fridge` | Owner, Member | Quản lý tồn kho, tìm kiếm/lọc, gợi ý bảo quản, ghi nhận dùng/bỏ đi |
-| `/recipes` & `/recipes/[id]` | Owner, Member | Kho công thức, tìm theo nguyên liệu có sẵn, yêu thích |
+| `/shopping` | Owner, Member | Master-detail danh sách mua sắm theo danh mục, chia sẻ nhóm, phân công người mua, tick đã mua, chuyển vào tủ lạnh |
+| `/fridge` | Owner, Member | Quản lý tồn kho, tìm kiếm/lọc (tên, danh mục, vị trí, hạn dùng), gợi ý bảo quản, sửa/xóa nhầm, ghi nhận dùng (có quy đổi đơn vị) / bỏ đi |
+| `/recipes` | Owner, Member | Kho công thức, tìm theo nguyên liệu có sẵn, yêu thích, xem chi tiết bằng `Sheet`, CRUD & duyệt công thức |
 | `/meal-plan` | Owner, Member | Lịch thực đơn ngày/tuần, tính nguyên liệu thiếu, đánh dấu đã nấu |
 | `/ai-suggest` | Owner, Member | Cấu hình ràng buộc & nhận gợi ý AI (kèm trạng thái Gemini / Fallback) |
 | `/reports` | Owner, Member | Biểu đồ đã mua, tiêu thụ, lãng phí (Recharts) |

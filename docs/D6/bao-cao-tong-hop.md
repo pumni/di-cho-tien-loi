@@ -36,11 +36,9 @@ Xem chi tiết đầy đủ tại [bao-cao-ai-feature.md](./bao-cao-ai-feature.m
   - Báo cáo hiện thống kê theo số lượt giao dịch (có thể mở rộng quy đổi tổng khối lượng).
   - Phần bonus chưa triển khai: OCR/vision hóa đơn và dự đoán mức tiêu thụ.
 
-## 5. Báo cáo đóng góp cá nhân (mẫu đối chiếu Git)
-> Cập nhật theo dữ liệu `git shortlog -sn` và bảng công việc thực tế của nhóm trước khi nộp.
+## 5. Báo cáo đóng góp cá nhân (đối chiếu Git)
+Dự án được thực hiện bởi **01 thành viên (Solo Developer)**, khớp với phạm vi tại [00-tong-quan-du-an.md](../D1/00-tong-quan-du-an.md) và dữ liệu `git shortlog -sn HEAD`:
 
-| Thành viên | Vai trò | Hạng mục phụ trách | Số commit / PR | Tự đánh giá |
-|---|---|---|:---:|---|
-| Thành viên 1 | *(điền)* | *(D1/D2, Backend, ...)* | *(điền)* | *(điền)* |
-| Thành viên 2 | *(điền)* | *(Frontend, AI, ...)* | *(điền)* | *(điền)* |
-| Thành viên 3 | *(điền)* | *(Testing, Docs, ...)* | *(điền)* | *(điền)* |
+| Thành viên | Vai trò | Hạng mục phụ trách | Nhánh Git | Tự đánh giá |
+|---|---|---|---|---|
+| `pumi` (Solo Developer) | Fullstack / AI / QA / Docs | Toàn bộ D1–D6: đặc tả & thiết kế hệ thống, CSDL 3NF, REST API, UI responsive, tích hợp Gemini AI & Fallback, kiểm thử tự động & tài liệu | `main`, `feat/audit-and-completion` | Hoàn thành đầy đủ phạm vi MVP bắt buộc theo đề bài |

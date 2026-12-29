@@ -23,3 +23,12 @@ export const env = envSchema.parse({
   GEMINI_TIMEOUT_MS: process.env.GEMINI_TIMEOUT_MS,
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
 });
+
+if (
+  process.env.NODE_ENV === "production" &&
+  env.AUTH_SECRET === "dev-only-insecure-secret-change-me-in-production"
+) {
+  console.warn(
+    "[ENV_WARNING] AUTH_SECRET đang dùng giá trị mặc định không an toàn. Hãy cấu hình biến môi trường AUTH_SECRET >= 32 ký tự trong production."
+  );
+}

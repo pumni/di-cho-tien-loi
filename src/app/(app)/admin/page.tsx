@@ -2,12 +2,15 @@
 
 import {
   BookOpen,
+  CheckCircle2,
   FolderOpen,
   Pencil,
   Plus,
   Refrigerator,
+  Ruler,
   Sparkles,
   Trash2,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -45,6 +48,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 
@@ -67,19 +71,59 @@ interface Category {
   storageTip: string;
   defaultShelfLifeDays: number;
 }
+interface UnitItem {
+  id: string;
+  code: string;
+  label: string;
+  dimension: "mass" | "volume" | "count";
+}
+interface UnitConversionItem {
+  fromUnitId: string;
+  toUnitId: string;
+  fromCode: string;
+  toCode: string;
+  factor: number;
+}
+interface AdminRecipe {
+  id: string;
+  title: string;
+  description: string;
+  prepMinutes: number;
+  isApproved: boolean;
+  isSystem: boolean;
+}
+
+const dimensionLabel: Record<string, string> = {
+  mass: "Khối lượng",
+  volume: "Thể tích",
+  count: "Đếm",
+};
 
 export default function AdminPage() {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [units, setUnits] = useState<UnitItem[]>([]);
+  const [conversions, setConversions] = useState<UnitConversionItem[]>([]);
+  const [recipes, setRecipes] = useState<AdminRecipe[]>([]);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  // User Create / Delete
+  const [createUserOpen, setCreateUserOpen] = useState(false);
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [newUserRole, setNewUserRole] = useState<"owner" | "member" | "admin">("owner");
+  const [creatingUser, setCreatingUser] = useState(false);
+  const [deleteUserTarget, setDeleteUserTarget] = useState<AdminUser | null>(null);
+
+  // Category Create / Edit / Delete
   const [catName, setCatName] = useState("");
   const [catTip, setCatTip] = useState("");
   const [catDays, setCatDays] = useState("7");
   const [creatingCat, setCreatingCat] = useState(false);
-
   const [editCat, setEditCat] = useState<Category | null>(null);
   const [editName, setEditName] = useState("");
   const [editTip, setEditTip] = useState("");
@@ -87,21 +131,45 @@ export default function AdminPage() {
   const [savingCat, setSavingCat] = useState(false);
   const [deleteCat, setDeleteCat] = useState<Category | null>(null);
 
+  // Unit Create / Delete
+  const [unitCode, setUnitCode] = useState("");
+  const [unitLabel, setUnitLabel] = useState("");
+  const [unitDimension, setUnitDimension] = useState<"mass" | "volume" | "count">("count");
+  const [creatingUnit, setCreatingUnit] = useState(false);
+  const [deleteUnitTarget, setDeleteUnitTarget] = useState<UnitItem | null>(null);
+
+  // Recipe Delete
+  const [deleteRecipeTarget, setDeleteRecipeTarget] = useState<AdminRecipe | null>(null);
+
   const load = useCallback(async () => {
     try {
-      const [mRes, uRes, cRes] = await Promise.all([
+      const [mRes, uRes, cRes, unitRes, rRes, meRes] = await Promise.all([
         fetch("/api/admin/metrics"),
         fetch("/api/admin/users"),
         fetch("/api/admin/categories"),
+        fetch("/api/admin/units"),
+        fetch("/api/recipes"),
+        fetch("/api/auth/me"),
       ]);
       if (mRes.status === 403 || uRes.status === 403) {
         setError("Bạn không có quyền truy cập trang quản trị (cần vai trò quản trị viên).");
         return;
       }
-      const [mJson, uJson, cJson] = await Promise.all([mRes.json(), uRes.json(), cRes.json()]);
+      const [mJson, uJson, cJson, unitJson, rJson, meJson] = await Promise.all([
+        mRes.json(),
+        uRes.json(),
+        cRes.json(),
+        unitRes.json(),
+        rRes.json(),
+        meRes.json(),
+      ]);
       setMetrics(mJson.data);
-      setUsers(uJson.data);
+      setUsers(uJson.data ?? []);
       setCategories(cJson.data ?? []);
+      setUnits(unitJson.data?.units ?? []);
+      setConversions(unitJson.data?.conversions ?? []);
+      setRecipes(rJson.data ?? []);
+      setCurrentUserId(meJson.data?.userId ?? null);
     } catch {
       setError("Không thể tải dữ liệu quản trị.");
     } finally {
@@ -112,6 +180,37 @@ export default function AdminPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  async function createUser(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingUser(true);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: newUserName.trim(),
+          email: newUserEmail.trim(),
+          password: newUserPassword,
+          role: newUserRole,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        toast.success("Đã tạo tài khoản người dùng mới.");
+        setCreateUserOpen(false);
+        setNewUserName("");
+        setNewUserEmail("");
+        setNewUserPassword("");
+        setNewUserRole("owner");
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể tạo tài khoản.");
+      }
+    } finally {
+      setCreatingUser(false);
+    }
+  }
 
   async function updateUser(
     id: string,
@@ -128,6 +227,22 @@ export default function AdminPage() {
       await load();
     } else {
       toast.error(json?.error?.message ?? "Không thể cập nhật tài khoản.");
+    }
+  }
+
+  async function confirmDeleteUser() {
+    if (!deleteUserTarget) return;
+    const res = await fetch(`/api/admin/users?id=${encodeURIComponent(deleteUserTarget.id)}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (res.ok) {
+      toast.success(`Đã xóa tài khoản ${deleteUserTarget.email}.`);
+      setDeleteUserTarget(null);
+      await load();
+    } else {
+      setDeleteUserTarget(null);
+      toast.error(json?.error?.message ?? "Không thể xóa tài khoản.");
     }
   }
 
@@ -211,15 +326,98 @@ export default function AdminPage() {
     }
   }
 
+  async function createUnit(e: React.FormEvent) {
+    e.preventDefault();
+    setCreatingUnit(true);
+    try {
+      const res = await fetch("/api/admin/units", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          code: unitCode,
+          label: unitLabel,
+          dimension: unitDimension,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setUnitCode("");
+        setUnitLabel("");
+        setUnitDimension("count");
+        toast.success("Đã thêm đơn vị tính mới.");
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể thêm đơn vị tính.");
+      }
+    } finally {
+      setCreatingUnit(false);
+    }
+  }
+
+  async function confirmDeleteUnit() {
+    if (!deleteUnitTarget) return;
+    const res = await fetch(`/api/admin/units/${deleteUnitTarget.id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setDeleteUnitTarget(null);
+      toast.success(`Đã xóa đơn vị "${deleteUnitTarget.label}".`);
+      await load();
+    } else {
+      setDeleteUnitTarget(null);
+      toast.error(
+        json?.error?.message ?? "Không thể xóa đơn vị (đang được thực phẩm hoặc công thức dùng)."
+      );
+    }
+  }
+
+  async function toggleRecipeApproval(recipe: AdminRecipe) {
+    const res = await fetch(`/api/recipes/${recipe.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isApproved: !recipe.isApproved }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      toast.success(
+        !recipe.isApproved
+          ? `Đã duyệt công thức "${recipe.title}".`
+          : `Đã gỡ duyệt công thức "${recipe.title}".`
+      );
+      await load();
+    } else {
+      toast.error(json?.error?.message ?? "Không thể cập nhật trạng thái duyệt.");
+    }
+  }
+
+  async function confirmDeleteRecipe() {
+    if (!deleteRecipeTarget) return;
+    const res = await fetch(`/api/recipes/${deleteRecipeTarget.id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setDeleteRecipeTarget(null);
+      toast.success(`Đã xóa công thức "${deleteRecipeTarget.title}".`);
+      await load();
+    } else {
+      setDeleteRecipeTarget(null);
+      toast.error(json?.error?.message ?? "Không thể xóa công thức.");
+    }
+  }
+
   if (error) {
     return <Alert variant="danger">{error}</Alert>;
   }
+
+  const pendingRecipesCount = recipes.filter((r) => !r.isApproved).length;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Quản trị hệ thống"
-        description="Quản lý tài khoản, danh mục thực phẩm chuẩn và giám sát thống kê AI (Gemini / Cache / Fallback)."
+        description="Quản lý tài khoản, danh mục thực phẩm, đơn vị tính, kiểm duyệt công thức và giám sát thống kê AI."
       />
 
       {/* Metrics */}
@@ -263,7 +461,7 @@ export default function AdminPage() {
         <Card>
           <CardHeader className="flex-row items-start justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Công thức nền
+              Công thức ({pendingRecipesCount} chờ duyệt)
             </CardTitle>
             <span className="flex size-8 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
               <BookOpen className="size-4" />
@@ -298,197 +496,490 @@ export default function AdminPage() {
         </Card>
       </div>
 
-      {/* User Management */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Quản lý tài khoản</CardTitle>
-          <CardDescription>
-            Phân quyền vai trò hoặc tạm khóa / mở khóa tài khoản người dùng.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="overflow-x-auto">
-          {loading ? (
-            <div className="space-y-2.5">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-12 w-full rounded-xl" />
-              ))}
-            </div>
-          ) : (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-border-subtle text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                  <th className="py-2.5 pr-4">Người dùng</th>
-                  <th className="py-2.5 pr-4">Email</th>
-                  <th className="py-2.5 pr-4">Vai trò</th>
-                  <th className="py-2.5 pr-4">Trạng thái</th>
-                  <th className="py-2.5 text-right">Thao tác</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {users.map((u) => (
-                  <tr key={u.id} className="transition-colors hover:bg-surface-sunken/35">
-                    <td className="py-3 pr-4">
-                      <div className="flex items-center gap-2.5">
-                        <Avatar
-                          name={u.fullName}
-                          size="sm"
-                          tone={u.role === "admin" ? "warm" : "primary"}
-                        />
-                        <span className="font-semibold whitespace-nowrap text-foreground">
-                          {u.fullName}
-                        </span>
+      <Tabs defaultValue="users">
+        <TabsList>
+          <TabsTrigger value="users">
+            <Users className="size-4" />
+            Tài khoản
+          </TabsTrigger>
+          <TabsTrigger value="categories">
+            <FolderOpen className="size-4" />
+            Danh mục
+          </TabsTrigger>
+          <TabsTrigger value="units">
+            <Ruler className="size-4" />
+            Đơn vị tính
+          </TabsTrigger>
+          <TabsTrigger value="recipes">
+            <BookOpen className="size-4" />
+            Công thức
+            {pendingRecipesCount > 0 && (
+              <Badge variant="warning" className="ml-1 px-1.5 py-0 text-[10px] tabular-nums">
+                {pendingRecipesCount}
+              </Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+
+        {/* Tab: Users */}
+        <TabsContent value="users" className="mt-4">
+          <Card>
+            <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>Quản lý tài khoản</CardTitle>
+                <CardDescription>
+                  Tạo mới, phân quyền vai trò, tạm khóa / mở khóa hoặc xóa tài khoản người dùng.
+                </CardDescription>
+              </div>
+              <Button size="sm" onClick={() => setCreateUserOpen(true)}>
+                <UserPlus className="size-4" />
+                Tạo tài khoản
+              </Button>
+            </CardHeader>
+            <CardContent className="overflow-x-auto">
+              {loading ? (
+                <div className="space-y-2.5">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-12 w-full rounded-xl" />
+                  ))}
+                </div>
+              ) : (
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-border-subtle text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      <th className="py-2.5 pr-4">Người dùng</th>
+                      <th className="py-2.5 pr-4">Email</th>
+                      <th className="py-2.5 pr-4">Vai trò</th>
+                      <th className="py-2.5 pr-4">Trạng thái</th>
+                      <th className="py-2.5 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle">
+                    {users.map((u) => (
+                      <tr key={u.id} className="transition-colors hover:bg-surface-sunken/35">
+                        <td className="py-3 pr-4">
+                          <div className="flex items-center gap-2.5">
+                            <Avatar
+                              name={u.fullName}
+                              size="sm"
+                              tone={u.role === "admin" ? "warm" : "primary"}
+                            />
+                            <span className="font-semibold whitespace-nowrap text-foreground">
+                              {u.fullName}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4 text-muted-foreground">{u.email}</td>
+                        <td className="py-3 pr-4">
+                          <Select
+                            value={u.role}
+                            items={{
+                              owner: "Chủ hộ",
+                              member: "Thành viên",
+                              admin: "Quản trị viên",
+                            }}
+                            onValueChange={(val) => {
+                              if (!val) return;
+                              updateUser(u.id, {
+                                role: val as "owner" | "member" | "admin",
+                              });
+                            }}
+                          >
+                            <SelectTrigger
+                              uiSize="sm"
+                              className="w-36"
+                              aria-label={`Vai trò của ${u.fullName}`}
+                            >
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="owner">Chủ hộ</SelectItem>
+                              <SelectItem value="member">Thành viên</SelectItem>
+                              <SelectItem value="admin">Quản trị viên</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <Badge variant={u.isActive ? "success" : "danger"}>
+                            {u.isActive ? "Hoạt động" : "Đã khóa"}
+                          </Badge>
+                        </td>
+                        <td className="py-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant={u.isActive ? "outline" : "secondary"}
+                              onClick={() => updateUser(u.id, { isActive: !u.isActive })}
+                            >
+                              {u.isActive ? "Khóa" : "Mở khóa"}
+                            </Button>
+                            {u.id !== currentUserId && (
+                              <Button
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={`Xóa tài khoản ${u.email}`}
+                                onClick={() => setDeleteUserTarget(u)}
+                                className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                              >
+                                <Trash2 className="size-4" />
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Tab: Categories */}
+        <TabsContent value="categories" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Quản lý danh mục thực phẩm chuẩn</CardTitle>
+              <CardDescription>
+                Cấu hình mẹo bảo quản và số ngày hạn dùng gợi ý cho từng nhóm hàng.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form
+                onSubmit={createCategory}
+                className="grid grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3 sm:grid-cols-12"
+              >
+                <Input
+                  className="sm:col-span-3"
+                  aria-label="Tên danh mục mới"
+                  placeholder="Tên danh mục..."
+                  required
+                  value={catName}
+                  onChange={(e) => setCatName(e.target.value)}
+                />
+                <Input
+                  className="sm:col-span-5"
+                  aria-label="Gợi ý bảo quản tối ưu"
+                  placeholder="Gợi ý bảo quản tối ưu..."
+                  required
+                  value={catTip}
+                  onChange={(e) => setCatTip(e.target.value)}
+                />
+                <Input
+                  className="sm:col-span-2"
+                  aria-label="Hạn dùng mặc định (ngày)"
+                  type="number"
+                  min={1}
+                  max={365}
+                  required
+                  value={catDays}
+                  onChange={(e) => setCatDays(e.target.value)}
+                  title="Hạn dùng mặc định (ngày)"
+                />
+                <Button type="submit" className="sm:col-span-2" disabled={creatingCat}>
+                  <Plus className="size-4" />
+                  Thêm
+                </Button>
+              </form>
+
+              {loading ? (
+                <div className="space-y-2">
+                  {[1, 2, 3].map((i) => (
+                    <Skeleton key={i} className="h-14 w-full rounded-xl" />
+                  ))}
+                </div>
+              ) : categories.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={FolderOpen}
+                  title="Chưa có danh mục nào"
+                  description="Thêm danh mục đầu tiên để phân loại thực phẩm."
+                />
+              ) : (
+                <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
+                  {categories.map((c) => (
+                    <li
+                      key={c.id}
+                      className="flex flex-col gap-2 bg-card px-4 py-3 transition-colors hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-foreground">{c.name}</p>
+                        <p className="text-xs leading-relaxed text-muted-foreground">
+                          {c.storageTip}
+                        </p>
                       </div>
-                    </td>
-                    <td className="py-3 pr-4 text-muted-foreground">{u.email}</td>
-                    <td className="py-3 pr-4">
-                      <Select
-                        value={u.role}
-                        items={{
-                          owner: "Chủ hộ",
-                          member: "Thành viên",
-                          admin: "Quản trị viên",
-                        }}
-                        onValueChange={(val) => {
-                          if (!val) return;
-                          updateUser(u.id, {
-                            role: val as "owner" | "member" | "admin",
-                          });
-                        }}
-                      >
-                        <SelectTrigger
-                          uiSize="sm"
-                          className="w-36"
-                          aria-label={`Vai trò của ${u.fullName}`}
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Badge variant="muted" className="tabular-nums">
+                          Mặc định {c.defaultShelfLifeDays} ngày
+                        </Badge>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Sửa danh mục ${c.name}`}
+                          onClick={() => openEditCategory(c)}
                         >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="owner">Chủ hộ</SelectItem>
-                          <SelectItem value="member">Thành viên</SelectItem>
-                          <SelectItem value="admin">Quản trị viên</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </td>
-                    <td className="py-3 pr-4">
-                      <Badge variant={u.isActive ? "success" : "danger"}>
-                        {u.isActive ? "Hoạt động" : "Đã khóa"}
-                      </Badge>
-                    </td>
-                    <td className="py-3 text-right">
-                      <Button
-                        size="sm"
-                        variant={u.isActive ? "outline" : "secondary"}
-                        onClick={() => updateUser(u.id, { isActive: !u.isActive })}
-                      >
-                        {u.isActive ? "Khóa" : "Mở khóa"}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </CardContent>
-      </Card>
+                          <Pencil className="size-4 text-muted-foreground" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={`Xóa danh mục ${c.name}`}
+                          onClick={() => setDeleteCat(c)}
+                          className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-      {/* Category Management */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Quản lý danh mục thực phẩm chuẩn</CardTitle>
-          <CardDescription>
-            Cấu hình mẹo bảo quản và số ngày hạn dùng gợi ý cho từng nhóm hàng.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form
-            onSubmit={createCategory}
-            className="grid grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3 sm:grid-cols-12"
-          >
-            <Input
-              className="sm:col-span-3"
-              aria-label="Tên danh mục mới"
-              placeholder="Tên danh mục..."
-              required
-              value={catName}
-              onChange={(e) => setCatName(e.target.value)}
-            />
-            <Input
-              className="sm:col-span-5"
-              aria-label="Gợi ý bảo quản tối ưu"
-              placeholder="Gợi ý bảo quản tối ưu..."
-              required
-              value={catTip}
-              onChange={(e) => setCatTip(e.target.value)}
-            />
-            <Input
-              className="sm:col-span-2"
-              aria-label="Hạn dùng mặc định (ngày)"
-              type="number"
-              min={1}
-              max={365}
-              required
-              value={catDays}
-              onChange={(e) => setCatDays(e.target.value)}
-              title="Hạn dùng mặc định (ngày)"
-            />
-            <Button type="submit" className="sm:col-span-2" disabled={creatingCat}>
-              <Plus className="size-4" />
-              Thêm
-            </Button>
-          </form>
-
-          {loading ? (
-            <div className="space-y-2">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-14 w-full rounded-xl" />
-              ))}
-            </div>
-          ) : categories.length === 0 ? (
-            <EmptyState
-              compact
-              icon={FolderOpen}
-              title="Chưa có danh mục nào"
-              description="Thêm danh mục đầu tiên để phân loại thực phẩm."
-            />
-          ) : (
-            <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
-              {categories.map((c) => (
-                <li
-                  key={c.id}
-                  className="flex flex-col gap-2 bg-card px-4 py-3 transition-colors hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between"
+        {/* Tab: Units */}
+        <TabsContent value="units" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Quản lý đơn vị tính & quy đổi</CardTitle>
+              <CardDescription>
+                Các đơn vị chuẩn dùng cho tủ lạnh, danh sách mua sắm và công thức nấu ăn.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <form
+                onSubmit={createUnit}
+                className="grid grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3 sm:grid-cols-12"
+              >
+                <Input
+                  className="sm:col-span-3"
+                  aria-label="Mã đơn vị"
+                  placeholder="Mã (vd: chai)"
+                  required
+                  value={unitCode}
+                  onChange={(e) => setUnitCode(e.target.value)}
+                />
+                <Input
+                  className="sm:col-span-4"
+                  aria-label="Nhãn hiển thị"
+                  placeholder="Nhãn hiển thị (vd: chai)"
+                  required
+                  value={unitLabel}
+                  onChange={(e) => setUnitLabel(e.target.value)}
+                />
+                <Select
+                  value={unitDimension}
+                  items={{
+                    mass: "Khối lượng",
+                    volume: "Thể tích",
+                    count: "Đếm",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setUnitDimension(val as "mass" | "volume" | "count");
+                  }}
                 >
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-foreground">{c.name}</p>
-                    <p className="text-xs leading-relaxed text-muted-foreground">{c.storageTip}</p>
+                  <SelectTrigger className="sm:col-span-3" aria-label="Nhóm đo lường">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mass">Khối lượng</SelectItem>
+                    <SelectItem value="volume">Thể tích</SelectItem>
+                    <SelectItem value="count">Đếm</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button type="submit" className="sm:col-span-2" disabled={creatingUnit}>
+                  <Plus className="size-4" />
+                  Thêm
+                </Button>
+              </form>
+
+              <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
+                {units.map((u) => (
+                  <li
+                    key={u.id}
+                    className="flex items-center justify-between gap-3 bg-card px-4 py-3 hover:bg-surface-sunken/35"
+                  >
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-lg bg-surface-sunken px-2 py-0.5 font-mono text-xs font-semibold text-foreground">
+                        {u.code}
+                      </span>
+                      <span className="text-sm font-medium text-foreground">{u.label}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="muted">{dimensionLabel[u.dimension] ?? u.dimension}</Badge>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Xóa đơn vị ${u.label}`}
+                        onClick={() => setDeleteUnitTarget(u)}
+                        className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+
+              {conversions.length > 0 && (
+                <div className="space-y-2 pt-2">
+                  <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                    Quy tắc quy đổi hiện có
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {conversions.map((c) => (
+                      <Badge
+                        key={`${c.fromUnitId}-${c.toUnitId}`}
+                        variant="default"
+                        className="tabular-nums"
+                      >
+                        1 {c.fromCode} = {c.factor} {c.toCode}
+                      </Badge>
+                    ))}
                   </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Badge variant="muted" className="tabular-nums">
-                      Mặc định {c.defaultShelfLifeDays} ngày
-                    </Badge>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Sửa danh mục ${c.name}`}
-                      onClick={() => openEditCategory(c)}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Tab: Recipes Moderation */}
+        <TabsContent value="recipes" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Kiểm duyệt công thức nấu ăn</CardTitle>
+              <CardDescription>
+                Duyệt hoặc gỡ duyệt các công thức do người dùng đóng góp (và từ gợi ý AI).
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {recipes.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={BookOpen}
+                  title="Chưa có công thức nào"
+                  description="Các công thức hệ thống và đóng góp sẽ xuất hiện tại đây."
+                />
+              ) : (
+                <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
+                  {recipes.map((r) => (
+                    <li
+                      key={r.id}
+                      className="flex flex-col gap-2 bg-card px-4 py-3 hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <Pencil className="size-4 text-muted-foreground" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={`Xóa danh mục ${c.name}`}
-                      onClick={() => setDeleteCat(c)}
-                      className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
-                    >
-                      <Trash2 className="size-4" />
-                    </Button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-sm font-semibold text-foreground">{r.title}</p>
+                          <Badge variant={r.isApproved ? "success" : "warning"}>
+                            {r.isApproved ? "Đã duyệt" : "Chờ duyệt"}
+                          </Badge>
+                          {r.isSystem && <Badge variant="muted">Hệ thống</Badge>}
+                        </div>
+                        <p className="line-clamp-1 text-xs text-muted-foreground">
+                          {r.description} · {r.prepMinutes} phút
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Button size="sm" variant="outline" onClick={() => toggleRecipeApproval(r)}>
+                          <CheckCircle2 className="size-4" />
+                          {r.isApproved ? "Gỡ duyệt" : "Duyệt"}
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Xóa công thức ${r.title}`}
+                          onClick={() => setDeleteRecipeTarget(r)}
+                          className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+
+      {/* Dialog: Tạo tài khoản */}
+      <Dialog open={createUserOpen} onOpenChange={setCreateUserOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Tạo tài khoản mới</DialogTitle>
+            <DialogDescription>
+              Mật khẩu sẽ được băm bằng bcrypt trước khi lưu vào cơ sở dữ liệu.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={createUser} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-user-name">Họ và tên</Label>
+              <Input
+                id="admin-user-name"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="admin-user-email">Email</Label>
+              <Input
+                id="admin-user-email"
+                type="email"
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-user-pw">Mật khẩu (≥ 8 ký tự)</Label>
+                <Input
+                  id="admin-user-pw"
+                  type="password"
+                  minLength={8}
+                  value={newUserPassword}
+                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="admin-user-role">Vai trò</Label>
+                <Select
+                  value={newUserRole}
+                  items={{
+                    owner: "Chủ hộ",
+                    member: "Thành viên",
+                    admin: "Quản trị viên",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setNewUserRole(val as "owner" | "member" | "admin");
+                  }}
+                >
+                  <SelectTrigger id="admin-user-role">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="owner">Chủ hộ</SelectItem>
+                    <SelectItem value="member">Thành viên</SelectItem>
+                    <SelectItem value="admin">Quản trị viên</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setCreateUserOpen(false)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={creatingUser}>
+                {creatingUser ? "Đang tạo..." : "Tạo tài khoản"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* Dialog: Sửa danh mục */}
       <Dialog open={editCat !== null} onOpenChange={(open) => !open && setEditCat(null)}>
@@ -542,6 +1033,26 @@ export default function AdminPage() {
         </DialogContent>
       </Dialog>
 
+      {/* AlertDialog: Xóa tài khoản */}
+      <AlertDialog
+        open={deleteUserTarget !== null}
+        onOpenChange={(open) => !open && setDeleteUserTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa tài khoản người dùng?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bạn chắc chắn muốn xóa tài khoản &ldquo;{deleteUserTarget?.email}&rdquo;? Hành động
+              này không thể hoàn tác.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteUser}>Xóa tài khoản</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* AlertDialog: Xác nhận xóa danh mục */}
       <AlertDialog open={deleteCat !== null} onOpenChange={(open) => !open && setDeleteCat(null)}>
         <AlertDialogContent>
@@ -555,6 +1066,45 @@ export default function AdminPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Hủy</AlertDialogCancel>
             <AlertDialogAction onClick={confirmDeleteCategory}>Xóa danh mục</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* AlertDialog: Xác nhận xóa đơn vị tính */}
+      <AlertDialog
+        open={deleteUnitTarget !== null}
+        onOpenChange={(open) => !open && setDeleteUnitTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa đơn vị tính?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bạn chắc chắn muốn xóa đơn vị &ldquo;{deleteUnitTarget?.label}&rdquo;? Thao tác sẽ bị
+              từ chối nếu đơn vị đang được tham chiếu.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteUnit}>Xóa đơn vị</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* AlertDialog: Xác nhận xóa công thức */}
+      <AlertDialog
+        open={deleteRecipeTarget !== null}
+        onOpenChange={(open) => !open && setDeleteRecipeTarget(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa công thức nấu ăn?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Bạn chắc chắn muốn xóa công thức &ldquo;{deleteRecipeTarget?.title}&rdquo;?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteRecipe}>Xóa công thức</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
-import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 import { shoppingService } from "@/modules/shopping/service";
 
 const patchSchema = z.object({
@@ -16,7 +16,8 @@ export async function GET(_req: Request, context: RouteContext<"/api/shopping-li
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
-    const detail = await shoppingService.getListDetail(id, auth.householdId, auth.userId);
+    const validId = parseUuid(id, "Mã danh sách mua sắm");
+    const detail = await shoppingService.getListDetail(validId, auth.householdId, auth.userId);
     return jsonOk(detail);
   } catch (err) {
     return handleApiError(err);
@@ -27,18 +28,32 @@ export async function PATCH(req: Request, context: RouteContext<"/api/shopping-l
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã danh sách mua sắm");
     const body = patchSchema.parse(await req.json());
 
     if (Object.keys(body).length === 0) {
       throw new AppError(400, "EMPTY_UPDATE", "Không có thông tin nào để cập nhật.");
     }
 
-    await shoppingService.getListDetail(id, auth.householdId, auth.userId);
+    const detail = await shoppingService.getListDetail(validId, auth.householdId, auth.userId);
+
+    if (
+      body.isShared !== undefined &&
+      detail.createdBy !== auth.userId &&
+      auth.householdRole !== "owner" &&
+      auth.role !== "admin"
+    ) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "Chỉ người tạo danh sách hoặc chủ hộ mới có thể thay đổi chế độ chia sẻ."
+      );
+    }
 
     const [updated] = await db
       .update(shoppingLists)
       .set(body)
-      .where(and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId)))
+      .where(and(eq(shoppingLists.id, validId), eq(shoppingLists.householdId, auth.householdId)))
       .returning();
 
     if (!updated) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
@@ -52,12 +67,25 @@ export async function DELETE(_req: Request, context: RouteContext<"/api/shopping
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã danh sách mua sắm");
 
-    await shoppingService.getListDetail(id, auth.householdId, auth.userId);
+    const detail = await shoppingService.getListDetail(validId, auth.householdId, auth.userId);
+
+    if (
+      detail.createdBy !== auth.userId &&
+      auth.householdRole !== "owner" &&
+      auth.role !== "admin"
+    ) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "Chỉ người tạo danh sách hoặc chủ hộ mới có thể xóa danh sách này."
+      );
+    }
 
     const [deleted] = await db
       .delete(shoppingLists)
-      .where(and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId)))
+      .where(and(eq(shoppingLists.id, validId), eq(shoppingLists.householdId, auth.householdId)))
       .returning();
 
     if (!deleted) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");

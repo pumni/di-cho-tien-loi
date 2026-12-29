@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { handleApiError, parseUuid } from "@/lib/errors";
 import { UnitConverter } from "@/lib/units";
 import { daysUntil, normalizeText } from "@/lib/utils";
 import { MealRecommendationFacade } from "@/services/ai/facade";
@@ -128,6 +129,99 @@ describe("RecommendationPostProcessor", () => {
     const safe = processor.filterAllergies(matched, ["hải sản"]);
     expect(safe.length).toBe(1);
     expect(safe[0].title).toBe("Trứng chiên cà chua");
+  });
+
+  test("filters Vietnamese allergy aliases even when allergenTags is empty", () => {
+    const matched = processor.matchWithFridge(
+      [
+        {
+          title: "Canh chua tôm",
+          description: "Nấu nhanh bữa tối",
+          prepMinutes: 20,
+          servings: 2,
+          ingredients: [{ name: "Tôm sú", quantity: 250, unitCode: "g" }],
+          steps: ["Nấu tôm"],
+          allergenTags: [],
+        },
+        {
+          title: "Canh rau ngót",
+          description: "Thanh mát",
+          prepMinutes: 15,
+          servings: 2,
+          ingredients: [{ name: "Rau ngót", quantity: 1, unitCode: "bo" }],
+          steps: ["Nấu canh"],
+          allergenTags: [],
+        },
+      ],
+      fridge
+    );
+
+    const safe = processor.filterAllergies(matched, ["hải sản"]);
+    expect(safe.length).toBe(1);
+    expect(safe[0].title).toBe("Canh rau ngót");
+  });
+
+  test("aggregates multiple fridge batches and computes proportional matchRatio", () => {
+    const multiBatchFridge: FridgeContextItem[] = [
+      {
+        id: "b1",
+        itemName: "Cà chua",
+        normalizedName: "ca chua",
+        quantity: 200,
+        unitCode: "g",
+        expiryDate: "2026-12-30",
+        daysLeft: 1,
+        isExpiringSoon: true,
+      },
+      {
+        id: "b2",
+        itemName: "Cà chua",
+        normalizedName: "ca chua",
+        quantity: 0.3,
+        unitCode: "kg",
+        expiryDate: "2027-01-03",
+        daysLeft: 5,
+        isExpiringSoon: false,
+      },
+    ];
+
+    const matched = processor.matchWithFridge(
+      [
+        {
+          title: "Sốt cà chua",
+          description: "Test gộp nhiều lô",
+          prepMinutes: 15,
+          servings: 2,
+          ingredients: [
+            { name: "Cà chua", quantity: 500, unitCode: "g" },
+            { name: "Hành tây", quantity: 200, unitCode: "g" },
+          ],
+          steps: ["Xào cà chua"],
+          allergenTags: [],
+        },
+      ],
+      multiBatchFridge
+    );
+
+    expect(matched[0].availableIngredients.length).toBe(1);
+    expect(matched[0].missingIngredients.length).toBe(1);
+    expect(matched[0].missingIngredients[0].name).toBe("Hành tây");
+    expect(matched[0].usesExpiringItems).toContain("Cà chua");
+    expect(matched[0].matchRatio).toBe(0.5);
+  });
+});
+
+describe("Error helpers", () => {
+  test("parseUuid accepts valid UUID and rejects invalid input", () => {
+    const valid = "11111111-1111-4111-8111-111111111111";
+    expect(parseUuid(valid)).toBe(valid);
+    expect(() => parseUuid("not-a-uuid")).toThrow();
+  });
+
+  test("handleApiError maps PostgreSQL error codes to 400/409", () => {
+    expect(handleApiError({ code: "22P02" }).status).toBe(400);
+    expect(handleApiError({ code: "23505" }).status).toBe(409);
+    expect(handleApiError({ cause: { code: "23503" } }).status).toBe(409);
   });
 });
 

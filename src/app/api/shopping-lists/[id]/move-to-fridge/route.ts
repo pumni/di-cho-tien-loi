@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { requireHousehold } from "@/lib/auth";
-import { handleApiError, jsonOk } from "@/lib/errors";
+import { handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 import { shoppingService } from "@/modules/shopping/service";
 
 const moveSchema = z.object({
@@ -26,9 +26,10 @@ export async function POST(
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+    const validId = parseUuid(id, "Mã danh sách mua sắm");
     const body = moveSchema.parse(await req.json().catch(() => ({})));
     const result = await shoppingService.movePurchasedToFridge(
-      id,
+      validId,
       auth.householdId,
       auth.userId,
       body.items

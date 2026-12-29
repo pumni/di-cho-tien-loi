@@ -69,6 +69,19 @@ interface MissingItem {
   missingQty: number;
   unitLabel: string;
 }
+interface CookPreview {
+  entryId: string;
+  recipeTitle: string;
+  servings: number;
+  deductions: Array<{
+    fridgeItemId: string;
+    itemName: string;
+    expiryDate: string;
+    deductQty: number;
+    currentQty: number;
+    unitLabel: string;
+  }>;
+}
 
 const SLOTS = [
   {
@@ -128,6 +141,12 @@ export default function MealPlanPage() {
   const [loadingMissing, setLoadingMissing] = useState(false);
   const [generatingList, setGeneratingList] = useState(false);
   const [missingItems, setMissingItems] = useState<MissingItem[]>([]);
+
+  // Cook deduction preview
+  const [cookOpen, setCookOpen] = useState(false);
+  const [loadingCook, setLoadingCook] = useState(false);
+  const [cooking, setCooking] = useState(false);
+  const [cookPreview, setCookPreview] = useState<CookPreview | null>(null);
 
   const todayISO = useMemo(() => formatDateISO(new Date()), []);
 
@@ -224,23 +243,50 @@ export default function MealPlanPage() {
     }
   }
 
-  async function markCooked(entryId: string) {
+  async function openCookPreview(entryId: string) {
+    setCookOpen(true);
+    setLoadingCook(true);
+    setCookPreview(null);
     try {
-      const res = await fetch(`/api/meal-plans/entries/${entryId}/cook`, {
+      const res = await fetch(`/api/meal-plans/entries/${entryId}/cook`);
+      if (!res.ok) {
+        toast.error("Không thể tải thông tin nguyên liệu sẽ trừ.");
+        setCookOpen(false);
+        return;
+      }
+      const json = await res.json();
+      setCookPreview(json.data);
+    } catch {
+      toast.error("Không thể kết nối máy chủ.");
+      setCookOpen(false);
+    } finally {
+      setLoadingCook(false);
+    }
+  }
+
+  async function confirmCook() {
+    if (!cookPreview) return;
+    setCooking(true);
+    try {
+      const res = await fetch(`/api/meal-plans/entries/${cookPreview.entryId}/cook`, {
         method: "POST",
       });
       const json = await res.json();
       if (res.ok) {
         toast.success(
           "Đã hoàn thành bữa ăn!",
-          `Hệ thống tự động trừ ${json.data.deductedCount} nguyên liệu khỏi tủ lạnh.`
+          `Hệ thống tự động trừ ${json.data.deductedCount} lô nguyên liệu (ưu tiên sắp hết hạn).`
         );
+        setCookOpen(false);
+        setCookPreview(null);
         await load();
       } else {
         toast.error(json?.error?.message ?? "Không thể đánh dấu đã nấu.");
       }
     } catch {
       toast.error("Không thể kết nối máy chủ.");
+    } finally {
+      setCooking(false);
     }
   }
 
@@ -466,7 +512,7 @@ export default function MealPlanPage() {
                                       ) : (
                                         <button
                                           type="button"
-                                          onClick={() => markCooked(entry.id)}
+                                          onClick={() => openCookPreview(entry.id)}
                                           title="Đánh dấu đã nấu"
                                           aria-label={`Đánh dấu đã nấu ${entry.recipeTitle}`}
                                           className="cursor-pointer rounded p-0.5 text-primary hover:bg-secondary"
@@ -564,7 +610,11 @@ export default function MealPlanPage() {
                         {entry.isCooked ? (
                           <Badge variant="success">Đã nấu xong</Badge>
                         ) : (
-                          <Button size="sm" variant="outline" onClick={() => markCooked(entry.id)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openCookPreview(entry.id)}
+                          >
                             <Check className="size-4" />
                             Đánh dấu đã nấu
                           </Button>
@@ -735,6 +785,61 @@ export default function MealPlanPage() {
                 {generatingList ? "Đang tạo..." : "Tạo danh sách mua sắm"}
               </Button>
             )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Xem trước nguyên liệu sẽ trừ khi đánh dấu Đã nấu */}
+      <Dialog open={cookOpen} onOpenChange={setCookOpen}>
+        <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Xác nhận đã nấu & trừ kho</DialogTitle>
+            <DialogDescription>
+              {cookPreview
+                ? `Món "${cookPreview.recipeTitle}" (${cookPreview.servings} khẩu phần). Hệ thống ưu tiên trừ các lô sắp hết hạn trước (FIFO).`
+                : "Đang đối chiếu tồn kho trong tủ lạnh..."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {loadingCook ? (
+            <div className="space-y-2 py-2">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-12 w-full rounded-xl" />
+              ))}
+            </div>
+          ) : !cookPreview || cookPreview.deductions.length === 0 ? (
+            <EmptyState
+              compact
+              icon={UtensilsCrossed}
+              title="Không có lô nguyên liệu khớp để trừ"
+              description="Bạn vẫn có thể xác nhận đã nấu để cập nhật tiến độ thực đơn."
+            />
+          ) : (
+            <ul className="divide-y divide-border-subtle text-sm">
+              {cookPreview.deductions.map((d) => (
+                <li key={d.fridgeItemId} className="flex items-center justify-between gap-2 py-2.5">
+                  <div>
+                    <p className="font-semibold text-foreground">{d.itemName}</p>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      HSD {formatDateVN(d.expiryDate)} · Hiện có {formatQuantity(d.currentQty)}{" "}
+                      {d.unitLabel}
+                    </p>
+                  </div>
+                  <Badge variant="default" className="tabular-nums">
+                    Trừ {formatQuantity(d.deductQty)} {d.unitLabel}
+                  </Badge>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="flex justify-end gap-2 pt-3">
+            <Button type="button" variant="outline" onClick={() => setCookOpen(false)}>
+              Hủy
+            </Button>
+            <Button onClick={confirmCook} disabled={loadingCook || cooking}>
+              {cooking ? "Đang cập nhật..." : "Xác nhận đã nấu"}
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
