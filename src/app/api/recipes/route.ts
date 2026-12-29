@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { favoriteRecipes, recipeIngredients, recipes, units } from "@/db/schema";
@@ -40,7 +40,7 @@ export async function GET(req: Request) {
         : db
             .select()
             .from(recipes)
-            .where(eq(recipes.isApproved, true))
+            .where(or(eq(recipes.isApproved, true), eq(recipes.createdBy, auth.userId)))
             .orderBy(desc(recipes.cookCount));
 
     const [allRecipes, allIngs, favs, fridge] = await Promise.all([

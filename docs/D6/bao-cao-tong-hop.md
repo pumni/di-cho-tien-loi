@@ -19,7 +19,7 @@
   - [Thiết kế giao diện & luồng](../D2/06-thiet-ke-giao-dien-va-luong.md)
 - **D3 — Xây dựng phần mềm:**
   - Tech stack: Next.js 16 (App Router, Turbopack), React 19, TypeScript strict, Tailwind CSS v4, `@base-ui/react`, Drizzle ORM 0.45 + PostgreSQL 16, Zod v4, `@google/genai` v3, Recharts 3.
-  - Đầy đủ luồng cốt lõi: Đăng nhập/RBAC, Nhóm gia đình (`activeHouseholdId`), Mua sắm (riêng tư/chia sẻ, phân công `assignedTo`, chuyển vào tủ lạnh), Tủ lạnh (cảnh báo ≤ 3 ngày, `consume`/`waste`/`adjust`), Công thức (CRUD + yêu thích), Thực đơn tuần (tính nguyên liệu thiếu, nấu xong tự trừ kho), Gợi ý AI, Báo cáo (theo danh mục + xu hướng thời gian), Quản trị.
+  - Đầy đủ luồng cốt lõi: Đăng nhập/RBAC, Nhóm gia đình (`activeHouseholdId`), Mua sắm (riêng tư/chia sẻ, phân công `assignedTo`, sửa danh sách/mặt hàng, chuyển vào tủ lạnh), Tủ lạnh (cảnh báo ≤ 3 ngày, `consume`/`waste`/`adjust`), Công thức (CRUD + nhãn dị ứng + hiện món chờ duyệt cho người tạo + yêu thích), Thực đơn ngày/tuần (đề xuất từ tủ lạnh, tính nguyên liệu thiếu đúng danh mục, sửa bữa ăn, nấu xong tự trừ kho FIFO), Gợi ý AI (kèm rate limit), Báo cáo (theo danh mục + xu hướng thời gian), Quản trị (tài khoản, danh mục, đơn vị tính, quy tắc quy đổi, duyệt công thức, hiệu suất & log lỗi AI).
 - **D4 — Kiểm thử:** Xem [test-plan-va-ket-qua.md](../D4/test-plan-va-ket-qua.md) (gồm bộ test case, unit test, E2E integration test và bug log `BUG-01`–`BUG-06`).
 - **D5 — Tài liệu vận hành:** Xem [README.md](../../README.md), [.env.example](../../.env.example), và [huong-dan-su-dung.md](../D5/huong-dan-su-dung.md).
 

@@ -57,7 +57,34 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { formatQuantity } from "@/lib/utils";
+import { cn, formatQuantity } from "@/lib/utils";
+
+const ALLERGY_PRESETS = [
+  "tôm",
+  "cua",
+  "hải sản",
+  "đậu phộng",
+  "sữa",
+  "trứng",
+  "gluten",
+  "đậu nành",
+];
+
+function parseList(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function toggleListToken(raw: string, token: string): string {
+  const tokens = parseList(raw);
+  const exists = tokens.some((t) => t.toLowerCase() === token.toLowerCase());
+  const next = exists
+    ? tokens.filter((t) => t.toLowerCase() !== token.toLowerCase())
+    : [...tokens, token];
+  return next.join(", ");
+}
 
 interface RecipeItem {
   id: string;
@@ -67,6 +94,7 @@ interface RecipeItem {
   prepMinutes: number;
   servings: number;
   cookCount: number;
+  allergenTags: string[];
   isApproved: boolean;
   createdBy: string | null;
   isFavorite: boolean;
@@ -116,6 +144,7 @@ export default function RecipesPage() {
   const [instructions, setInstructions] = useState("");
   const [prepMinutes, setPrepMinutes] = useState("30");
   const [servings, setServings] = useState("2");
+  const [allergenTagsInput, setAllergenTagsInput] = useState("");
   const [ingDrafts, setIngDrafts] = useState<IngredientDraft[]>([]);
 
   // Edit Dialog
@@ -126,6 +155,7 @@ export default function RecipesPage() {
   const [editInstructions, setEditInstructions] = useState("");
   const [editPrep, setEditPrep] = useState("30");
   const [editServings, setEditServings] = useState("2");
+  const [editAllergensInput, setEditAllergensInput] = useState("");
 
   // Delete Dialog
   const [deleteTarget, setDeleteTarget] = useState<RecipeItem | null>(null);
@@ -228,6 +258,7 @@ export default function RecipesPage() {
           instructions,
           prepMinutes: Number(prepMinutes),
           servings: Number(servings),
+          allergenTags: parseList(allergenTagsInput),
           ingredients: validIngs.map((i) => ({
             displayName: i.displayName.trim(),
             quantity: Number(i.quantity),
@@ -243,6 +274,7 @@ export default function RecipesPage() {
         setInstructions("");
         setPrepMinutes("30");
         setServings("2");
+        setAllergenTagsInput("");
         if (units.length > 0) {
           setIngDrafts([
             { id: crypto.randomUUID(), displayName: "", quantity: "100", unitId: units[0].id },
@@ -273,6 +305,7 @@ export default function RecipesPage() {
     setEditInstructions(r.instructions);
     setEditPrep(String(r.prepMinutes));
     setEditServings(String(r.servings));
+    setEditAllergensInput((r.allergenTags ?? []).join(", "));
   }
 
   async function handleSaveEdit(e: React.FormEvent) {
@@ -289,6 +322,7 @@ export default function RecipesPage() {
           instructions: editInstructions,
           prepMinutes: Number(editPrep),
           servings: Number(editServings),
+          allergenTags: parseList(editAllergensInput),
         }),
       });
       const json = await res.json();
@@ -437,6 +471,20 @@ export default function RecipesPage() {
                   <CardDescription className="line-clamp-2 min-h-[2.6em]">
                     {r.description}
                   </CardDescription>
+                  {r.allergenTags?.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {r.allergenTags.slice(0, 3).map((tag) => (
+                        <Badge key={tag} variant="warning" className="px-2 py-0 text-[10px]">
+                          Dị ứng: {tag}
+                        </Badge>
+                      ))}
+                      {r.allergenTags.length > 3 && (
+                        <Badge variant="muted" className="px-1.5 py-0 text-[10px]">
+                          +{r.allergenTags.length - 3}
+                        </Badge>
+                      )}
+                    </div>
+                  )}
                 </CardHeader>
 
                 <CardContent className="mt-auto space-y-3">
@@ -567,6 +615,21 @@ export default function RecipesPage() {
                     </Button>
                   )}
                 </div>
+
+                {detailTarget.allergenTags?.length > 0 && (
+                  <div className="space-y-1.5">
+                    <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                      Cảnh báo dị ứng
+                    </h4>
+                    <div className="flex flex-wrap gap-1.5">
+                      {detailTarget.allergenTags.map((tag) => (
+                        <Badge key={tag} variant="warning">
+                          {tag}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="space-y-2">
                   <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
@@ -751,6 +814,38 @@ export default function RecipesPage() {
               ))}
             </div>
 
+            <div className="space-y-2">
+              <Label htmlFor="rec-allergens">Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)</Label>
+              <Input
+                id="rec-allergens"
+                value={allergenTagsInput}
+                onChange={(e) => setAllergenTagsInput(e.target.value)}
+                placeholder="tôm, hải sản, đậu phộng..."
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {ALLERGY_PRESETS.map((preset) => {
+                  const active = parseList(allergenTagsInput).some(
+                    (t) => t.toLowerCase() === preset.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setAllergenTagsInput((prev) => toggleListToken(prev, preset))}
+                      className={cn(
+                        "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
+                        active
+                          ? "border-destructive/30 bg-destructive-subtle text-destructive"
+                          : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="rec-instructions">Hướng dẫn chế biến</Label>
               <Textarea
@@ -827,6 +922,37 @@ export default function RecipesPage() {
                   onChange={(e) => setEditServings(e.target.value)}
                   required
                 />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-rec-allergens">Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)</Label>
+              <Input
+                id="edit-rec-allergens"
+                value={editAllergensInput}
+                onChange={(e) => setEditAllergensInput(e.target.value)}
+                placeholder="tôm, hải sản, đậu phộng..."
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {ALLERGY_PRESETS.map((preset) => {
+                  const active = parseList(editAllergensInput).some(
+                    (t) => t.toLowerCase() === preset.toLowerCase()
+                  );
+                  return (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setEditAllergensInput((prev) => toggleListToken(prev, preset))}
+                      className={cn(
+                        "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
+                        active
+                          ? "border-destructive/30 bg-destructive-subtle text-destructive"
+                          : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {preset}
+                    </button>
+                  );
+                })}
               </div>
             </div>
             <div className="space-y-1.5">

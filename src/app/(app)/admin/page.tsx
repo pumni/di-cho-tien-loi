@@ -57,6 +57,19 @@ interface Metrics {
   totalFridgeItems: number;
   totalRecipes: number;
   aiCalls: { gemini: number; fallback: number; cache: number };
+  aiPerformance?: {
+    totalCalls: number;
+    avgLatencyMs: number;
+    errorCount: number;
+    successRate: number;
+    recentErrors: Array<{
+      id: string;
+      source: string;
+      latencyMs: number;
+      errorCode: string | null;
+      createdAt: string;
+    }>;
+  };
 }
 interface AdminUser {
   id: string;
@@ -131,12 +144,22 @@ export default function AdminPage() {
   const [savingCat, setSavingCat] = useState(false);
   const [deleteCat, setDeleteCat] = useState<Category | null>(null);
 
-  // Unit Create / Delete
+  // Unit Create / Edit / Delete
   const [unitCode, setUnitCode] = useState("");
   const [unitLabel, setUnitLabel] = useState("");
   const [unitDimension, setUnitDimension] = useState<"mass" | "volume" | "count">("count");
   const [creatingUnit, setCreatingUnit] = useState(false);
+  const [editUnitTarget, setEditUnitTarget] = useState<UnitItem | null>(null);
+  const [editUnitLabel, setEditUnitLabel] = useState("");
+  const [editUnitDimension, setEditUnitDimension] = useState<"mass" | "volume" | "count">("count");
+  const [savingUnit, setSavingUnit] = useState(false);
   const [deleteUnitTarget, setDeleteUnitTarget] = useState<UnitItem | null>(null);
+
+  // Unit conversion create
+  const [convFromId, setConvFromId] = useState("");
+  const [convToId, setConvToId] = useState("");
+  const [convFactor, setConvFactor] = useState("1000");
+  const [savingConv, setSavingConv] = useState(false);
 
   // Recipe Delete
   const [deleteRecipeTarget, setDeleteRecipeTarget] = useState<AdminRecipe | null>(null);
@@ -354,6 +377,78 @@ export default function AdminPage() {
     }
   }
 
+  function openEditUnit(unit: UnitItem) {
+    setEditUnitTarget(unit);
+    setEditUnitLabel(unit.label);
+    setEditUnitDimension(unit.dimension);
+  }
+
+  async function saveEditUnit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editUnitTarget) return;
+    setSavingUnit(true);
+    try {
+      const res = await fetch(`/api/admin/units/${editUnitTarget.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          label: editUnitLabel.trim(),
+          dimension: editUnitDimension,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setEditUnitTarget(null);
+        toast.success("Đã cập nhật đơn vị tính.");
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể cập nhật đơn vị tính.");
+      }
+    } finally {
+      setSavingUnit(false);
+    }
+  }
+
+  async function saveConversion(e: React.FormEvent) {
+    e.preventDefault();
+    if (!convFromId || !convToId) return;
+    setSavingConv(true);
+    try {
+      const res = await fetch("/api/admin/units/conversions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fromUnitId: convFromId,
+          toUnitId: convToId,
+          factor: Number(convFactor),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        toast.success("Đã lưu quy tắc quy đổi đơn vị.");
+        await load();
+      } else {
+        toast.error(json?.error?.message ?? "Không thể lưu quy tắc quy đổi.");
+      }
+    } finally {
+      setSavingConv(false);
+    }
+  }
+
+  async function deleteConversion(fromUnitId: string, toUnitId: string) {
+    const res = await fetch(
+      `/api/admin/units/conversions?fromUnitId=${encodeURIComponent(fromUnitId)}&toUnitId=${encodeURIComponent(toUnitId)}`,
+      { method: "DELETE" }
+    );
+    const json = await res.json();
+    if (res.ok) {
+      toast.success("Đã xóa quy tắc quy đổi.");
+      await load();
+    } else {
+      toast.error(json?.error?.message ?? "Không thể xóa quy tắc quy đổi.");
+    }
+  }
+
   async function confirmDeleteUnit() {
     if (!deleteUnitTarget) return;
     const res = await fetch(`/api/admin/units/${deleteUnitTarget.id}`, {
@@ -495,6 +590,63 @@ export default function AdminPage() {
           </CardContent>
         </Card>
       </div>
+
+      {metrics?.aiPerformance && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm">Hiệu suất & Nhật ký lỗi AI</CardTitle>
+            <CardDescription>
+              Theo dõi độ trễ trung bình, tỷ lệ thành công và các lỗi gần nhất (không chứa PII).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs tabular-nums">
+              <span className="text-muted-foreground">
+                Tổng lượt:{" "}
+                <strong className="text-foreground">{metrics.aiPerformance.totalCalls}</strong>
+              </span>
+              <span className="text-muted-foreground">
+                Độ trễ TB:{" "}
+                <strong className="text-foreground">{metrics.aiPerformance.avgLatencyMs} ms</strong>
+              </span>
+              <span className="text-muted-foreground">
+                Tỷ lệ thành công:{" "}
+                <strong className="text-success">{metrics.aiPerformance.successRate}%</strong>
+              </span>
+              <span className="text-muted-foreground">
+                Lỗi / Fallback:{" "}
+                <strong
+                  className={
+                    metrics.aiPerformance.errorCount > 0 ? "text-warning" : "text-foreground"
+                  }
+                >
+                  {metrics.aiPerformance.errorCount}
+                </strong>
+              </span>
+            </div>
+            {metrics.aiPerformance.recentErrors.length > 0 && (
+              <ul className="divide-y divide-border-subtle rounded-xl border border-border-subtle bg-surface-sunken/40 text-xs">
+                {metrics.aiPerformance.recentErrors.map((errLog) => (
+                  <li
+                    key={errLog.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Badge variant="warning">{errLog.source}</Badge>
+                      <span className="font-mono text-foreground">
+                        {errLog.errorCode ?? "UNKNOWN_ERROR"}
+                      </span>
+                    </div>
+                    <span className="text-muted-foreground tabular-nums">
+                      {errLog.latencyMs} ms · {new Date(errLog.createdAt).toLocaleString("vi-VN")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Tabs defaultValue="users">
         <TabsList>
@@ -811,6 +963,14 @@ export default function AdminPage() {
                       <Button
                         variant="ghost"
                         size="icon-sm"
+                        aria-label={`Sửa đơn vị ${u.label}`}
+                        onClick={() => openEditUnit(u)}
+                      >
+                        <Pencil className="size-4 text-muted-foreground" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
                         aria-label={`Xóa đơn vị ${u.label}`}
                         onClick={() => setDeleteUnitTarget(u)}
                         className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
@@ -822,24 +982,100 @@ export default function AdminPage() {
                 ))}
               </ul>
 
-              {conversions.length > 0 && (
-                <div className="space-y-2 pt-2">
-                  <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-                    Quy tắc quy đổi hiện có
-                  </h4>
+              <div className="space-y-3 border-t border-border-subtle pt-4">
+                <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                  Quy tắc quy đổi đơn vị
+                </h4>
+                <form
+                  onSubmit={saveConversion}
+                  className="grid grid-cols-1 gap-2.5 rounded-xl border border-border-subtle bg-surface-sunken/70 p-3 sm:grid-cols-12"
+                >
+                  <Select
+                    value={convFromId}
+                    items={units.map((u) => ({
+                      value: u.id,
+                      label: `${u.code} (${dimensionLabel[u.dimension] ?? u.dimension})`,
+                    }))}
+                    onValueChange={(val) => {
+                      if (val) setConvFromId(val);
+                    }}
+                  >
+                    <SelectTrigger className="sm:col-span-4" aria-label="Đơn vị gốc">
+                      <SelectValue placeholder="Từ đơn vị..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.code} ({dimensionLabel[u.dimension] ?? u.dimension})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Select
+                    value={convToId}
+                    items={units.map((u) => ({
+                      value: u.id,
+                      label: `${u.code} (${dimensionLabel[u.dimension] ?? u.dimension})`,
+                    }))}
+                    onValueChange={(val) => {
+                      if (val) setConvToId(val);
+                    }}
+                  >
+                    <SelectTrigger className="sm:col-span-4" aria-label="Đơn vị đích">
+                      <SelectValue placeholder="Sang đơn vị..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.code} ({dimensionLabel[u.dimension] ?? u.dimension})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    className="sm:col-span-2"
+                    type="number"
+                    step="any"
+                    min="0.000001"
+                    aria-label="Hệ số quy đổi"
+                    placeholder="Hệ số"
+                    required
+                    value={convFactor}
+                    onChange={(e) => setConvFactor(e.target.value)}
+                  />
+                  <Button
+                    type="submit"
+                    className="sm:col-span-2"
+                    disabled={savingConv || !convFromId || !convToId}
+                  >
+                    <Plus className="size-4" />
+                    Lưu
+                  </Button>
+                </form>
+
+                {conversions.length > 0 && (
                   <div className="flex flex-wrap gap-2">
                     {conversions.map((c) => (
-                      <Badge
+                      <div
                         key={`${c.fromUnitId}-${c.toUnitId}`}
-                        variant="default"
-                        className="tabular-nums"
+                        className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-secondary/60 py-1 pr-1.5 pl-3 text-xs font-medium text-foreground tabular-nums"
                       >
-                        1 {c.fromCode} = {c.factor} {c.toCode}
-                      </Badge>
+                        <span>
+                          1 {c.fromCode} = {c.factor} {c.toCode}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => deleteConversion(c.fromUnitId, c.toUnitId)}
+                          aria-label={`Xóa quy đổi ${c.fromCode} sang ${c.toCode}`}
+                          className="cursor-pointer rounded-full p-0.5 text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                        >
+                          <Trash2 className="size-3" />
+                        </button>
+                      </div>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -1069,6 +1305,63 @@ export default function AdminPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Dialog: Sửa đơn vị tính */}
+      <Dialog
+        open={editUnitTarget !== null}
+        onOpenChange={(open) => !open && setEditUnitTarget(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sửa đơn vị tính</DialogTitle>
+            <DialogDescription>
+              {editUnitTarget ? `Mã đơn vị: ${editUnitTarget.code}` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveEditUnit} className="space-y-3.5">
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-unit-label">Nhãn hiển thị</Label>
+              <Input
+                id="edit-unit-label"
+                value={editUnitLabel}
+                onChange={(e) => setEditUnitLabel(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-unit-dim">Nhóm đo lường</Label>
+              <Select
+                value={editUnitDimension}
+                items={{
+                  mass: "Khối lượng",
+                  volume: "Thể tích",
+                  count: "Đếm",
+                }}
+                onValueChange={(val) => {
+                  if (val) setEditUnitDimension(val as "mass" | "volume" | "count");
+                }}
+              >
+                <SelectTrigger id="edit-unit-dim">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="mass">Khối lượng</SelectItem>
+                  <SelectItem value="volume">Thể tích</SelectItem>
+                  <SelectItem value="count">Đếm</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditUnitTarget(null)}>
+                Hủy
+              </Button>
+              <Button type="submit" disabled={savingUnit}>
+                {savingUnit ? "Đang lưu..." : "Lưu thay đổi"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       {/* AlertDialog: Xác nhận xóa đơn vị tính */}
       <AlertDialog

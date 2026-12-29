@@ -11,6 +11,8 @@ const patchRecipeSchema = z.object({
   instructions: z.string().min(5).max(5000).optional(),
   prepMinutes: z.coerce.number().int().min(5).max(480).optional(),
   servings: z.coerce.number().int().min(1).max(20).optional(),
+  cuisineTags: z.array(z.string().min(1).max(40)).optional(),
+  allergenTags: z.array(z.string().min(1).max(40)).optional(),
   isApproved: z.boolean().optional(),
 });
 
@@ -37,6 +39,12 @@ export async function PATCH(req: Request, context: RouteContext<"/api/recipes/[i
     if (body.instructions !== undefined) updates.instructions = body.instructions.trim();
     if (body.prepMinutes !== undefined) updates.prepMinutes = body.prepMinutes;
     if (body.servings !== undefined) updates.servings = body.servings;
+    if (body.cuisineTags !== undefined) {
+      updates.cuisineTags = body.cuisineTags.map((t) => t.trim()).filter(Boolean);
+    }
+    if (body.allergenTags !== undefined) {
+      updates.allergenTags = body.allergenTags.map((t) => t.trim()).filter(Boolean);
+    }
     if (body.isApproved !== undefined) {
       if (auth.role !== "admin") {
         throw new AppError(403, "FORBIDDEN", "Chỉ quản trị viên mới có quyền duyệt công thức.");

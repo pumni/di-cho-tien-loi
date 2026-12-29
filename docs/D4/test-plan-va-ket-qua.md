@@ -30,10 +30,12 @@
 | `TC-AI-05` | Alias dị ứng VN | Dị ứng `hải sản`, món `Canh chua tôm` không có `allergenTags` | Ngoại lệ | Loại bỏ chính xác nhờ từ điển alias tiếng Việt | PASS (auto) |
 | `TC-AI-06` | Gộp nhiều lô AI | 2 lô cà chua (`200 g` + `0.3 kg`) + thiếu hành tây | Biên | Gộp đủ `500 g`, `matchRatio = 0.5`, gắn cờ sắp hết hạn | PASS (auto) |
 | `TC-E2E-03` | FIFO & dedup thông báo | 2 lô bí đỏ (`150 g` +1n, `400 g` +7n), nấu cần `300 g`, đồng thời gọi `syncExpiryNotifications` | Hợp lệ / Biên | Chỉ sinh 1 notification; trừ hết lô +1n (`consumed`) & còn `250 g` lô +7n | PASS (auto) |
+| `TC-CAT-01` | Khớp danh mục nguyên liệu | Tra `Thịt băm`, `Tôm sú`, `ingredientId`, và nguyên liệu lạ | Hợp lệ / Biên | Khớp đúng `thit-gia-cam`, `thuy-hai-san`, fallback `do-kho-tinh-bot` | PASS (auto) |
+| `TC-RL-01` | Rate limit AI | 2 yêu cầu hợp lệ trong 10s, yêu cầu thứ 3 vượt ngưỡng | Ngoại lệ | Cho phép 2, chặn thứ 3 kèm `retryAfterSeconds`, mở lại sau cửa sổ | PASS (auto) |
 
 ## 3. Kết quả kiểm thử
-- Lệnh kiểm tra toàn diện (`bun run check`): `tsc --noEmit` **0 lỗi**, `biome check .` **0 lỗi**.
-- Lệnh unit + integration test (`bun test` với PostgreSQL 16 Docker đang chạy): **17 pass, 0 fail** (`54 expect()` assertions trong `tests/core.test.ts` + `tests/integration.test.ts`, ~5.58 s).
+- Lệnh kiểm tra toàn diện (`bun run check`): `tsc --noEmit` **0 lỗi**, `biome check .` **0 lỗi** (113 files).
+- Lệnh unit + integration test (`bun test` với PostgreSQL 16 Docker đang chạy): **20 pass, 0 fail** (`66 expect()` assertions trong `tests/core.test.ts` + `tests/integration.test.ts`, ~2.90 s).
 - Build production (`bun run build`): đã xác minh thành công trên nhánh `feat/audit-and-completion`.
 
 ## 4. Ghi nhận lỗi & Cách khắc phục (Bug Log)

@@ -45,6 +45,12 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import {
+  type CatalogCategoryRef,
+  type CatalogIngredientRef,
+  pickFallbackCategory,
+  resolveIngredientCategory,
+} from "@/lib/catalog";
 import { cn, formatDateISO } from "@/lib/utils";
 
 interface VerifiedSuggestion {
@@ -65,6 +71,7 @@ interface VerifiedSuggestion {
     unitCode: string;
   }>;
   steps: string[];
+  allergenTags?: string[];
 }
 
 const CUISINE_PRESETS = ["Việt Nam", "Nhật Bản", "Hàn Quốc", "Châu Á", "Eat Clean"];
@@ -143,6 +150,7 @@ export default function AiSuggestPage() {
           prepMinutes: Math.max(5, mealTarget.prepMinutes),
           servings: Math.max(1, mealTarget.servings),
           cuisineTags: [cuisinePreference || "Việt Nam"],
+          allergenTags: mealTarget.allergenTags ?? [],
           ingredients: rawIngredients.length
             ? rawIngredients
             : [{ displayName: "Nguyên liệu theo gợi ý AI", quantity: 1, unitId: fallbackUnitId }],
@@ -245,19 +253,27 @@ export default function AiSuggestPage() {
       }
       const catJson = await catRes.json();
       const listJson = await listRes.json();
-      const defaultCat = catJson.data.categories[0];
+      const categories = (catJson.data.categories ?? []) as CatalogCategoryRef[];
+      const catalogIngredients = (catJson.data.ingredients ?? []) as CatalogIngredientRef[];
+      const defaultCat = pickFallbackCategory(categories);
+      if (!defaultCat) {
+        toast.error("Chưa có danh mục thực phẩm chuẩn trong hệ thống.");
+        return;
+      }
       const units = catJson.data.units as Array<{ id: string; code: string }>;
       const listId = listJson.data.id;
 
       for (const m of s.missingIngredients) {
         const unitObj = units.find((u) => u.code === m.unitCode) ?? units[0];
+        const resolved = resolveIngredientCategory(m.name, null, catalogIngredients, defaultCat.id);
         await fetch(`/api/shopping-lists/${listId}/items`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            ingredientId: resolved.ingredientId,
             itemName: m.name,
             quantity: m.quantity,
-            categoryId: defaultCat.id,
+            categoryId: resolved.categoryId,
             unitId: unitObj.id,
           }),
         });

@@ -3,6 +3,7 @@ import { db } from "@/db";
 import {
   foodCategories,
   fridgeItems,
+  ingredients,
   inventoryTransactions,
   mealPlanEntries,
   mealPlans,
@@ -12,6 +13,7 @@ import {
   shoppingLists,
   units,
 } from "@/db/schema";
+import { pickFallbackCategory, resolveIngredientCategory } from "@/lib/catalog";
 import { AppError } from "@/lib/errors";
 import { unitConverter } from "@/lib/units";
 import { formatDateISO, normalizeText } from "@/lib/utils";
@@ -32,7 +34,8 @@ export class MealPlanService {
     householdId: string,
     userId: string,
     startDate: string,
-    endDate: string
+    endDate: string,
+    periodType: "daily" | "weekly" = "weekly"
   ) {
     let [plan] = await db
       .select()
@@ -51,7 +54,7 @@ export class MealPlanService {
         .insert(mealPlans)
         .values({
           householdId,
-          periodType: "weekly",
+          periodType,
           startDate,
           endDate,
           createdBy: userId,
@@ -203,7 +206,18 @@ export class MealPlanService {
       throw new AppError(400, "NO_MISSING_ITEMS", "Tủ lạnh đã đủ nguyên liệu cho thực đơn này.");
     }
 
-    const [defaultCat] = await db.select().from(foodCategories).limit(1);
+    const [categories, catalogIngredients] = await Promise.all([
+      db.select({ id: foodCategories.id, slug: foodCategories.slug }).from(foodCategories),
+      db
+        .select({
+          id: ingredients.id,
+          normalizedName: ingredients.normalizedName,
+          categoryId: ingredients.categoryId,
+          aliases: ingredients.aliases,
+        })
+        .from(ingredients),
+    ]);
+    const defaultCat = pickFallbackCategory(categories);
     if (!defaultCat) {
       throw new AppError(500, "MISSING_CATALOG", "Chưa có danh mục thực phẩm chuẩn.");
     }
@@ -224,15 +238,23 @@ export class MealPlanService {
         .returning();
 
       await tx.insert(shoppingListItems).values(
-        missing.map((m) => ({
-          listId: list.id,
-          ingredientId: m.ingredientId,
-          itemName: m.name,
-          categoryId: defaultCat.id,
-          quantity: String(m.missingQty),
-          unitId: m.unitId,
-          isPurchased: false,
-        }))
+        missing.map((m) => {
+          const resolved = resolveIngredientCategory(
+            m.name,
+            m.ingredientId,
+            catalogIngredients,
+            defaultCat.id
+          );
+          return {
+            listId: list.id,
+            ingredientId: resolved.ingredientId,
+            itemName: m.name,
+            categoryId: resolved.categoryId,
+            quantity: String(m.missingQty),
+            unitId: m.unitId,
+            isPurchased: false,
+          };
+        })
       );
 
       return { list, itemsAdded: missing.length };

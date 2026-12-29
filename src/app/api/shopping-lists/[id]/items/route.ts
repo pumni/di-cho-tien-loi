@@ -6,6 +6,7 @@ import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 
 const addItemSchema = z.object({
+  ingredientId: z.uuid().nullable().optional(),
   itemName: z.string().min(1).max(140),
   categoryId: z.uuid(),
   quantity: z.coerce.number().positive(),
@@ -39,6 +40,7 @@ export async function POST(req: Request, context: RouteContext<"/api/shopping-li
       .insert(shoppingListItems)
       .values({
         listId: validId,
+        ingredientId: body.ingredientId ?? null,
         itemName: body.itemName.trim(),
         categoryId: body.categoryId,
         quantity: String(body.quantity),
