@@ -1,0 +1,51 @@
+import { z } from "zod";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { shoppingListItems, shoppingLists } from "@/db/schema";
+import { requireHousehold } from "@/lib/auth";
+import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+
+const addItemSchema = z.object({
+  itemName: z.string().min(1).max(140),
+  categoryId: z.string().uuid(),
+  quantity: z.coerce.number().positive(),
+  unitId: z.string().uuid(),
+  note: z.string().max(255).optional(),
+});
+
+export async function POST(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireHousehold();
+    const { id } = await context.params;
+    const body = addItemSchema.parse(await req.json());
+
+    const [list] = await db
+      .select({ id: shoppingLists.id })
+      .from(shoppingLists)
+      .where(
+        and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId))
+      )
+      .limit(1);
+
+    if (!list) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
+
+    const [created] = await db
+      .insert(shoppingListItems)
+      .values({
+        listId: id,
+        itemName: body.itemName.trim(),
+        categoryId: body.categoryId,
+        quantity: String(body.quantity),
+        unitId: body.unitId,
+        note: body.note?.trim() || null,
+      })
+      .returning();
+
+    return jsonOk(created, 201);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

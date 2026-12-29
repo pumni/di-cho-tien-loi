@@ -1,0 +1,37 @@
+import { z } from "zod";
+import { requireHousehold } from "@/lib/auth";
+import { handleApiError, jsonOk } from "@/lib/errors";
+import { shoppingService } from "@/modules/shopping/service";
+
+const moveSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        itemId: z.string().uuid(),
+        expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        storageLocation: z.enum(["cooler", "freezer", "pantry"]).optional(),
+      })
+    )
+    .optional()
+    .default([]),
+});
+
+export async function POST(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireHousehold();
+    const { id } = await context.params;
+    const body = moveSchema.parse(await req.json().catch(() => ({})));
+    const result = await shoppingService.movePurchasedToFridge(
+      id,
+      auth.householdId,
+      auth.userId,
+      body.items
+    );
+    return jsonOk(result);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

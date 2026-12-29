@@ -1,0 +1,72 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/db";
+import { userPreferences } from "@/db/schema";
+import { requireHousehold } from "@/lib/auth";
+import { handleApiError, jsonOk } from "@/lib/errors";
+import { normalizeText } from "@/lib/utils";
+import { fridgeService } from "@/modules/fridge/service";
+import { MealRecommendationFacade } from "@/services/ai/facade";
+
+const aiRequestSchema = z.object({
+  servings: z.coerce.number().int().min(1).max(20).optional(),
+  maxPrepMinutes: z.coerce.number().int().min(10).max(180).optional().default(45),
+  cuisinePreference: z.string().min(1).max(80).optional(),
+  prioritizeExpiring: z.boolean().optional().default(true),
+  extraAllergies: z.array(z.string().min(1).max(60)).optional().default([]),
+  forceRefresh: z.boolean().optional().default(false),
+});
+
+export async function POST(req: Request) {
+  try {
+    const auth = await requireHousehold();
+    const body = aiRequestSchema.parse(await req.json().catch(() => ({})));
+
+    const [pref] = await db
+      .select()
+      .from(userPreferences)
+      .where(eq(userPreferences.userId, auth.userId))
+      .limit(1);
+
+    const activeFridge = await fridgeService.listActive(auth.householdId, {
+      expiryState: "all",
+    });
+
+    const usableFridge = activeFridge
+      .filter((f) => f.daysLeft >= 0)
+      .map((f) => ({
+        id: f.id,
+        itemName: f.itemName,
+        normalizedName: normalizeText(f.itemName),
+        quantity: Number(f.quantity),
+        unitCode: f.unitCode,
+        expiryDate: f.expiryDate,
+        daysLeft: f.daysLeft,
+        isExpiringSoon: f.daysLeft <= 3,
+      }));
+
+    const allergies = Array.from(
+      new Set([...(pref?.allergies ?? []), ...body.extraAllergies])
+    );
+
+    const facade = new MealRecommendationFacade();
+    const result = await facade.getRecommendations(
+      {
+        householdId: auth.householdId,
+        fridgeItems: usableFridge,
+        servings: body.servings ?? pref?.defaultServings ?? 2,
+        maxPrepMinutes: body.maxPrepMinutes,
+        cuisinePreference:
+          body.cuisinePreference ?? pref?.favoriteCuisines?.[0] ?? "Việt Nam",
+        prioritizeExpiring: body.prioritizeExpiring,
+        allergies,
+      },
+      auth.userId,
+      body.forceRefresh
+    );
+
+    return jsonOk(result);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

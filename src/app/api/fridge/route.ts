@@ -1,0 +1,82 @@
+import { z } from "zod";
+import { db } from "@/db";
+import { fridgeItems, inventoryTransactions } from "@/db/schema";
+import { requireHousehold } from "@/lib/auth";
+import { handleApiError, jsonOk } from "@/lib/errors";
+import { formatDateISO } from "@/lib/utils";
+import { fridgeService } from "@/modules/fridge/service";
+
+const createFridgeSchema = z.object({
+  itemName: z.string().min(1).max(140),
+  categoryId: z.string().uuid(),
+  quantity: z.coerce.number().positive(),
+  unitId: z.string().uuid(),
+  storageLocation: z.enum(["cooler", "freezer", "pantry"]).default("cooler"),
+  purchasedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+
+export async function GET(req: Request) {
+  try {
+    const auth = await requireHousehold();
+    const url = new URL(req.url);
+    await fridgeService.syncExpiryNotifications(auth.householdId);
+    const items = await fridgeService.listActive(auth.householdId, {
+      q: url.searchParams.get("q") ?? undefined,
+      categoryId: url.searchParams.get("categoryId") ?? undefined,
+      location: url.searchParams.get("location") ?? undefined,
+      expiryState: (url.searchParams.get("expiryState") as
+        | "all"
+        | "expiring"
+        | "expired"
+        | "fresh"
+        | null) ?? undefined,
+    });
+    return jsonOk(items);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const auth = await requireHousehold();
+    const body = createFridgeSchema.parse(await req.json());
+    const purchasedDate = body.purchasedDate ?? formatDateISO(new Date());
+
+    const created = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(fridgeItems)
+        .values({
+          householdId: auth.householdId,
+          itemName: body.itemName.trim(),
+          categoryId: body.categoryId,
+          quantity: String(body.quantity),
+          unitId: body.unitId,
+          storageLocation: body.storageLocation,
+          purchasedDate,
+          expiryDate: body.expiryDate,
+          status: "active",
+        })
+        .returning();
+
+      await tx.insert(inventoryTransactions).values({
+        householdId: auth.householdId,
+        fridgeItemId: row.id,
+        categoryId: body.categoryId,
+        itemName: row.itemName,
+        txType: "purchase",
+        quantityDelta: String(body.quantity),
+        unitId: body.unitId,
+        actorId: auth.userId,
+        reason: "Thêm trực tiếp vào tủ lạnh",
+      });
+
+      return row;
+    });
+
+    return jsonOk(created, 201);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
