@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { aiCallLogs, aiRecommendationCache } from "@/db/schema";
+import type { CatalogAliasIndex } from "@/lib/ingredient-matcher";
 import { RecommendationPostProcessor } from "./post-processor";
 import { GeminiStrategy } from "./strategies/gemini.strategy";
 import { RuleBasedFallbackStrategy } from "./strategies/rule-based.strategy";
@@ -42,7 +43,8 @@ export class MealRecommendationFacade {
   async getRecommendations(
     context: RecommendationContext,
     userId: string | null,
-    forceRefresh = false
+    forceRefresh = false,
+    catalogIndex?: CatalogAliasIndex
   ): Promise<RecommendationResult> {
     const start = Date.now();
     const contextHash = this.buildContextHash(context);
@@ -75,7 +77,7 @@ export class MealRecommendationFacade {
     // 2. Primary strategy (Gemini)
     try {
       const raw = await this.primaryStrategy.recommend(context);
-      const matched = this.postProcessor.matchWithFridge(raw, context.fridgeItems);
+      const matched = this.postProcessor.matchWithFridge(raw, context.fridgeItems, catalogIndex);
       const safe = this.postProcessor.filterAllergies(matched, context.allergies);
 
       if (safe.length === 0) {
@@ -112,7 +114,11 @@ export class MealRecommendationFacade {
 
       // 3. Fallback strategy (Rule-based)
       const fallbackRaw = await this.fallbackStrategy.recommend(context);
-      const fallbackMatched = this.postProcessor.matchWithFridge(fallbackRaw, context.fridgeItems);
+      const fallbackMatched = this.postProcessor.matchWithFridge(
+        fallbackRaw,
+        context.fridgeItems,
+        catalogIndex
+      );
       const fallbackSafe = this.postProcessor.filterAllergies(fallbackMatched, context.allergies);
 
       if (!this.options.disablePersistence) {

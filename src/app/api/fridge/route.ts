@@ -3,10 +3,12 @@ import { db } from "@/db";
 import { fridgeItems, inventoryTransactions } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
+import { loadCatalogIngredients, resolveIngredientId } from "@/lib/ingredient-lookup";
 import { formatDateISO } from "@/lib/utils";
 import { fridgeService } from "@/modules/fridge/service";
 
 const createFridgeSchema = z.object({
+  ingredientId: z.uuid().nullable().optional(),
   itemName: z.string().min(1).max(140),
   categoryId: z.uuid(),
   quantity: z.coerce.number().positive(),
@@ -45,10 +47,19 @@ export async function POST(req: Request) {
     const purchasedDate = body.purchasedDate ?? formatDateISO(new Date());
 
     const created = await db.transaction(async (tx) => {
+      const { catalogIngredients } = await loadCatalogIngredients(tx);
+      const resolvedIngredientId = resolveIngredientId(
+        body.itemName.trim(),
+        body.ingredientId,
+        catalogIngredients,
+        body.categoryId
+      );
+
       const [row] = await tx
         .insert(fridgeItems)
         .values({
           householdId: auth.householdId,
+          ingredientId: resolvedIngredientId,
           itemName: body.itemName.trim(),
           categoryId: body.categoryId,
           quantity: String(body.quantity),
@@ -63,6 +74,7 @@ export async function POST(req: Request) {
       await tx.insert(inventoryTransactions).values({
         householdId: auth.householdId,
         fridgeItemId: row.id,
+        ingredientId: resolvedIngredientId,
         categoryId: body.categoryId,
         itemName: row.itemName,
         txType: "purchase",

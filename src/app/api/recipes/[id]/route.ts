@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { recipeIngredients, recipes } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { loadCatalogIngredients, resolveIngredientId } from "@/lib/ingredient-lookup";
 
 const patchRecipeSchema = z.object({
   title: z.string().min(2).max(160).optional(),
@@ -17,6 +18,7 @@ const patchRecipeSchema = z.object({
   ingredients: z
     .array(
       z.object({
+        ingredientId: z.uuid().nullable().optional(),
         displayName: z.string().min(1).max(140),
         quantity: z.coerce.number().positive(),
         unitId: z.uuid(),
@@ -79,15 +81,20 @@ export async function PATCH(req: Request, context: RouteContext<"/api/recipes/[i
       }
 
       if (body.ingredients !== undefined) {
+        const { catalogIngredients } = await loadCatalogIngredients(tx);
         await tx.delete(recipeIngredients).where(eq(recipeIngredients.recipeId, validId));
         await tx.insert(recipeIngredients).values(
-          body.ingredients.map((ing) => ({
-            recipeId: validId,
-            displayName: ing.displayName.trim(),
-            quantity: String(ing.quantity),
-            unitId: ing.unitId,
-            isOptional: ing.isOptional,
-          }))
+          body.ingredients.map((ing) => {
+            const displayName = ing.displayName.trim();
+            return {
+              recipeId: validId,
+              ingredientId: resolveIngredientId(displayName, ing.ingredientId, catalogIngredients),
+              displayName,
+              quantity: String(ing.quantity),
+              unitId: ing.unitId,
+              isOptional: ing.isOptional,
+            };
+          })
         );
       }
 

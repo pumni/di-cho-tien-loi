@@ -1,7 +1,13 @@
 "use client";
 
-import { CheckCircle2, Plus, UtensilsCrossed } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Plus, UtensilsCrossed } from "lucide-react";
 import Link from "next/link";
+import {
+  NEW_LIST_VALUE,
+  TargetListPicker,
+  useShoppingListOptions,
+} from "@/components/shopping/target-list-picker";
+import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -229,6 +235,7 @@ export function SuggestMealsDialog({
 export function MissingIngredientsDialog({
   open,
   onOpenChange,
+  scopeLabel,
   loading,
   items,
   generating,
@@ -236,21 +243,26 @@ export function MissingIngredientsDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  scopeLabel?: string;
   loading: boolean;
   items: MissingItem[];
   generating: boolean;
-  onGenerate: () => void;
+  onGenerate: (targetListId: string | null) => void;
 }) {
+  const { lists, targetListId, setTargetListId } = useShoppingListOptions(open);
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[80dvh] max-w-lg flex-col overflow-hidden">
+      <DialogContent className="flex max-h-[82dvh] max-w-lg flex-col overflow-hidden">
         <DialogHeader>
           <DialogTitle>Nguyên liệu còn thiếu so với tủ lạnh</DialogTitle>
           <DialogDescription>
-            Xác nhận để hệ thống tự tạo danh sách mua sắm cho các món chưa nấu.
+            {scopeLabel
+              ? `Tính cho các món chưa nấu của ${scopeLabel}.`
+              : "Xác nhận để hệ thống tự thêm nguyên liệu thiếu vào danh sách mua sắm."}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody className="space-y-3">
           {loading ? (
             <div className="space-y-2 py-2">
               {[1, 2, 3].map((i) => (
@@ -262,28 +274,36 @@ export function MissingIngredientsDialog({
               compact
               icon={CheckCircle2}
               title="Đủ nguyên liệu rồi!"
-              description="Tủ lạnh hiện đã có đủ toàn bộ nguyên liệu cho thực đơn tuần này."
+              description={`Tủ lạnh hiện đã có đủ toàn bộ nguyên liệu cho ${scopeLabel ?? "thực đơn này"}.`}
             />
           ) : (
-            <ul className="divide-y divide-border-subtle text-sm">
-              {items.map((m) => (
-                <li
-                  key={`${m.name}-${m.unitLabel}`}
-                  className="flex items-center justify-between gap-2 py-2.5"
-                >
-                  <div>
-                    <p className="font-semibold text-foreground">{m.name}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      Cần {formatQuantity(m.requiredQty)} {m.unitLabel} · Đang có{" "}
-                      {formatQuantity(m.inFridgeQty)} {m.unitLabel}
-                    </p>
-                  </div>
-                  <Badge variant="warning" className="tabular-nums">
-                    Thiếu {formatQuantity(m.missingQty)} {m.unitLabel}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="divide-y divide-border-subtle text-sm">
+                {items.map((m) => (
+                  <li
+                    key={`${m.name}-${m.unitLabel}`}
+                    className="flex items-center justify-between gap-2 py-2.5"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">{m.name}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        Cần {formatQuantity(m.requiredQty)} {m.unitLabel} · Đang có{" "}
+                        {formatQuantity(m.inFridgeQty)} {m.unitLabel}
+                      </p>
+                    </div>
+                    <Badge variant="warning" className="tabular-nums">
+                      Thiếu {formatQuantity(m.missingQty)} {m.unitLabel}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+              <TargetListPicker
+                id="meal-missing-target-list"
+                lists={lists}
+                value={targetListId}
+                onChange={setTargetListId}
+              />
+            </>
           )}
         </DialogBody>
         <div className="flex justify-end gap-2 pt-3">
@@ -291,8 +311,15 @@ export function MissingIngredientsDialog({
             Đóng
           </Button>
           {!loading && items.length > 0 && (
-            <Button onClick={onGenerate} disabled={generating}>
-              {generating ? "Đang tạo..." : "Tạo danh sách mua sắm"}
+            <Button
+              onClick={() => onGenerate(targetListId === NEW_LIST_VALUE ? null : targetListId)}
+              disabled={generating}
+            >
+              {generating
+                ? "Đang cập nhật..."
+                : targetListId === NEW_LIST_VALUE
+                  ? "Tạo danh sách mới"
+                  : "Thêm vào danh sách đã chọn"}
             </Button>
           )}
         </div>
@@ -327,7 +354,26 @@ export function CookPreviewDialog({
               : "Đang đối chiếu tồn kho trong tủ lạnh..."}
           </DialogDescription>
         </DialogHeader>
-        <DialogBody>
+        <DialogBody className="space-y-3">
+          {!loading && preview?.expiredWarnings && preview.expiredWarnings.length > 0 && (
+            <Alert variant="danger">
+              <AlertTriangle className="size-4 shrink-0" />
+              <div className="space-y-1 text-xs">
+                <p className="font-semibold">
+                  Phát hiện {preview.expiredWarnings.length} lô đã quá hạn (không tự động trừ kho):
+                </p>
+                <ul className="list-disc pl-4">
+                  {preview.expiredWarnings.map((w) => (
+                    <li key={w.fridgeItemId}>
+                      {w.itemName} ({formatQuantity(w.quantity)} {w.unitLabel}) — quá hạn{" "}
+                      {w.daysExpired} ngày ({formatDateVN(w.expiryDate)}). Vui lòng kiểm tra và đánh
+                      dấu bỏ đi.
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </Alert>
+          )}
           {loading ? (
             <div className="space-y-2 py-2">
               {[1, 2, 3].map((i) => (

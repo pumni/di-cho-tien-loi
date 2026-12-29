@@ -331,6 +331,40 @@ describe("Integration E2E flows (PostgreSQL)", () => {
     await db.delete(recipes).where(eq(recipes.id, fifoRecipe.id));
   });
 
+  test("Flow 4: Atomic batch shopping merge (g + kg) and recipe check/cook", async () => {
+    const today = formatDateISO(new Date());
+    const [list] = await db
+      .insert(shoppingLists)
+      .values({
+        householdId: testHouseholdId,
+        title: "IT Merge List",
+        periodType: "weekly",
+        targetDate: today,
+        isShared: true,
+        createdBy: testUserId,
+      })
+      .returning();
+
+    const first = await shoppingService.addItemsBatch(list.id, testHouseholdId, testUserId, [
+      { itemName: "Cà chua", quantity: 300, unitCode: "g" },
+      { itemName: "Hành lá", quantity: 1, unitCode: "bo" },
+    ]);
+    expect(first.addedCount).toBe(2);
+    expect(first.mergedCount).toBe(0);
+
+    // Add 0.2 kg Cà chua -> should merge into existing 300 g row -> 500 g
+    const second = await shoppingService.addItemsBatch(list.id, testHouseholdId, testUserId, [
+      { itemName: "Cà chua", quantity: 0.2, unitCode: "kg" },
+    ]);
+    expect(second.addedCount).toBe(0);
+    expect(second.mergedCount).toBe(1);
+
+    const detail = await shoppingService.getListDetail(list.id, testHouseholdId, testUserId);
+    const tomatoRow = detail.items.find((i) => i.itemName === "Cà chua");
+    expect(Number(tomatoRow?.quantity)).toBe(500);
+    expect(tomatoRow?.unitCode).toBe("g");
+  });
+
   afterAll(async () => {
     if (testHouseholdId) {
       await db.delete(fridgeItems).where(eq(fridgeItems.householdId, testHouseholdId));

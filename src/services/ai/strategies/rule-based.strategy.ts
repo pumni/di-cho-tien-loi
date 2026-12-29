@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { recipeIngredients, recipes, units } from "@/db/schema";
+import { loadCatalogIngredients } from "@/lib/ingredient-lookup";
+import { ingredientsMatch } from "@/lib/ingredient-matcher";
 import { normalizeText } from "@/lib/utils";
 import type { IRecommendationStrategy, RawMealSuggestion, RecommendationContext } from "../types";
 
@@ -8,21 +10,25 @@ export class RuleBasedFallbackStrategy implements IRecommendationStrategy {
   readonly name = "fallback_rule_based" as const;
 
   async recommend(context: RecommendationContext): Promise<RawMealSuggestion[]> {
-    const approvedRecipes = await db.select().from(recipes).where(eq(recipes.isApproved, true));
+    const [approvedRecipes, allIngs, { aliasIndex }] = await Promise.all([
+      db.select().from(recipes).where(eq(recipes.isApproved, true)),
+      db
+        .select({
+          recipeId: recipeIngredients.recipeId,
+          ingredientId: recipeIngredients.ingredientId,
+          displayName: recipeIngredients.displayName,
+          quantity: recipeIngredients.quantity,
+          unitCode: units.code,
+          isOptional: recipeIngredients.isOptional,
+        })
+        .from(recipeIngredients)
+        .innerJoin(units, eq(recipeIngredients.unitId, units.id)),
+      loadCatalogIngredients(),
+    ]);
 
     if (approvedRecipes.length === 0) {
       return [];
     }
-
-    const allIngs = await db
-      .select({
-        recipeId: recipeIngredients.recipeId,
-        displayName: recipeIngredients.displayName,
-        quantity: recipeIngredients.quantity,
-        unitCode: units.code,
-      })
-      .from(recipeIngredients)
-      .innerJoin(units, eq(recipeIngredients.unitId, units.id));
 
     const ingsByRecipe = new Map<string, typeof allIngs>();
     for (const row of allIngs) {
@@ -35,16 +41,22 @@ export class RuleBasedFallbackStrategy implements IRecommendationStrategy {
       .filter((r) => r.prepMinutes <= context.maxPrepMinutes + 15)
       .map((r) => {
         const reqs = ingsByRecipe.get(r.id) ?? [];
+        const coreReqs = reqs.filter((req) => !req.isOptional);
+        const scoreReqs = coreReqs.length > 0 ? coreReqs : reqs;
         let matched = 0;
         let expiringHits = 0;
 
-        for (const req of reqs) {
-          const norm = normalizeText(req.displayName);
-          const f = context.fridgeItems.find(
-            (item) =>
-              item.normalizedName === norm ||
-              item.normalizedName.includes(norm) ||
-              norm.includes(item.normalizedName)
+        for (const req of scoreReqs) {
+          const f = context.fridgeItems.find((item) =>
+            ingredientsMatch(
+              { ingredientId: req.ingredientId, name: req.displayName },
+              {
+                ingredientId: item.ingredientId,
+                name: item.itemName,
+                normalizedName: item.normalizedName,
+              },
+              aliasIndex
+            )
           );
           if (f) {
             matched += 1;
@@ -52,7 +64,7 @@ export class RuleBasedFallbackStrategy implements IRecommendationStrategy {
           }
         }
 
-        const ratio = reqs.length > 0 ? matched / reqs.length : 0;
+        const ratio = scoreReqs.length > 0 ? matched / scoreReqs.length : 0;
         let dietScore = 0;
         const diet = (context.dietType ?? "balanced").toLowerCase();
         const cuisineNorms = (r.cuisineTags ?? []).map((t) => normalizeText(t));
@@ -74,6 +86,7 @@ export class RuleBasedFallbackStrategy implements IRecommendationStrategy {
       .slice(0, 4);
 
     return scored.map(({ recipe, reqs }) => ({
+      sourceRecipeId: recipe.id,
       title: recipe.title,
       description: recipe.description,
       prepMinutes: recipe.prepMinutes,

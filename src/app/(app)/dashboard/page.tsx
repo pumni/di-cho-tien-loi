@@ -270,14 +270,20 @@ export default async function DashboardPage() {
                           </p>
                         </div>
                       </div>
-                      <Link
-                        href={`/fridge?q=${encodeURIComponent(item.itemName)}`}
-                        className="ml-4 shrink-0 sm:ml-0"
-                      >
-                        <Button variant="outline" size="xs">
-                          Xử lý
-                        </Button>
-                      </Link>
+                      <div className="ml-4 flex shrink-0 items-center gap-1.5 sm:ml-0">
+                        {!isExpired && (
+                          <Link href={`/recipes?q=${encodeURIComponent(item.itemName)}`}>
+                            <Button variant="secondary" size="xs">
+                              Tìm món
+                            </Button>
+                          </Link>
+                        )}
+                        <Link href={`/fridge?q=${encodeURIComponent(item.itemName)}`}>
+                          <Button variant="outline" size="xs">
+                            Xử lý
+                          </Button>
+                        </Link>
+                      </div>
                     </li>
                   );
                 })}

@@ -1,6 +1,8 @@
 "use client";
 
-import { Info, MoreHorizontal, Pencil, Trash2, Utensils, X } from "lucide-react";
+import { ChefHat, Info, MoreHorizontal, Pencil, Trash2, Utensils, X } from "lucide-react";
+import type { Route } from "next";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -114,6 +116,17 @@ export function FridgeItemRow({
           {formatQuantity(item.quantity)} {item.unitLabel}
         </span>
         <div className="flex items-center gap-1">
+          {(isExpired || isExpiring) && !isExpired && (
+            <Link
+              href={`/recipes?q=${encodeURIComponent(item.itemName)}` as Route}
+              title={`Tìm món dùng ${item.itemName}`}
+            >
+              <Button size={compact ? "xs" : "sm"} variant="secondary">
+                <ChefHat className="size-3.5" />
+                <span className="hidden sm:inline">Tìm món</span>
+              </Button>
+            </Link>
+          )}
           <Button size={compact ? "xs" : "sm"} variant="outline" onClick={() => onConsume(item)}>
             <Utensils className="size-3.5" />
             Đã dùng
@@ -132,6 +145,12 @@ export function FridgeItemRow({
               <MoreHorizontal className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" side="bottom">
+              <DropdownMenuItem
+                render={<Link href={`/recipes?q=${encodeURIComponent(item.itemName)}` as Route} />}
+              >
+                <ChefHat />
+                <span>Tìm món dùng nguyên liệu này</span>
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => onEdit(item)}>
                 <Pencil />
                 <span>Chỉnh sửa lô hàng</span>

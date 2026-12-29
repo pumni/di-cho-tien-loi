@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { favoriteRecipes, recipeIngredients, recipes, units, users } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
-import { normalizeText } from "@/lib/utils";
+import { loadCatalogIngredients, resolveIngredientId } from "@/lib/ingredient-lookup";
+import { ingredientsMatch } from "@/lib/ingredient-matcher";
 import { fridgeService } from "@/modules/fridge/service";
 
 const createRecipeSchema = z.object({
@@ -18,6 +19,7 @@ const createRecipeSchema = z.object({
   ingredients: z
     .array(
       z.object({
+        ingredientId: z.uuid().nullable().optional(),
         displayName: z.string().min(1).max(140),
         quantity: z.coerce.number().positive(),
         unitId: z.uuid(),
@@ -81,16 +83,18 @@ export async function GET(req: Request) {
             .where(or(eq(recipes.isApproved, true), eq(recipes.createdBy, auth.userId)))
             .orderBy(desc(recipes.cookCount));
 
-    const [allRecipes, allIngs, favs, fridge] = await Promise.all([
+    const [allRecipes, allIngs, favs, fridge, { aliasIndex }] = await Promise.all([
       recipesQuery,
       db
         .select({
           recipeId: recipeIngredients.recipeId,
+          ingredientId: recipeIngredients.ingredientId,
           displayName: recipeIngredients.displayName,
           quantity: recipeIngredients.quantity,
           unitId: recipeIngredients.unitId,
           unitCode: units.code,
           unitLabel: units.label,
+          isOptional: recipeIngredients.isOptional,
         })
         .from(recipeIngredients)
         .innerJoin(units, eq(recipeIngredients.unitId, units.id)),
@@ -99,10 +103,11 @@ export async function GET(req: Request) {
         .from(favoriteRecipes)
         .where(eq(favoriteRecipes.userId, auth.userId)),
       auth.householdId ? fridgeService.listActive(auth.householdId) : Promise.resolve([]),
+      loadCatalogIngredients(),
     ]);
 
+    const usableFridge = fridge.filter((f) => f.daysLeft >= 0);
     const favSet = new Set(favs.map((f) => f.recipeId));
-    const fridgeNorms = fridge.map((f) => normalizeText(f.itemName));
     const popularIds = new Set(
       [...allRecipes]
         .filter((r) => r.cookCount > 0)
@@ -114,10 +119,17 @@ export async function GET(req: Request) {
     const result = allRecipes
       .map((r) => {
         const ings = allIngs.filter((i) => i.recipeId === r.id);
-        const matchedCount = ings.filter((i) => {
-          const n = normalizeText(i.displayName);
-          return fridgeNorms.some((fn) => fn === n || fn.includes(n) || n.includes(fn));
-        }).length;
+        const requiredIngs = ings.filter((i) => !i.isOptional);
+        const scoreIngs = requiredIngs.length > 0 ? requiredIngs : ings;
+        const matchedCount = scoreIngs.filter((i) =>
+          usableFridge.some((f) =>
+            ingredientsMatch(
+              { ingredientId: i.ingredientId, name: i.displayName },
+              { ingredientId: f.ingredientId, name: f.itemName },
+              aliasIndex
+            )
+          )
+        ).length;
 
         return {
           ...r,
@@ -125,7 +137,8 @@ export async function GET(req: Request) {
           isFavorite: favSet.has(r.id),
           isPopular: popularIds.has(r.id),
           matchedCount,
-          matchRatio: ings.length > 0 ? Number((matchedCount / ings.length).toFixed(2)) : 0,
+          matchRatio:
+            scoreIngs.length > 0 ? Number((matchedCount / scoreIngs.length).toFixed(2)) : 0,
         };
       })
       .filter((r) => {
@@ -151,6 +164,7 @@ export async function POST(req: Request) {
     const body = createRecipeSchema.parse(await req.json());
 
     const created = await db.transaction(async (tx) => {
+      const { catalogIngredients } = await loadCatalogIngredients(tx);
       const [recipe] = await tx
         .insert(recipes)
         .values({
@@ -168,13 +182,17 @@ export async function POST(req: Request) {
         .returning();
 
       await tx.insert(recipeIngredients).values(
-        body.ingredients.map((ing) => ({
-          recipeId: recipe.id,
-          displayName: ing.displayName.trim(),
-          quantity: String(ing.quantity),
-          unitId: ing.unitId,
-          isOptional: ing.isOptional,
-        }))
+        body.ingredients.map((ing) => {
+          const displayName = ing.displayName.trim();
+          return {
+            recipeId: recipe.id,
+            ingredientId: resolveIngredientId(displayName, ing.ingredientId, catalogIngredients),
+            displayName,
+            quantity: String(ing.quantity),
+            unitId: ing.unitId,
+            isOptional: ing.isOptional,
+          };
+        })
       );
 
       return recipe;

@@ -7,23 +7,43 @@ import { cn } from "@/lib/utils";
 
 export type ToastVariant = "success" | "error" | "warning" | "info";
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+interface ToastExtraData {
+  action?: ToastAction;
+}
+
 export const toastManager = Toast.createToastManager();
 
-function showToast(type: ToastVariant, title: string, description?: string, timeout = 4000) {
+function showToast(
+  type: ToastVariant,
+  title: string,
+  description?: string,
+  timeout = 4000,
+  action?: ToastAction
+) {
   return toastManager.add({
     title,
     description,
     type,
-    timeout,
+    timeout: action ? Math.max(timeout, 6000) : timeout,
     priority: type === "error" ? "high" : "low",
+    data: action ? ({ action } satisfies ToastExtraData) : undefined,
   });
 }
 
 export const toast = {
-  success: (title: string, description?: string) => showToast("success", title, description),
-  error: (title: string, description?: string) => showToast("error", title, description, 5500),
-  warning: (title: string, description?: string) => showToast("warning", title, description, 4500),
-  info: (title: string, description?: string) => showToast("info", title, description),
+  success: (title: string, description?: string, action?: ToastAction) =>
+    showToast("success", title, description, 4000, action),
+  error: (title: string, description?: string, action?: ToastAction) =>
+    showToast("error", title, description, 5500, action),
+  warning: (title: string, description?: string, action?: ToastAction) =>
+    showToast("warning", title, description, 4500, action),
+  info: (title: string, description?: string, action?: ToastAction) =>
+    showToast("info", title, description, 4000, action),
   dismiss: (id?: string) => toastManager.close(id),
 };
 
@@ -47,6 +67,7 @@ function ToastList() {
   return toasts.map((item) => {
     const type = (item.type as ToastVariant | undefined) ?? "info";
     const Icon = variantIcon[type] ?? Info;
+    const action = (item.data as ToastExtraData | undefined)?.action;
 
     return (
       <Toast.Root
@@ -60,7 +81,7 @@ function ToastList() {
         )}
       >
         <Icon data-toast-icon className="mt-0.5 size-4.5 shrink-0" />
-        <Toast.Content data-slot="toast-content" className="min-w-0 flex-1 space-y-0.5">
+        <Toast.Content data-slot="toast-content" className="min-w-0 flex-1 space-y-1">
           {item.title && (
             <Toast.Title
               data-slot="toast-title"
@@ -76,6 +97,20 @@ function ToastList() {
             >
               {item.description}
             </Toast.Description>
+          )}
+          {action && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  action.onClick();
+                  toastManager.close(item.id);
+                }}
+                className="cursor-pointer rounded-lg bg-secondary px-2.5 py-1 text-xs font-semibold text-primary transition-colors hover:bg-primary/15"
+              >
+                {action.label}
+              </button>
+            </div>
           )}
         </Toast.Content>
         <Toast.Close

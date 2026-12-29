@@ -8,7 +8,7 @@ import {
   units,
 } from "@/db/schema";
 import { AppError } from "@/lib/errors";
-import { unitConverter } from "@/lib/units";
+import { loadUnitConverter } from "@/lib/unit-loader";
 import { addDaysISO, daysUntil, formatDateISO } from "@/lib/utils";
 
 export interface FridgeListFilters {
@@ -92,14 +92,15 @@ export class FridgeService {
 
       let deductInItemUnit = quantityToUse;
       if (unitCode && unitCode !== row.unitCode) {
-        if (!unitConverter.canConvert(unitCode, row.unitCode)) {
+        const converter = await loadUnitConverter(tx);
+        if (!converter.canConvert(unitCode, row.unitCode)) {
           throw new AppError(
             400,
             "UNIT_MISMATCH",
             `Không thể quy đổi từ đơn vị "${unitCode}" sang "${row.unitCode}".`
           );
         }
-        deductInItemUnit = unitConverter.convert(quantityToUse, unitCode, row.unitCode);
+        deductInItemUnit = converter.convert(quantityToUse, unitCode, row.unitCode);
       }
 
       const currentQty = Number(row.item.quantity);
@@ -132,6 +133,18 @@ export class FridgeService {
         actorId,
         reason: reason ?? "Sử dụng trong bữa ăn",
       });
+
+      if (newStatus === "consumed") {
+        await tx
+          .update(notifications)
+          .set({ isRead: true })
+          .where(
+            and(
+              eq(notifications.householdId, householdId),
+              eq(notifications.refFridgeItemId, itemId)
+            )
+          );
+      }
 
       return updated;
     });
@@ -167,6 +180,13 @@ export class FridgeService {
         actorId,
         reason: reason ?? "Hết hạn / hỏng phải bỏ đi",
       });
+
+      await tx
+        .update(notifications)
+        .set({ isRead: true })
+        .where(
+          and(eq(notifications.householdId, householdId), eq(notifications.refFridgeItemId, itemId))
+        );
 
       return updated;
     });

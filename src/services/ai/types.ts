@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const rawMealSuggestionSchema = z.object({
+  sourceRecipeId: z.string().optional(),
   title: z.string().min(2).max(160),
   description: z.string().min(2).max(500),
   prepMinutes: z.number().int().positive().max(300).default(30),
@@ -22,6 +23,7 @@ export type RawMealSuggestion = z.infer<typeof rawMealSuggestionSchema>;
 
 export interface FridgeContextItem {
   id: string;
+  ingredientId?: string | null;
   itemName: string;
   normalizedName: string;
   quantity: number;
@@ -45,8 +47,11 @@ export interface RecommendationContext {
 export interface AvailableIngredientMatch {
   name: string;
   required: string;
+  requiredQty?: number;
+  requiredUnitCode?: string;
   inFridge: string;
   isExpiringSoon: boolean;
+  availabilityStatus?: "enough" | "partial" | "unit_mismatch";
 }
 
 export interface MissingIngredientItem {
@@ -56,6 +61,7 @@ export interface MissingIngredientItem {
 }
 
 export interface VerifiedMealSuggestion {
+  sourceRecipeId?: string;
   title: string;
   description: string;
   prepMinutes: number;

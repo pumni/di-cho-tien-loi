@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { unitConversions, units } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
+import { invalidateUnitConverterCache } from "@/lib/unit-loader";
 import { normalizeText } from "@/lib/utils";
 
 const createUnitSchema = z.object({
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
       })
       .returning();
 
+    invalidateUnitConverterCache();
     return jsonOk(created, 201);
   } catch (err) {
     return handleApiError(err);

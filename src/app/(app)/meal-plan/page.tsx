@@ -9,6 +9,8 @@ import {
   ShoppingCart,
   Sparkles,
 } from "lucide-react";
+import type { Route } from "next";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   MealDailyGrid,
@@ -40,6 +42,7 @@ import { toast } from "@/components/ui/toast";
 import { addDaysISO, formatDateISO, formatDateVN } from "@/lib/utils";
 
 export default function MealPlanPage() {
+  const router = useRouter();
   const [plan, setPlan] = useState<MealPlan | null>(null);
   const [recipes, setRecipes] = useState<RecipeOption[]>([]);
   const [loading, setLoading] = useState(true);
@@ -91,17 +94,27 @@ export default function MealPlanPage() {
       }
       if (rRes.ok) {
         const rj = await rRes.json();
-        setRecipes(rj.data);
-        if (rj.data.length > 0 && !recipeId) setRecipeId(rj.data[0].id);
+        const loadedRecipes: RecipeOption[] = rj.data ?? [];
+        setRecipes(loadedRecipes);
+        if (loadedRecipes.length > 0) {
+          setRecipeId((prev) => prev || loadedRecipes[0].id);
+        }
       }
     } finally {
       setLoading(false);
     }
-  }, [recipeId, weekStart]);
+  }, [weekStart]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    const endISO = addDaysISO(weekStart, 6);
+    if (selectedDay < weekStart || selectedDay > endISO) {
+      setSelectedDay(weekStart);
+    }
+  }, [weekStart, selectedDay]);
 
   const weekDates = useMemo(
     () =>
@@ -263,6 +276,7 @@ export default function MealPlanPage() {
         setCookOpen(false);
         setCookPreview(null);
         await load();
+        router.refresh();
       } else {
         toast.error(json?.error?.message ?? "Không thể đánh dấu đã nấu.");
       }
@@ -278,7 +292,11 @@ export default function MealPlanPage() {
     setLoadingMissing(true);
     setPreviewOpen(true);
     try {
-      const res = await fetch(`/api/meal-plans/${plan.id}/missing-ingredients`);
+      const params =
+        periodMode === "daily"
+          ? `startDate=${selectedDay}&endDate=${selectedDay}`
+          : `startDate=${plan.startDate}&endDate=${plan.endDate}`;
+      const res = await fetch(`/api/meal-plans/${plan.id}/missing-ingredients?${params}`);
       if (!res.ok) {
         toast.error("Không thể kiểm tra nguyên liệu còn thiếu.");
         return;
@@ -290,19 +308,38 @@ export default function MealPlanPage() {
     }
   }
 
-  async function confirmGenerateShopping() {
+  async function confirmGenerateShopping(targetListId: string | null) {
     if (!plan) return;
     setGeneratingList(true);
     try {
+      const bodyPayload =
+        periodMode === "daily"
+          ? { targetListId, startDate: selectedDay, endDate: selectedDay }
+          : { targetListId, startDate: plan.startDate, endDate: plan.endDate };
       const res = await fetch(`/api/meal-plans/${plan.id}/generate-shopping-list`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bodyPayload),
       });
       const json = await res.json();
       if (res.ok) {
         setPreviewOpen(false);
+        const listId = json.data?.list?.id as string | undefined;
+        const mergedCount = Number(json.data?.mergedCount ?? 0);
+        const addedCount = Number(json.data?.addedCount ?? json.data?.itemsAdded ?? 0);
+        const detailText =
+          mergedCount > 0
+            ? `Thêm mới ${addedCount} món, cộng gộp ${mergedCount} món trùng.`
+            : `Đã thêm ${addedCount} nguyên liệu còn thiếu vào "${json.data?.list?.title ?? "danh sách"}".`;
         toast.success(
-          "Đã tạo danh sách mua sắm",
-          `Đã thêm ${json.data.itemsAdded} nguyên liệu còn thiếu từ thực đơn tuần.`
+          json.data?.createdNew ? "Đã tạo danh sách mua sắm" : "Đã cập nhật danh sách mua sắm",
+          detailText,
+          listId
+            ? {
+                label: "Mở danh sách →",
+                onClick: () => router.push(`/shopping?listId=${listId}` as Route),
+              }
+            : undefined
         );
       } else {
         toast.error(json?.error?.message ?? "Không thể tạo danh sách mua sắm.");
@@ -531,6 +568,13 @@ export default function MealPlanPage() {
       <MissingIngredientsDialog
         open={previewOpen}
         onOpenChange={setPreviewOpen}
+        scopeLabel={
+          periodMode === "daily"
+            ? `ngày ${formatDateVN(selectedDay)}`
+            : plan
+              ? `tuần ${formatDateVN(plan.startDate).slice(0, 5)}–${formatDateVN(plan.endDate).slice(0, 5)}`
+              : "thực đơn tuần này"
+        }
         loading={loadingMissing}
         items={missingItems}
         generating={generatingList}

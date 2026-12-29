@@ -25,6 +25,23 @@ function matchesTerm(haystack: string, term: string): boolean {
 }
 
 /**
+ * Suggest a sensible default storage zone based on food category slug.
+ */
+export function suggestStorageLocation(
+  categorySlug?: string | null
+): "cooler" | "freezer" | "pantry" {
+  switch (categorySlug) {
+    case "gia-vi":
+    case "do-kho-tinh-bot":
+      return "pantry";
+    case "thuy-hai-san":
+      return "freezer";
+    default:
+      return "cooler";
+  }
+}
+
+/**
  * Pick a sensible fallback category when an ingredient has no catalog match.
  * Prefers "khac" or "do-kho-tinh-bot" before falling back to the first category.
  */

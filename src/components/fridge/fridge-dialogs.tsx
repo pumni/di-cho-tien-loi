@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { formatQuantity } from "@/lib/utils";
 import {
+  type FridgeCatalogIngredient,
   type FridgeCategory,
   type FridgeItem,
   type FridgeUnit,
@@ -89,6 +90,7 @@ export function FridgeAddDialog({
   setExpiryDate,
   categories,
   units,
+  catalogIngredients = [],
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -108,6 +110,7 @@ export function FridgeAddDialog({
   setExpiryDate: (v: string) => void;
   categories: FridgeCategory[];
   units: FridgeUnit[];
+  catalogIngredients?: FridgeCatalogIngredient[];
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -124,11 +127,29 @@ export function FridgeAddDialog({
               <Label htmlFor="fridge-add-name">Tên thực phẩm</Label>
               <Input
                 id="fridge-add-name"
+                list="fridge-catalog-options"
                 placeholder="Vd: Thịt bò thăn, Cà chua bi..."
                 value={itemName}
-                onChange={(e) => setItemName(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setItemName(val);
+                  const matched = catalogIngredients.find(
+                    (ing) => ing.name.toLowerCase() === val.trim().toLowerCase()
+                  );
+                  if (matched) {
+                    setCategoryId(matched.categoryId);
+                    setUnitId(matched.defaultUnitId);
+                  }
+                }}
                 required
               />
+              {catalogIngredients.length > 0 && (
+                <datalist id="fridge-catalog-options">
+                  {catalogIngredients.map((ing) => (
+                    <option key={ing.id} value={ing.name} />
+                  ))}
+                </datalist>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">

@@ -10,6 +10,8 @@ export interface MealEntry {
   recipeId: string;
   recipeTitle: string;
   prepMinutes: number;
+  missingCount?: number;
+  hasExpiring?: boolean;
 }
 
 export interface MealPlan {
@@ -47,6 +49,14 @@ export interface CookPreview {
     expiryDate: string;
     deductQty: number;
     currentQty: number;
+    unitLabel: string;
+  }>;
+  expiredWarnings?: Array<{
+    fridgeItemId: string;
+    itemName: string;
+    expiryDate: string;
+    daysExpired: number;
+    quantity: number;
     unitLabel: string;
   }>;
 }

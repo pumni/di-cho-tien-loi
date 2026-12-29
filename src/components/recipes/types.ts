@@ -9,6 +9,8 @@ export const ALLERGY_PRESETS = [
   "đậu nành",
 ];
 
+export const CUISINE_PRESETS = ["Việt Nam", "Eat Clean", "Chay", "Nhật Bản", "Hàn Quốc", "Châu Á"];
+
 export function parseRecipeList(raw: string): string[] {
   return raw
     .split(",")
@@ -33,6 +35,7 @@ export interface RecipeItem {
   prepMinutes: number;
   servings: number;
   cookCount: number;
+  cuisineTags?: string[];
   allergenTags: string[];
   isApproved: boolean;
   createdBy: string | null;

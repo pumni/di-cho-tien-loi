@@ -23,6 +23,13 @@ export interface FridgeUnit {
   label: string;
 }
 
+export interface FridgeCatalogIngredient {
+  id: string;
+  name: string;
+  categoryId: string;
+  defaultUnitId: string;
+}
+
 export type FridgeDensity = "comfortable" | "compact";
 
 export const fridgeLocationLabel: Record<string, string> = {

@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { shoppingListItems, shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { loadCatalogIngredients, resolveIngredientId } from "@/lib/ingredient-lookup";
 import { emitShoppingEvent } from "@/lib/shopping-events";
 
 const addItemSchema = z.object({
@@ -37,11 +38,19 @@ export async function POST(req: Request, context: RouteContext<"/api/shopping-li
       throw new AppError(403, "FORBIDDEN", "Danh sách mua sắm này đang ở chế độ riêng tư.");
     }
 
+    const { catalogIngredients } = await loadCatalogIngredients();
+    const resolvedIngredientId = resolveIngredientId(
+      body.itemName.trim(),
+      body.ingredientId,
+      catalogIngredients,
+      body.categoryId
+    );
+
     const [created] = await db
       .insert(shoppingListItems)
       .values({
         listId: validId,
-        ingredientId: body.ingredientId ?? null,
+        ingredientId: resolvedIngredientId,
         itemName: body.itemName.trim(),
         categoryId: body.categoryId,
         quantity: String(body.quantity),

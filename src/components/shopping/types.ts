@@ -23,6 +23,7 @@ export interface ShoppingItem {
   id: string;
   itemName: string;
   categoryName: string;
+  categorySlug?: string;
   defaultShelfLifeDays: number;
   quantity: string;
   unitLabel: string;
@@ -31,6 +32,13 @@ export interface ShoppingItem {
   assignedTo: string | null;
   assignedToName: string | null;
   note: string | null;
+}
+
+export interface ShoppingCatalogIngredient {
+  id: string;
+  name: string;
+  categoryId: string;
+  defaultUnitId: string;
 }
 
 export interface FamilyMember {

@@ -1,32 +1,34 @@
 import { and, asc, eq, gte, inArray, lte } from "drizzle-orm";
 import { db } from "@/db";
 import {
-  foodCategories,
   fridgeItems,
-  ingredients,
   inventoryTransactions,
   mealPlanEntries,
   mealPlans,
   recipeIngredients,
   recipes,
-  shoppingListItems,
-  shoppingLists,
   units,
 } from "@/db/schema";
-import { pickFallbackCategory, resolveIngredientCategory } from "@/lib/catalog";
 import { AppError } from "@/lib/errors";
-import { unitConverter } from "@/lib/units";
-import { formatDateISO, normalizeText } from "@/lib/utils";
+import { loadCatalogIngredients } from "@/lib/ingredient-lookup";
+import { ingredientsMatch } from "@/lib/ingredient-matcher";
+import { loadUnitConverter } from "@/lib/unit-loader";
+import { formatDateISO, formatDateVN } from "@/lib/utils";
 import { fridgeService } from "@/modules/fridge/service";
+import {
+  type CookDeductionItem,
+  computeMissingIngredientsFromPool,
+  type ExpiredMatchWarning,
+  planFifoDeductionsFromPool,
+} from "@/modules/meal-plan/calculator";
+import { shoppingService } from "@/modules/shopping/service";
 
-export interface CookDeductionPreviewItem {
-  fridgeItemId: string;
-  itemName: string;
-  expiryDate: string;
-  deductQty: number;
-  currentQty: number;
-  unitCode: string;
-  unitLabel: string;
+export type CookDeductionPreviewItem = CookDeductionItem;
+export type { ExpiredMatchWarning };
+
+export interface MealDateRange {
+  startDate?: string;
+  endDate?: string;
 }
 
 export class MealPlanService {
@@ -37,17 +39,34 @@ export class MealPlanService {
     endDate: string,
     periodType: "daily" | "weekly" = "weekly"
   ) {
+    // Prefer an exact or covering plan for the requested start date to avoid duplicate overlaps
     let [plan] = await db
       .select()
       .from(mealPlans)
       .where(
         and(
           eq(mealPlans.householdId, householdId),
-          gte(mealPlans.endDate, startDate),
-          lte(mealPlans.startDate, endDate)
+          lte(mealPlans.startDate, startDate),
+          gte(mealPlans.endDate, startDate)
         )
       )
+      .orderBy(asc(mealPlans.startDate))
       .limit(1);
+
+    if (!plan) {
+      [plan] = await db
+        .select()
+        .from(mealPlans)
+        .where(
+          and(
+            eq(mealPlans.householdId, householdId),
+            gte(mealPlans.endDate, startDate),
+            lte(mealPlans.startDate, endDate)
+          )
+        )
+        .orderBy(asc(mealPlans.startDate))
+        .limit(1);
+    }
 
     if (!plan) {
       [plan] = await db
@@ -62,7 +81,8 @@ export class MealPlanService {
         .returning();
     }
 
-    const entries = await db
+    // Fetch entries across [startDate, endDate] for the whole household so no entry hides behind overlapping plans
+    const rawEntries = await db
       .select({
         id: mealPlanEntries.id,
         mealDate: mealPlanEntries.mealDate,
@@ -72,16 +92,80 @@ export class MealPlanService {
         cookedAt: mealPlanEntries.cookedAt,
         recipeId: recipes.id,
         recipeTitle: recipes.title,
+        recipeServings: recipes.servings,
         prepMinutes: recipes.prepMinutes,
       })
       .from(mealPlanEntries)
+      .innerJoin(mealPlans, eq(mealPlanEntries.mealPlanId, mealPlans.id))
       .innerJoin(recipes, eq(mealPlanEntries.recipeId, recipes.id))
-      .where(eq(mealPlanEntries.mealPlanId, plan.id));
+      .where(
+        and(
+          eq(mealPlans.householdId, householdId),
+          gte(mealPlanEntries.mealDate, startDate),
+          lte(mealPlanEntries.mealDate, endDate)
+        )
+      )
+      .orderBy(asc(mealPlanEntries.mealDate));
 
-    return { ...plan, entries };
+    if (rawEntries.length === 0) {
+      return { ...plan, startDate, endDate, entries: [] };
+    }
+
+    const recipeIds = Array.from(new Set(rawEntries.map((e) => e.recipeId)));
+    const [reqRows, fridge, { aliasIndex }, converter] = await Promise.all([
+      db
+        .select({
+          recipeId: recipeIngredients.recipeId,
+          ingredientId: recipeIngredients.ingredientId,
+          displayName: recipeIngredients.displayName,
+          quantity: recipeIngredients.quantity,
+          unitId: recipeIngredients.unitId,
+          unitCode: units.code,
+          unitLabel: units.label,
+          unitDimension: units.dimension,
+          isOptional: recipeIngredients.isOptional,
+        })
+        .from(recipeIngredients)
+        .innerJoin(units, eq(recipeIngredients.unitId, units.id))
+        .where(inArray(recipeIngredients.recipeId, recipeIds)),
+      fridgeService.listActive(householdId),
+      loadCatalogIngredients(),
+      loadUnitConverter(),
+    ]);
+
+    const usableFridge = fridge.filter((f) => f.daysLeft >= 0);
+
+    const entries = rawEntries.map((entry) => {
+      const { recipeServings, ...rest } = entry;
+      if (entry.isCooked) {
+        return { ...rest, missingCount: 0, hasExpiring: false };
+      }
+      const rIngs = reqRows.filter((r) => r.recipeId === entry.recipeId && !r.isOptional);
+      const missingForEntry = computeMissingIngredientsFromPool({
+        entries: [{ recipeId: entry.recipeId, servings: entry.servings, recipeServings }],
+        recipeIngredients: rIngs,
+        fridgeItems: usableFridge,
+        catalogIndex: aliasIndex,
+        converter,
+      });
+      const hasExpiring = rIngs.some((req) =>
+        usableFridge.some(
+          (f) =>
+            f.daysLeft <= 3 &&
+            ingredientsMatch(
+              { ingredientId: req.ingredientId, name: req.displayName },
+              { ingredientId: f.ingredientId, name: f.itemName },
+              aliasIndex
+            )
+        )
+      );
+      return { ...rest, missingCount: missingForEntry.length, hasExpiring };
+    });
+
+    return { ...plan, startDate, endDate, entries };
   }
 
-  async computeMissingIngredients(planId: string, householdId: string) {
+  async computeMissingIngredients(planId: string, householdId: string, range?: MealDateRange) {
     const [plan] = await db
       .select()
       .from(mealPlans)
@@ -92,6 +176,7 @@ export class MealPlanService {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy kế hoạch bữa ăn.");
     }
 
+    const useRange = Boolean(range?.startDate && range?.endDate);
     const entries = await db
       .select({
         id: mealPlanEntries.id,
@@ -100,242 +185,87 @@ export class MealPlanService {
         recipeServings: recipes.servings,
       })
       .from(mealPlanEntries)
+      .innerJoin(mealPlans, eq(mealPlanEntries.mealPlanId, mealPlans.id))
       .innerJoin(recipes, eq(mealPlanEntries.recipeId, recipes.id))
-      .where(and(eq(mealPlanEntries.mealPlanId, planId), eq(mealPlanEntries.isCooked, false)));
+      .where(
+        useRange
+          ? and(
+              eq(mealPlans.householdId, householdId),
+              gte(mealPlanEntries.mealDate, range!.startDate!),
+              lte(mealPlanEntries.mealDate, range!.endDate!),
+              eq(mealPlanEntries.isCooked, false)
+            )
+          : and(eq(mealPlanEntries.mealPlanId, planId), eq(mealPlanEntries.isCooked, false))
+      );
 
     if (entries.length === 0) return [];
 
     const recipeIds = Array.from(new Set(entries.map((e) => e.recipeId)));
-    const reqRows = await db
-      .select({
-        recipeId: recipeIngredients.recipeId,
-        ingredientId: recipeIngredients.ingredientId,
-        displayName: recipeIngredients.displayName,
-        quantity: recipeIngredients.quantity,
-        unitId: recipeIngredients.unitId,
-        unitCode: units.code,
-        unitLabel: units.label,
-      })
-      .from(recipeIngredients)
-      .innerJoin(units, eq(recipeIngredients.unitId, units.id))
-      .where(inArray(recipeIngredients.recipeId, recipeIds));
+    const [reqRows, fridge, { aliasIndex }, converter] = await Promise.all([
+      db
+        .select({
+          recipeId: recipeIngredients.recipeId,
+          ingredientId: recipeIngredients.ingredientId,
+          displayName: recipeIngredients.displayName,
+          quantity: recipeIngredients.quantity,
+          unitId: recipeIngredients.unitId,
+          unitCode: units.code,
+          unitLabel: units.label,
+          unitDimension: units.dimension,
+          isOptional: recipeIngredients.isOptional,
+        })
+        .from(recipeIngredients)
+        .innerJoin(units, eq(recipeIngredients.unitId, units.id))
+        .where(inArray(recipeIngredients.recipeId, recipeIds)),
+      fridgeService.listActive(householdId),
+      loadCatalogIngredients(),
+      loadUnitConverter(),
+    ]);
 
-    const fridge = await fridgeService.listActive(householdId);
-
-    const needed = new Map<
-      string,
-      {
-        ingredientId: string | null;
-        name: string;
-        qty: number;
-        unitId: string;
-        unitCode: string;
-        unitLabel: string;
-      }
-    >();
-
-    for (const entry of entries) {
-      const scale = entry.recipeServings > 0 ? entry.servings / entry.recipeServings : 1;
-      const rIngs = reqRows.filter((r) => r.recipeId === entry.recipeId);
-      for (const r of rIngs) {
-        const key = `${normalizeText(r.displayName)}:${r.unitCode}`;
-        const prev = needed.get(key);
-        const addQty = Number(r.quantity) * scale;
-        if (prev) {
-          prev.qty += addQty;
-        } else {
-          needed.set(key, {
-            ingredientId: r.ingredientId,
-            name: r.displayName,
-            qty: addQty,
-            unitId: r.unitId,
-            unitCode: r.unitCode,
-            unitLabel: r.unitLabel,
-          });
-        }
-      }
-    }
-
-    const missing: Array<{
-      ingredientId: string | null;
-      name: string;
-      requiredQty: number;
-      inFridgeQty: number;
-      missingQty: number;
-      unitId: string;
-      unitCode: string;
-      unitLabel: string;
-    }> = [];
-
-    for (const req of needed.values()) {
-      const norm = normalizeText(req.name);
-      const matches = fridge.filter((f) => {
-        const fn = normalizeText(f.itemName);
-        return fn === norm || fn.includes(norm) || norm.includes(fn);
-      });
-
-      let available = 0;
-      for (const m of matches) {
-        if (m.unitCode === req.unitCode) {
-          available += Number(m.quantity);
-        } else if (unitConverter.canConvert(m.unitCode, req.unitCode)) {
-          available += unitConverter.convert(Number(m.quantity), m.unitCode, req.unitCode);
-        }
-      }
-
-      if (available < req.qty - 0.0001) {
-        missing.push({
-          ingredientId: req.ingredientId,
-          name: req.name,
-          requiredQty: Number(req.qty.toFixed(2)),
-          inFridgeQty: Number(available.toFixed(2)),
-          missingQty: Number((req.qty - available).toFixed(2)),
-          unitId: req.unitId,
-          unitCode: req.unitCode,
-          unitLabel: req.unitLabel,
-        });
-      }
-    }
-
-    return missing;
+    return computeMissingIngredientsFromPool({
+      entries,
+      recipeIngredients: reqRows,
+      fridgeItems: fridge,
+      catalogIndex: aliasIndex,
+      converter,
+    });
   }
 
-  async generateShoppingListFromMissing(planId: string, householdId: string, userId: string) {
-    const missing = await this.computeMissingIngredients(planId, householdId);
+  async generateShoppingListFromMissing(
+    planId: string,
+    householdId: string,
+    userId: string,
+    options: MealDateRange & { targetListId?: string | null } = {}
+  ) {
+    const missing = await this.computeMissingIngredients(planId, householdId, options);
     if (missing.length === 0) {
       throw new AppError(400, "NO_MISSING_ITEMS", "Tủ lạnh đã đủ nguyên liệu cho thực đơn này.");
     }
 
-    const [categories, catalogIngredients] = await Promise.all([
-      db.select({ id: foodCategories.id, slug: foodCategories.slug }).from(foodCategories),
-      db
-        .select({
-          id: ingredients.id,
-          normalizedName: ingredients.normalizedName,
-          categoryId: ingredients.categoryId,
-          aliases: ingredients.aliases,
-        })
-        .from(ingredients),
-    ]);
-    const defaultCat = pickFallbackCategory(categories);
-    if (!defaultCat) {
-      throw new AppError(500, "MISSING_CATALOG", "Chưa có danh mục thực phẩm chuẩn.");
-    }
-
     const today = formatDateISO(new Date());
+    const isDaily = Boolean(
+      options.startDate && options.endDate && options.startDate === options.endDate
+    );
+    const title = isDaily
+      ? `Nguyên liệu thiếu ngày ${formatDateVN(options.startDate!)}`
+      : options.startDate && options.endDate
+        ? `Nguyên liệu thiếu thực đơn (${formatDateVN(options.startDate).slice(0, 5)}–${formatDateVN(options.endDate).slice(0, 5)})`
+        : `Nguyên liệu thiếu thực đơn (${today})`;
 
-    return db.transaction(async (tx) => {
-      const [list] = await tx
-        .insert(shoppingLists)
-        .values({
-          householdId,
-          title: `Nguyên liệu thiếu thực đơn (${today})`,
-          periodType: "weekly",
-          targetDate: today,
-          isShared: true,
-          createdBy: userId,
-        })
-        .returning();
-
-      await tx.insert(shoppingListItems).values(
-        missing.map((m) => {
-          const resolved = resolveIngredientCategory(
-            m.name,
-            m.ingredientId,
-            catalogIngredients,
-            defaultCat.id
-          );
-          return {
-            listId: list.id,
-            ingredientId: resolved.ingredientId,
-            itemName: m.name,
-            categoryId: resolved.categoryId,
-            quantity: String(m.missingQty),
-            unitId: m.unitId,
-            isPurchased: false,
-          };
-        })
-      );
-
-      return { list, itemsAdded: missing.length };
+    return shoppingService.addMissingItemsToList({
+      householdId,
+      userId,
+      targetListId: options.targetListId,
+      newListTitle: title,
+      periodType: isDaily ? "daily" : "weekly",
+      items: missing.map((m) => ({
+        ingredientId: m.ingredientId,
+        itemName: m.name,
+        quantity: m.missingQty,
+        unitId: m.unitId,
+        unitCode: m.unitCode,
+      })),
     });
-  }
-
-  private planFifoDeductions<
-    T extends {
-      item: { id: string; itemName: string; expiryDate: string; quantity: string };
-      unitCode: string;
-      unitLabel: string;
-    },
-  >(
-    rIngs: Array<{ displayName: string; quantity: string; unitCode: string }>,
-    activeFridge: T[],
-    scale: number
-  ): CookDeductionPreviewItem[] {
-    const remainingById = new Map<string, number>();
-    for (const f of activeFridge) {
-      remainingById.set(f.item.id, Number(f.item.quantity));
-    }
-
-    const planned = new Map<string, CookDeductionPreviewItem>();
-
-    for (const req of rIngs) {
-      const norm = normalizeText(req.displayName);
-      let remainingNeeded = Number(req.quantity) * scale;
-      if (remainingNeeded <= 0) continue;
-
-      const matchingBatches = activeFridge.filter((f) => {
-        const fn = normalizeText(f.item.itemName);
-        return fn === norm || fn.includes(norm) || norm.includes(fn);
-      });
-
-      for (const batch of matchingBatches) {
-        if (remainingNeeded <= 0.0001) break;
-        const availableInBatch = remainingById.get(batch.item.id) ?? 0;
-        if (availableInBatch <= 0.0001) continue;
-
-        let needInBatchUnit = remainingNeeded;
-        if (batch.unitCode !== req.unitCode) {
-          if (unitConverter.canConvert(req.unitCode, batch.unitCode)) {
-            needInBatchUnit = unitConverter.convert(remainingNeeded, req.unitCode, batch.unitCode);
-          } else {
-            continue;
-          }
-        }
-
-        const deductInBatchUnit = Math.min(availableInBatch, needInBatchUnit);
-        if (deductInBatchUnit <= 0.0001) continue;
-
-        const roundedDeduct = Number(deductInBatchUnit.toFixed(3));
-        remainingById.set(
-          batch.item.id,
-          Math.max(0, Number((availableInBatch - roundedDeduct).toFixed(3)))
-        );
-
-        if (batch.unitCode === req.unitCode) {
-          remainingNeeded -= roundedDeduct;
-        } else {
-          remainingNeeded -= unitConverter.convert(roundedDeduct, batch.unitCode, req.unitCode);
-        }
-
-        const prev = planned.get(batch.item.id);
-        if (prev) {
-          prev.deductQty = Number((prev.deductQty + roundedDeduct).toFixed(3));
-        } else {
-          planned.set(batch.item.id, {
-            fridgeItemId: batch.item.id,
-            itemName: batch.item.itemName,
-            expiryDate: batch.item.expiryDate,
-            deductQty: roundedDeduct,
-            currentQty: Number(batch.item.quantity),
-            unitCode: batch.unitCode,
-            unitLabel: batch.unitLabel,
-          });
-        }
-      }
-    }
-
-    return Array.from(planned.values());
   }
 
   async previewCookDeductions(entryId: string, householdId: string) {
@@ -356,29 +286,48 @@ export class MealPlanService {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy bữa ăn trong thực đơn.");
     }
 
-    const rIngs = await db
-      .select({
-        displayName: recipeIngredients.displayName,
-        quantity: recipeIngredients.quantity,
-        unitCode: units.code,
-      })
-      .from(recipeIngredients)
-      .innerJoin(units, eq(recipeIngredients.unitId, units.id))
-      .where(eq(recipeIngredients.recipeId, row.entry.recipeId));
-
-    const activeFridge = await db
-      .select({
-        item: fridgeItems,
-        unitCode: units.code,
-        unitLabel: units.label,
-      })
-      .from(fridgeItems)
-      .innerJoin(units, eq(fridgeItems.unitId, units.id))
-      .where(and(eq(fridgeItems.householdId, householdId), eq(fridgeItems.status, "active")))
-      .orderBy(asc(fridgeItems.expiryDate));
+    const [rIngs, activeFridge, { aliasIndex }, converter] = await Promise.all([
+      db
+        .select({
+          ingredientId: recipeIngredients.ingredientId,
+          displayName: recipeIngredients.displayName,
+          quantity: recipeIngredients.quantity,
+          unitCode: units.code,
+          isOptional: recipeIngredients.isOptional,
+        })
+        .from(recipeIngredients)
+        .innerJoin(units, eq(recipeIngredients.unitId, units.id))
+        .where(eq(recipeIngredients.recipeId, row.entry.recipeId)),
+      db
+        .select({
+          item: fridgeItems,
+          unitCode: units.code,
+          unitLabel: units.label,
+        })
+        .from(fridgeItems)
+        .innerJoin(units, eq(fridgeItems.unitId, units.id))
+        .where(and(eq(fridgeItems.householdId, householdId), eq(fridgeItems.status, "active")))
+        .orderBy(asc(fridgeItems.expiryDate)),
+      loadCatalogIngredients(),
+      loadUnitConverter(),
+    ]);
 
     const scale = row.recipeServings > 0 ? row.entry.servings / row.recipeServings : 1;
-    const deductions = this.planFifoDeductions(rIngs, activeFridge, scale);
+    const { deductions, expiredWarnings } = planFifoDeductionsFromPool({
+      recipeIngredients: rIngs,
+      fridgeItems: activeFridge.map((f) => ({
+        id: f.item.id,
+        ingredientId: f.item.ingredientId,
+        itemName: f.item.itemName,
+        quantity: f.item.quantity,
+        unitCode: f.unitCode,
+        unitLabel: f.unitLabel,
+        expiryDate: f.item.expiryDate,
+      })),
+      scale,
+      catalogIndex: aliasIndex,
+      converter,
+    });
 
     return {
       entryId: row.entry.id,
@@ -386,6 +335,7 @@ export class MealPlanService {
       servings: row.entry.servings,
       isCooked: row.entry.isCooked,
       deductions,
+      expiredWarnings,
     };
   }
 
@@ -410,19 +360,20 @@ export class MealPlanService {
       }
 
       if (row.entry.isCooked) {
-        return { alreadyCooked: true, deductedCount: 0, deductions: [] };
+        return { alreadyCooked: true, deductedCount: 0, deductions: [], expiredWarnings: [] };
       }
 
       const rIngs = await tx
         .select({
+          ingredientId: recipeIngredients.ingredientId,
           displayName: recipeIngredients.displayName,
           quantity: recipeIngredients.quantity,
           unitCode: units.code,
+          isOptional: recipeIngredients.isOptional,
         })
         .from(recipeIngredients)
         .innerJoin(units, eq(recipeIngredients.unitId, units.id))
         .where(eq(recipeIngredients.recipeId, row.entry.recipeId));
-
       const activeFridge = await tx
         .select({
           item: fridgeItems,
@@ -434,9 +385,26 @@ export class MealPlanService {
         .where(and(eq(fridgeItems.householdId, householdId), eq(fridgeItems.status, "active")))
         .orderBy(asc(fridgeItems.expiryDate))
         .for("update", { of: fridgeItems });
+      const { aliasIndex } = await loadCatalogIngredients(tx);
+      const converter = await loadUnitConverter(tx);
 
       const scale = row.recipeServings > 0 ? row.entry.servings / row.recipeServings : 1;
-      const deductions = this.planFifoDeductions(rIngs, activeFridge, scale);
+      const { deductions, expiredWarnings } = planFifoDeductionsFromPool({
+        recipeIngredients: rIngs,
+        fridgeItems: activeFridge.map((f) => ({
+          id: f.item.id,
+          ingredientId: f.item.ingredientId,
+          itemName: f.item.itemName,
+          quantity: f.item.quantity,
+          unitCode: f.unitCode,
+          unitLabel: f.unitLabel,
+          expiryDate: f.item.expiryDate,
+        })),
+        scale,
+        catalogIndex: aliasIndex,
+        converter,
+      });
+
       const batchMap = new Map(activeFridge.map((f) => [f.item.id, f.item]));
 
       for (const d of deductions) {
@@ -480,7 +448,12 @@ export class MealPlanService {
         .set({ cookCount: row.cookCount + 1 })
         .where(eq(recipes.id, row.entry.recipeId));
 
-      return { alreadyCooked: false, deductedCount: deductions.length, deductions };
+      return {
+        alreadyCooked: false,
+        deductedCount: deductions.length,
+        deductions,
+        expiredWarnings,
+      };
     });
   }
 }

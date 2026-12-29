@@ -1,6 +1,7 @@
 "use client";
 
 import { AlignJustify, List, Plus, Refrigerator, Search } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FridgeAddDialog,
@@ -12,6 +13,7 @@ import {
 } from "@/components/fridge/fridge-dialogs";
 import { FridgeItemRow } from "@/components/fridge/fridge-item-row";
 import type {
+  FridgeCatalogIngredient,
   FridgeCategory,
   FridgeDensity,
   FridgeItem,
@@ -36,9 +38,11 @@ import { addDaysISO, cn, formatDateISO, formatQuantity } from "@/lib/utils";
 const DENSITY_STORAGE_KEY = "fridge_density";
 
 export default function FridgePage() {
+  const router = useRouter();
   const [items, setItems] = useState<FridgeItem[]>([]);
   const [categories, setCategories] = useState<FridgeCategory[]>([]);
   const [units, setUnits] = useState<FridgeUnit[]>([]);
+  const [catalogIngredients, setCatalogIngredients] = useState<FridgeCatalogIngredient[]>([]);
   const [q, setQ] = useState("");
   const [expiryFilter, setExpiryFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
@@ -104,6 +108,7 @@ export default function FridgePage() {
     const json = await res.json();
     setCategories(json.data.categories);
     setUnits(json.data.units);
+    setCatalogIngredients(json.data.ingredients ?? []);
     if (json.data.categories.length > 0 && !categoryId) setCategoryId(json.data.categories[0].id);
     if (json.data.units.length > 0 && !unitId) setUnitId(json.data.units[0].id);
   }, [categoryId, unitId]);
@@ -171,6 +176,7 @@ export default function FridgePage() {
         setQuantity("1");
         setAddOpen(false);
         await loadItems();
+        router.refresh();
       } else {
         toast.error(json?.error?.message ?? "Không thể thêm thực phẩm.");
       }
@@ -202,6 +208,7 @@ export default function FridgePage() {
         toast.success(`Đã trừ tồn kho cho "${consumeTarget.itemName}".`);
         setConsumeTarget(null);
         await loadItems();
+        router.refresh();
       } else {
         toast.error(json?.error?.message ?? "Không thể cập nhật tồn kho.");
       }
@@ -240,6 +247,7 @@ export default function FridgePage() {
         toast.success(`Đã cập nhật "${editName.trim()}".`);
         setEditTarget(null);
         await loadItems();
+        router.refresh();
       } else {
         toast.error(json?.error?.message ?? "Không thể cập nhật thực phẩm.");
       }
@@ -258,6 +266,7 @@ export default function FridgePage() {
       toast.success(`Đã xóa lô "${deleteTarget.itemName}".`);
       setDeleteTarget(null);
       await loadItems();
+      router.refresh();
     } else {
       setDeleteTarget(null);
       toast.error(json?.error?.message ?? "Không thể xóa thực phẩm.");
@@ -282,6 +291,7 @@ export default function FridgePage() {
         );
         setWasteTarget(null);
         await loadItems();
+        router.refresh();
       } else {
         toast.error(json?.error?.message ?? "Không thể ghi nhận lãng phí.");
       }
@@ -539,6 +549,7 @@ export default function FridgePage() {
         setExpiryDate={setExpiryDate}
         categories={categories}
         units={units}
+        catalogIngredients={catalogIngredients}
       />
       <FridgeConsumeDialog
         target={consumeTarget}

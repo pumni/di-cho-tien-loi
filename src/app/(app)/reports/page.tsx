@@ -1,6 +1,15 @@
 "use client";
 
-import { BarChart3, Flame, ShoppingCart, Trash2, TrendingUp, Utensils } from "lucide-react";
+import {
+  BarChart3,
+  ChefHat,
+  Flame,
+  ShoppingCart,
+  Trash2,
+  TrendingUp,
+  Utensils,
+} from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
   Bar,
@@ -14,12 +23,18 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { KpiValue, PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { formatQuantityBreakdown, type QuantityBreakdown } from "@/lib/reports";
+import {
+  formatQuantityBreakdown,
+  formatWasteRateBreakdown,
+  type QuantityBreakdown,
+  type WasteRateByDimension,
+} from "@/lib/reports";
 
 interface SummaryData {
   range: string;
@@ -30,6 +45,18 @@ interface SummaryData {
     waste: QuantityBreakdown;
   };
   wasteRate: number;
+  wasteRateByDimension?: WasteRateByDimension;
+  topWastedItems?: Array<{
+    itemName: string;
+    count: number;
+    breakdown: QuantityBreakdown;
+  }>;
+  topRecipes?: Array<{
+    id: string;
+    title: string;
+    cookCount: number;
+    prepMinutes: number;
+  }>;
   byCategory: Array<{
     category: string;
     purchase: number;
@@ -171,6 +198,9 @@ export default function ReportsPage() {
             ) : (
               <>
                 <KpiValue className="text-warning">{data?.wasteRate ?? 0}%</KpiValue>
+                <p className="text-[11px] text-muted-foreground tabular-nums">
+                  {formatWasteRateBreakdown(data?.wasteRateByDimension) || "Theo lượt giao dịch"}
+                </p>
                 {(data?.totals.adjust ?? 0) > 0 && (
                   <p className="text-[11px] text-muted-foreground tabular-nums">
                     {data?.totals.adjust} lượt điều chỉnh kho
@@ -325,6 +355,91 @@ export default function ReportsPage() {
           )}
         </CardContent>
       </Card>
+      {/* Top Wasted Items & Most Cooked Recipes */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Nguyên liệu dễ lãng phí nhất</CardTitle>
+            <CardDescription>
+              Ưu tiên mua vừa đủ hoặc lập thực đơn sớm cho các món này.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <Skeleton className="h-40 w-full rounded-xl" />
+            ) : (data?.topWastedItems ?? []).length === 0 ? (
+              <EmptyState
+                compact
+                icon={Trash2}
+                title="Chưa ghi nhận lãng phí"
+                description="Tuyệt vời! Bạn chưa phải bỏ đi thực phẩm nào trong kỳ này."
+              />
+            ) : (
+              <ul className="divide-y divide-border-subtle">
+                {(data?.topWastedItems ?? []).map((item) => (
+                  <li
+                    key={item.itemName}
+                    className="flex items-center justify-between gap-2 py-2.5 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">{item.itemName}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {formatQuantityBreakdown(item.breakdown)}
+                      </p>
+                    </div>
+                    <Badge variant="danger" className="shrink-0 tabular-nums">
+                      {item.count} lần bỏ
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-row items-center justify-between gap-2">
+            <div>
+              <CardTitle>Món ăn nấu nhiều nhất</CardTitle>
+              <CardDescription>Các công thức phổ biến nhất trong cộng đồng/bếp.</CardDescription>
+            </div>
+            <Link
+              href="/recipes"
+              className="shrink-0 text-xs font-medium text-primary hover:underline"
+            >
+              Xem kho
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <Skeleton className="h-40 w-full rounded-xl" />
+            ) : (data?.topRecipes ?? []).length === 0 ? (
+              <EmptyState
+                compact
+                icon={ChefHat}
+                title="Chưa có dữ liệu lượt nấu"
+                description="Đánh dấu đã nấu trong thực đơn hoặc bấm Nấu ngay tại trang Công thức."
+              />
+            ) : (
+              <ul className="divide-y divide-border-subtle">
+                {(data?.topRecipes ?? []).map((r) => (
+                  <li key={r.id} className="flex items-center justify-between gap-2 py-2.5 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-foreground">{r.title}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        {r.prepMinutes} phút chế biến
+                      </p>
+                    </div>
+                    <Badge variant="success" className="shrink-0 tabular-nums">
+                      {r.cookCount} lượt nấu
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

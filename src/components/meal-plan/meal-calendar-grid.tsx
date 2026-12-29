@@ -74,13 +74,28 @@ export function MealDailyGrid({
                           : "border-border-subtle bg-surface-sunken/50 dark:bg-muted/70"
                       )}
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 space-y-1">
                         <p className="truncate text-sm font-semibold text-foreground">
                           {entry.recipeTitle}
                         </p>
-                        <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
-                          {entry.prepMinutes} phút · {entry.servings} khẩu phần
-                        </p>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                          <span>
+                            {entry.prepMinutes} phút · {entry.servings} khẩu phần
+                          </span>
+                          {!entry.isCooked && entry.missingCount !== undefined && (
+                            <Badge
+                              variant={entry.missingCount === 0 ? "success" : "warning"}
+                              className="px-1.5 py-0 text-[10px]"
+                            >
+                              {entry.missingCount === 0 ? "Đủ đồ" : `Thiếu ${entry.missingCount}`}
+                            </Badge>
+                          )}
+                          {!entry.isCooked && entry.hasExpiring && (
+                            <Badge variant="warm" className="px-1.5 py-0 text-[10px]">
+                              Ưu tiên HSD
+                            </Badge>
+                          )}
+                        </div>
                       </div>
                       <div className="flex shrink-0 items-center gap-1">
                         {entry.isCooked ? (
@@ -106,18 +121,18 @@ export function MealDailyGrid({
                             >
                               <Check className="size-4" />
                             </Button>
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              title="Xóa món"
+                              aria-label={`Xóa ${entry.recipeTitle}`}
+                              onClick={() => onDelete(entry.id)}
+                              className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
                           </>
                         )}
-                        <Button
-                          size="icon-sm"
-                          variant="ghost"
-                          title="Xóa món"
-                          aria-label={`Xóa ${entry.recipeTitle}`}
-                          onClick={() => onDelete(entry.id)}
-                          className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
                       </div>
                     </li>
                   ))}
@@ -245,6 +260,25 @@ export function MealWeeklyMatrix({
                           <p className="line-clamp-2 leading-snug font-semibold text-foreground">
                             {entry.recipeTitle}
                           </p>
+                          {!entry.isCooked && entry.missingCount !== undefined && (
+                            <div className="flex flex-wrap gap-1">
+                              <span
+                                className={cn(
+                                  "rounded px-1 py-0 text-[9px] font-semibold",
+                                  entry.missingCount === 0
+                                    ? "bg-success-subtle text-success"
+                                    : "bg-warning-subtle text-warning"
+                                )}
+                              >
+                                {entry.missingCount === 0 ? "Đủ" : `Thiếu ${entry.missingCount}`}
+                              </span>
+                              {entry.hasExpiring && (
+                                <span className="rounded bg-warm-subtle px-1 py-0 text-[9px] font-semibold text-warm">
+                                  HSD
+                                </span>
+                              )}
+                            </div>
+                          )}
                           <div className="flex items-center justify-between gap-1 text-[10px] text-muted-foreground">
                             <span className="inline-flex items-center gap-0.5 tabular-nums">
                               <Clock className="size-2.5" />
@@ -276,17 +310,17 @@ export function MealWeeklyMatrix({
                                   >
                                     <Check className="size-3.5" />
                                   </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onDelete(entry.id)}
+                                    title="Xóa món"
+                                    aria-label={`Xóa ${entry.recipeTitle}`}
+                                    className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                                  >
+                                    <Trash2 className="size-3" />
+                                  </button>
                                 </>
                               )}
-                              <button
-                                type="button"
-                                onClick={() => onDelete(entry.id)}
-                                title="Xóa món"
-                                aria-label={`Xóa ${entry.recipeTitle}`}
-                                className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
-                              >
-                                <Trash2 className="size-3" />
-                              </button>
                             </div>
                           </div>
                         </div>
@@ -370,12 +404,28 @@ export function MealListView({
                 key={entry.id}
                 className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0">
+                <div className="min-w-0 space-y-1">
                   <p className="text-sm font-semibold text-foreground">{entry.recipeTitle}</p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
-                    {getMealWeekdayLabel(entry.mealDate)}, {formatDateVN(entry.mealDate)} ·{" "}
-                    {mealSlotLabelMap[entry.mealSlot] ?? entry.mealSlot} · {entry.prepMinutes} phút
-                  </p>
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                    <span>
+                      {getMealWeekdayLabel(entry.mealDate)}, {formatDateVN(entry.mealDate)} ·{" "}
+                      {mealSlotLabelMap[entry.mealSlot] ?? entry.mealSlot} · {entry.prepMinutes}{" "}
+                      phút
+                    </span>
+                    {!entry.isCooked && entry.missingCount !== undefined && (
+                      <Badge
+                        variant={entry.missingCount === 0 ? "success" : "warning"}
+                        className="px-1.5 py-0 text-[10px]"
+                      >
+                        {entry.missingCount === 0 ? "Đủ đồ" : `Thiếu ${entry.missingCount}`}
+                      </Badge>
+                    )}
+                    {!entry.isCooked && entry.hasExpiring && (
+                      <Badge variant="warm" className="px-1.5 py-0 text-[10px]">
+                        Ưu tiên HSD
+                      </Badge>
+                    )}
+                  </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   {entry.isCooked ? (
@@ -395,18 +445,18 @@ export function MealListView({
                         <Check className="size-4" />
                         Đánh dấu đã nấu
                       </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`Xóa ${entry.recipeTitle}`}
+                        title="Xóa món khỏi thực đơn"
+                        onClick={() => onDelete(entry.id)}
+                        className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
                     </>
                   )}
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={`Xóa ${entry.recipeTitle}`}
-                    title="Xóa món khỏi thực đơn"
-                    onClick={() => onDelete(entry.id)}
-                    className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
                 </div>
               </li>
             ))}

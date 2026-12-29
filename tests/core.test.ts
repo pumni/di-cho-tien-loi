@@ -1,8 +1,18 @@
 import { describe, expect, test } from "bun:test";
-import { pickFallbackCategory, resolveIngredientCategory } from "@/lib/catalog";
+import {
+  pickFallbackCategory,
+  resolveIngredientCategory,
+  suggestStorageLocation,
+} from "@/lib/catalog";
 import { handleApiError, parseUuid } from "@/lib/errors";
+import { buildCatalogAliasIndex, ingredientsMatch } from "@/lib/ingredient-matcher";
 import { checkRateLimit, resetRateLimitBuckets } from "@/lib/rate-limit";
-import { aggregateReportQuantities, formatQuantityBreakdown } from "@/lib/reports";
+import {
+  aggregateReportQuantities,
+  computeWasteRateByDimension,
+  formatQuantityBreakdown,
+  formatWasteRateBreakdown,
+} from "@/lib/reports";
 import {
   emitShoppingEvent,
   type ShoppingEvent,
@@ -10,8 +20,15 @@ import {
 } from "@/lib/shopping-events";
 import { UnitConverter } from "@/lib/units";
 import { daysUntil, normalizeText } from "@/lib/utils";
+import {
+  computeMissingIngredientsFromPool,
+  planFifoDeductionsFromPool,
+} from "@/modules/meal-plan/calculator";
 import { MealRecommendationFacade } from "@/services/ai/facade";
-import { RecommendationPostProcessor } from "@/services/ai/post-processor";
+import {
+  findMatchingAllergyTerms,
+  RecommendationPostProcessor,
+} from "@/services/ai/post-processor";
 import { buildRecommendationPrompt } from "@/services/ai/prompt-builder";
 import type {
   FridgeContextItem,
@@ -36,6 +53,19 @@ describe("UnitConverter", () => {
   test("rejects incompatible dimensions", () => {
     expect(converter.canConvert("qua", "kg")).toBe(false);
     expect(() => converter.convert(2, "qua", "kg")).toThrow();
+  });
+
+  test("supports dynamic conversion rules from DB and reciprocal lookup", () => {
+    const dyn = new UnitConverter(
+      [{ fromCode: "chai", toCode: "ml", factor: 500 }],
+      [
+        { code: "chai", dimension: "volume" },
+        { code: "ml", dimension: "volume" },
+      ]
+    );
+    expect(dyn.canConvert("chai", "ml")).toBe(true);
+    expect(dyn.convert(2, "chai", "ml")).toBe(1000);
+    expect(dyn.convert(250, "ml", "chai")).toBe(0.5);
   });
 });
 
@@ -271,6 +301,14 @@ describe("Catalog category resolution", () => {
       { ingredientId: null, categoryId: "cat-dry" }
     );
   });
+
+  test("suggests storage location based on category slug", () => {
+    expect(suggestStorageLocation("gia-vi")).toBe("pantry");
+    expect(suggestStorageLocation("do-kho-tinh-bot")).toBe("pantry");
+    expect(suggestStorageLocation("thuy-hai-san")).toBe("freezer");
+    expect(suggestStorageLocation("rau-cu-qua")).toBe("cooler");
+    expect(suggestStorageLocation(null)).toBe("cooler");
+  });
 });
 
 describe("Rate limiter", () => {
@@ -301,6 +339,10 @@ describe("Report quantity aggregation", () => {
     expect(q.consume).toEqual({ massKg: 0, volumeL: 0, countUnits: 4 });
     expect(q.waste).toEqual({ massKg: 0.2, volumeL: 0, countUnits: 0 });
     expect(formatQuantityBreakdown(q.purchase)).toBe("1.7 kg · 0.25 lít");
+
+    const rates = computeWasteRateByDimension(q);
+    expect(rates).toEqual({ massPct: 11.8, volumePct: 0, countPct: null });
+    expect(formatWasteRateBreakdown(rates)).toBe("KL 11.8% · TT 0%");
   });
 });
 
@@ -425,5 +467,296 @@ describe("MealRecommendationFacade fallback behavior", () => {
     const vegHash = facade.buildContextHash(baseContext);
     const balancedHash = facade.buildContextHash({ ...baseContext, dietType: "balanced" });
     expect(vegHash).not.toBe(balancedHash);
+  });
+});
+
+describe("ingredientsMatch & catalog alias resolution", () => {
+  const index = buildCatalogAliasIndex([
+    { id: "ing-pork", normalizedName: "thit heo xay", aliases: ["thit bam", "thit lon xay"] },
+    { id: "ing-tomato", normalizedName: "ca chua", aliases: ["ca chua bi"] },
+    { id: "ing-carrot", normalizedName: "ca rot", aliases: [] },
+    { id: "ing-garlic", normalizedName: "toi", aliases: [] },
+    { id: "ing-fish", normalizedName: "ca loc", aliases: ["ca qua"] },
+  ]);
+
+  test("prevents false positives like 'Cá' vs 'Cà rốt', 'Tỏi' vs 'Bột tỏi', 'Cà chua' vs 'Sốt cà chua'", () => {
+    expect(ingredientsMatch({ name: "Cá" }, { name: "Cà rốt" }, index)).toBe(false);
+    expect(ingredientsMatch({ name: "Tỏi" }, { name: "Bột tỏi" }, index)).toBe(false);
+    expect(ingredientsMatch({ name: "Cà chua" }, { name: "Sốt cà chua" }, index)).toBe(false);
+    expect(ingredientsMatch({ name: "Hành" }, { name: "Hành lá" }, index)).toBe(false);
+  });
+
+  test("matches aliases and prioritizes explicit ingredientId", () => {
+    expect(ingredientsMatch({ name: "Thịt heo xay" }, { name: "Thịt băm" }, index)).toBe(true);
+    expect(
+      ingredientsMatch(
+        { ingredientId: "ing-pork", name: "Thịt nạc" },
+        { ingredientId: "ing-pork", name: "Thịt băm" },
+        index
+      )
+    ).toBe(true);
+    expect(
+      ingredientsMatch(
+        { ingredientId: "ing-tomato", name: "Cà chua" },
+        { ingredientId: "ing-carrot", name: "Cà chua" },
+        index
+      )
+    ).toBe(false);
+  });
+});
+
+describe("MealPlan calculator (missing & FIFO deductions)", () => {
+  const now = new Date(2026, 11, 29);
+  const index = buildCatalogAliasIndex([
+    { id: "ing-pork", normalizedName: "thit heo xay", aliases: ["thit bam"] },
+    { id: "ing-tomato", normalizedName: "ca chua", aliases: ["ca chua bi"] },
+  ]);
+
+  test("merges 500 g + 0.5 kg against a single 600 g fridge pool without double counting", () => {
+    const missing = computeMissingIngredientsFromPool({
+      now,
+      catalogIndex: index,
+      entries: [
+        { recipeId: "r1", servings: 2, recipeServings: 2 },
+        { recipeId: "r2", servings: 2, recipeServings: 2 },
+      ],
+      recipeIngredients: [
+        {
+          recipeId: "r1",
+          ingredientId: "ing-pork",
+          displayName: "Thịt heo xay",
+          quantity: 500,
+          unitId: "u-g",
+          unitCode: "g",
+          unitLabel: "g",
+          unitDimension: "mass",
+        },
+        {
+          recipeId: "r2",
+          ingredientId: null,
+          displayName: "Thịt băm",
+          quantity: 0.5,
+          unitId: "u-kg",
+          unitCode: "kg",
+          unitLabel: "kg",
+          unitDimension: "mass",
+        },
+        {
+          recipeId: "r2",
+          displayName: "Hành phi",
+          quantity: 10,
+          unitId: "u-g",
+          unitCode: "g",
+          unitLabel: "g",
+          unitDimension: "mass",
+          isOptional: true,
+        },
+      ],
+      fridgeItems: [
+        {
+          id: "f1",
+          ingredientId: "ing-pork",
+          itemName: "Thịt heo xay",
+          quantity: 600,
+          unitCode: "g",
+          unitLabel: "g",
+          expiryDate: "2026-12-31",
+        },
+      ],
+    });
+
+    expect(missing.length).toBe(1);
+    expect(missing[0].missingQty).toBe(400);
+    expect(missing[0].unitCode).toBe("g");
+  });
+
+  test("excludes expired fridge items from missing count and FIFO auto-deduction, emitting warnings", () => {
+    const fridge = [
+      {
+        id: "f-expired",
+        ingredientId: "ing-tomato",
+        itemName: "Cà chua",
+        quantity: 300,
+        unitCode: "g",
+        unitLabel: "g",
+        expiryDate: "2026-12-28",
+      },
+      {
+        id: "f-fresh",
+        ingredientId: "ing-tomato",
+        itemName: "Cà chua",
+        quantity: 200,
+        unitCode: "g",
+        unitLabel: "g",
+        expiryDate: "2027-01-02",
+      },
+      {
+        id: "f-sauce",
+        ingredientId: null,
+        itemName: "Sốt cà chua",
+        quantity: 500,
+        unitCode: "g",
+        unitLabel: "g",
+        expiryDate: "2027-01-01",
+      },
+    ];
+
+    const missing = computeMissingIngredientsFromPool({
+      now,
+      catalogIndex: index,
+      entries: [{ recipeId: "r1", servings: 2, recipeServings: 2 }],
+      recipeIngredients: [
+        {
+          recipeId: "r1",
+          ingredientId: "ing-tomato",
+          displayName: "Cà chua",
+          quantity: 300,
+          unitId: "u-g",
+          unitCode: "g",
+          unitLabel: "g",
+          unitDimension: "mass",
+        },
+      ],
+      fridgeItems: fridge,
+    });
+    expect(missing.length).toBe(1);
+    expect(missing[0].inFridgeQty).toBe(200);
+    expect(missing[0].missingQty).toBe(100);
+
+    const { deductions, expiredWarnings } = planFifoDeductionsFromPool({
+      now,
+      catalogIndex: index,
+      scale: 1,
+      recipeIngredients: [
+        {
+          ingredientId: "ing-tomato",
+          displayName: "Cà chua",
+          quantity: 300,
+          unitCode: "g",
+        },
+      ],
+      fridgeItems: fridge,
+    });
+
+    expect(deductions.length).toBe(1);
+    expect(deductions[0].fridgeItemId).toBe("f-fresh");
+    expect(deductions[0].deductQty).toBe(200);
+    expect(expiredWarnings.length).toBe(1);
+    expect(expiredWarnings[0].fridgeItemId).toBe("f-expired");
+  });
+});
+
+describe("AI PostProcessor hardening (steps allergy & unit mismatch)", () => {
+  const processor = new RecommendationPostProcessor();
+
+  test("marks incompatible units as unit_mismatch instead of 100% available", () => {
+    const matched = processor.matchWithFridge(
+      [
+        {
+          title: "Canh chua dứa",
+          description: "Món canh",
+          prepMinutes: 20,
+          servings: 2,
+          ingredients: [{ name: "Dứa", quantity: 500, unitCode: "g" }],
+          steps: ["Nấu canh"],
+          allergenTags: [],
+        },
+      ],
+      [
+        {
+          id: "f1",
+          itemName: "Dứa",
+          normalizedName: "dua",
+          quantity: 1,
+          unitCode: "qua",
+          expiryDate: "2026-12-31",
+          daysLeft: 2,
+          isExpiringSoon: true,
+        },
+      ]
+    );
+
+    expect(matched[0].availableIngredients[0].availabilityStatus).toBe("unit_mismatch");
+    expect(matched[0].matchRatio).toBeLessThan(1);
+  });
+
+  test("filters allergens mentioned in steps or fish names without false positives on 'Cà rốt'/'Cà chua'", () => {
+    const matched = processor.matchWithFridge(
+      [
+        {
+          title: "Rau xào",
+          description: "Món rau nhanh",
+          prepMinutes: 10,
+          servings: 2,
+          ingredients: [{ name: "Cà rốt", quantity: 200, unitCode: "g" }],
+          steps: ["Xào chín rồi nêm 1 muỗng nước mắm"],
+          allergenTags: [],
+        },
+        {
+          title: "Cá lóc kho tộ",
+          description: "Đậm đà",
+          prepMinutes: 30,
+          servings: 2,
+          ingredients: [{ name: "Cá lóc", quantity: 400, unitCode: "g" }],
+          steps: ["Kho cá"],
+          allergenTags: [],
+        },
+        {
+          title: "Súp cà chua cà rốt",
+          description: "Món chay thanh đạm",
+          prepMinutes: 20,
+          servings: 2,
+          ingredients: [
+            { name: "Cà chua", quantity: 300, unitCode: "g" },
+            { name: "Cà rốt", quantity: 150, unitCode: "g" },
+          ],
+          steps: ["Nấu mềm cà chua và cà rốt, nêm muối tiêu"],
+          allergenTags: [],
+        },
+      ],
+      []
+    );
+
+    const safe = processor.filterAllergies(matched, ["hải sản"]);
+    expect(safe.length).toBe(1);
+    expect(safe[0].title).toBe("Súp cà chua cà rốt");
+
+    expect(
+      findMatchingAllergyTerms(["canh chua", "ca rot", "nuoc mam"], ["đậu phộng", "hải sản"])
+    ).toEqual(["hải sản"]);
+    expect(findMatchingAllergyTerms(["sup ca chua", "ca rot"], ["hải sản"])).toEqual([]);
+  });
+
+  test("preserves sourceRecipeId and structured requiredQty/requiredUnitCode", () => {
+    const matched = processor.matchWithFridge(
+      [
+        {
+          sourceRecipeId: "rec-123",
+          title: "Trứng chiên cà chua",
+          description: "Nhanh gọn",
+          prepMinutes: 15,
+          servings: 2,
+          ingredients: [{ name: "Cà chua", quantity: 0.3, unitCode: "kg" }],
+          steps: ["Chiên trứng với cà chua"],
+          allergenTags: [],
+        },
+      ],
+      [
+        {
+          id: "f1",
+          itemName: "Cà chua",
+          normalizedName: "ca chua",
+          quantity: 500,
+          unitCode: "g",
+          expiryDate: "2026-12-31",
+          daysLeft: 2,
+          isExpiringSoon: true,
+        },
+      ]
+    );
+
+    expect(matched[0].sourceRecipeId).toBe("rec-123");
+    expect(matched[0].availableIngredients[0].requiredQty).toBe(0.3);
+    expect(matched[0].availableIngredients[0].requiredUnitCode).toBe("kg");
   });
 });

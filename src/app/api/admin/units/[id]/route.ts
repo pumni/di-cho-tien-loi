@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { units } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { invalidateUnitConverterCache } from "@/lib/unit-loader";
 
 const patchUnitSchema = z.object({
   label: z.string().min(1).max(40).optional(),
@@ -31,6 +32,7 @@ export async function PATCH(req: Request, context: RouteContext<"/api/admin/unit
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy đơn vị tính.");
     }
 
+    invalidateUnitConverterCache();
     return jsonOk(updated);
   } catch (err) {
     return handleApiError(err);
@@ -49,6 +51,7 @@ export async function DELETE(_req: Request, context: RouteContext<"/api/admin/un
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy đơn vị tính.");
     }
 
+    invalidateUnitConverterCache();
     return jsonOk({ deletedId: deleted.id });
   } catch (err) {
     return handleApiError(err);

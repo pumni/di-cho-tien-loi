@@ -72,6 +72,7 @@ export async function DELETE(
     const [row] = await db
       .select({
         id: mealPlanEntries.id,
+        isCooked: mealPlanEntries.isCooked,
         householdId: mealPlans.householdId,
       })
       .from(mealPlanEntries)
@@ -81,6 +82,14 @@ export async function DELETE(
 
     if (!row || row.householdId !== auth.householdId) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy bữa ăn trong thực đơn.");
+    }
+
+    if (row.isCooked) {
+      throw new AppError(
+        400,
+        "ALREADY_COOKED",
+        "Không thể xóa bữa ăn đã nấu xong để bảo toàn lịch sử tiêu thụ."
+      );
     }
 
     await db.delete(mealPlanEntries).where(eq(mealPlanEntries.id, validEntryId));

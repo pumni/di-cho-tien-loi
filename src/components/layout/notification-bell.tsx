@@ -1,7 +1,9 @@
 "use client";
 
-import { ArrowRight, Bell, BellOff, Check, CheckCheck } from "lucide-react";
+import { ArrowRight, Bell, BellOff, Check, CheckCheck, Sparkles } from "lucide-react";
+import type { Route } from "next";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,11 +22,13 @@ interface NotificationItem {
   type: "expiring_soon" | "expired" | "system";
   title: string;
   message: string;
+  refItemName?: string | null;
   isRead: boolean;
   createdAt: string;
 }
 
 export function NotificationBell({ compact = false }: { compact?: boolean }) {
+  const router = useRouter();
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
   const [markingAll, setMarkingAll] = useState(false);
@@ -164,25 +168,50 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
                       n.isRead ? "opacity-60" : ""
                     }`}
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span
-                          aria-hidden="true"
-                          className={`size-1.5 shrink-0 rounded-full ${
-                            n.type === "expired"
-                              ? "bg-destructive"
-                              : n.type === "expiring_soon"
-                                ? "bg-warning"
-                                : "bg-primary"
-                          }`}
-                        />
-                        <p className="text-xs leading-snug font-semibold text-foreground">
-                          {n.title}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!n.isRead) void markRead(n.id);
+                          setOpen(false);
+                          const target = n.refItemName
+                            ? `/fridge?q=${encodeURIComponent(n.refItemName)}`
+                            : "/fridge?expiryState=expiring";
+                          router.push(target as Route);
+                        }}
+                        className="w-full cursor-pointer text-left outline-none hover:opacity-80"
+                      >
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            aria-hidden="true"
+                            className={`size-1.5 shrink-0 rounded-full ${
+                              n.type === "expired"
+                                ? "bg-destructive"
+                                : n.type === "expiring_soon"
+                                  ? "bg-warning"
+                                  : "bg-primary"
+                            }`}
+                          />
+                          <p className="text-xs leading-snug font-semibold text-foreground">
+                            {n.title}
+                          </p>
+                        </div>
+                        <p className="mt-1 pl-3 text-xs leading-relaxed text-muted-foreground">
+                          {n.message}
                         </p>
-                      </div>
-                      <p className="pl-3 text-xs leading-relaxed text-muted-foreground">
-                        {n.message}
-                      </p>
+                      </button>
+                      {n.type === "expiring_soon" && (
+                        <div className="pt-0.5 pl-3">
+                          <Link
+                            href="/ai-suggest"
+                            onClick={() => setOpen(false)}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                          >
+                            <Sparkles className="size-3" />
+                            Gợi ý món từ đồ sắp hết hạn
+                          </Link>
+                        </div>
+                      )}
                     </div>
                     {!n.isRead && (
                       <Button

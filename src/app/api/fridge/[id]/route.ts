@@ -1,11 +1,14 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { fridgeItems, inventoryTransactions } from "@/db/schema";
+import { fridgeItems, inventoryTransactions, notifications } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { loadCatalogIngredients, resolveIngredientId } from "@/lib/ingredient-lookup";
+import { daysUntil } from "@/lib/utils";
 
 const patchFridgeSchema = z.object({
+  ingredientId: z.uuid().nullable().optional(),
   itemName: z.string().min(1).max(140).optional(),
   quantity: z.coerce.number().min(0).optional(),
   storageLocation: z.enum(["cooler", "freezer", "pantry"]).optional(),
@@ -44,6 +47,18 @@ export async function PATCH(req: Request, context: RouteContext<"/api/fridge/[id
         throw new AppError(404, "NOT_FOUND", "Không tìm thấy thực phẩm.");
       }
 
+      if (body.ingredientId !== undefined || body.itemName !== undefined) {
+        const { catalogIngredients } = await loadCatalogIngredients(tx);
+        const targetName = (updates.itemName as string | undefined) ?? existing.itemName;
+        const explicitId = body.ingredientId !== undefined ? body.ingredientId : null;
+        updates.ingredientId = resolveIngredientId(
+          targetName,
+          explicitId,
+          catalogIngredients,
+          existing.categoryId
+        );
+      }
+
       if (body.quantity !== undefined) {
         const prevQty = Number(existing.quantity);
         const newQty = Number(body.quantity);
@@ -58,7 +73,10 @@ export async function PATCH(req: Request, context: RouteContext<"/api/fridge/[id
           await tx.insert(inventoryTransactions).values({
             householdId: auth.householdId,
             fridgeItemId: existing.id,
-            ingredientId: existing.ingredientId,
+            ingredientId:
+              updates.ingredientId !== undefined
+                ? (updates.ingredientId as string | null)
+                : existing.ingredientId,
             categoryId: existing.categoryId,
             itemName: (updates.itemName as string | undefined) ?? existing.itemName,
             txType: "adjust",
@@ -75,6 +93,20 @@ export async function PATCH(req: Request, context: RouteContext<"/api/fridge/[id
         .set(updates)
         .where(and(eq(fridgeItems.id, validId), eq(fridgeItems.householdId, auth.householdId)))
         .returning();
+
+      const expiryExtended = body.expiryDate !== undefined && daysUntil(body.expiryDate) > 3;
+      const becameConsumed = body.quantity !== undefined && Number(body.quantity) === 0;
+      if (expiryExtended || becameConsumed) {
+        await tx
+          .update(notifications)
+          .set({ isRead: true })
+          .where(
+            and(
+              eq(notifications.householdId, auth.householdId),
+              eq(notifications.refFridgeItemId, validId)
+            )
+          );
+      }
 
       return row;
     });

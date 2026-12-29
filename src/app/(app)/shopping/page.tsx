@@ -11,6 +11,7 @@ import {
   ShoppingBasket,
   ShoppingCart,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import {
   DeleteShoppingListDialog,
@@ -23,6 +24,7 @@ import { ShoppingListSidebar } from "@/components/shopping/shopping-list-sidebar
 import type {
   FamilyMember,
   MoveDraft,
+  ShoppingCatalogIngredient,
   ShoppingCategory,
   ShoppingItem,
   ShoppingListSummary,
@@ -44,14 +46,17 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { suggestStorageLocation } from "@/lib/catalog";
 import { addDaysISO, formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
 
 export default function ShoppingPage() {
+  const router = useRouter();
   const [lists, setLists] = useState<ShoppingListSummary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [categories, setCategories] = useState<ShoppingCategory[]>([]);
   const [units, setUnits] = useState<ShoppingUnit[]>([]);
+  const [catalogIngredients, setCatalogIngredients] = useState<ShoppingCatalogIngredient[]>([]);
   const [members, setMembers] = useState<FamilyMember[]>([]);
   const [loadingLists, setLoadingLists] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
@@ -91,6 +96,7 @@ export default function ShoppingPage() {
       const json = await catRes.json();
       setCategories(json.data.categories);
       setUnits(json.data.units);
+      setCatalogIngredients(json.data.ingredients ?? []);
       if (json.data.categories.length > 0 && !itemCatId) setItemCatId(json.data.categories[0].id);
       if (json.data.units.length > 0 && !itemUnitId) setItemUnitId(json.data.units[0].id);
     }
@@ -105,12 +111,21 @@ export default function ShoppingPage() {
       const res = await fetch("/api/shopping-lists");
       if (!res.ok) return;
       const json = await res.json();
-      setLists(json.data);
-      if (!selectedId && json.data.length > 0) setSelectedId(json.data[0].id);
+      const loaded: ShoppingListSummary[] = json.data ?? [];
+      setLists(loaded);
+      const urlListId =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("listId")
+          : null;
+      setSelectedId((prev) => {
+        if (prev && loaded.some((l) => l.id === prev)) return prev;
+        if (urlListId && loaded.some((l) => l.id === urlListId)) return urlListId;
+        return loaded[0]?.id ?? null;
+      });
     } finally {
       setLoadingLists(false);
     }
-  }, [selectedId]);
+  }, []);
 
   const loadDetail = useCallback(async (id: string, showSpinner = false) => {
     if (showSpinner) setLoadingDetail(true);
@@ -323,6 +338,7 @@ export default function ShoppingPage() {
         setItemQty("1");
         toast.success("Đã thêm mặt hàng vào danh sách.");
         await Promise.all([loadDetail(selectedId), loadLists()]);
+        router.refresh();
       } else {
         const json = await res.json();
         toast.error(json?.error?.message ?? "Không thể thêm mặt hàng.");
@@ -343,6 +359,7 @@ export default function ShoppingPage() {
     });
     if (res.ok) {
       await Promise.all([loadDetail(selectedId), loadLists()]);
+      router.refresh();
     } else {
       const json = await res.json();
       toast.error(json?.error?.message ?? "Không thể cập nhật trạng thái.");
@@ -372,6 +389,7 @@ export default function ShoppingPage() {
     if (res.ok) {
       toast.success(`Đã xóa "${item.itemName}".`);
       await Promise.all([loadDetail(selectedId), loadLists()]);
+      router.refresh();
     } else {
       toast.error("Không thể xóa mặt hàng.");
     }
@@ -385,7 +403,7 @@ export default function ShoppingPage() {
         itemId: i.id,
         itemName: i.itemName,
         expiryDate: addDaysISO(today, i.defaultShelfLifeDays || 7),
-        storageLocation: "cooler",
+        storageLocation: suggestStorageLocation(i.categorySlug),
       }))
     );
     setMoveOpen(true);
@@ -415,6 +433,7 @@ export default function ShoppingPage() {
         );
         setMoveOpen(false);
         await Promise.all([loadDetail(selectedId), loadLists()]);
+        router.refresh();
       } else {
         toast.error(json?.error?.message ?? "Không thể chuyển vào tủ lạnh.");
       }
@@ -568,12 +587,30 @@ export default function ShoppingPage() {
                 >
                   <Input
                     className="sm:col-span-4"
+                    list="shopping-catalog-options"
                     aria-label="Tên thực phẩm"
                     placeholder="Tên thực phẩm (vd: Cà chua)..."
                     value={itemName}
-                    onChange={(e) => setItemName(e.target.value)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setItemName(val);
+                      const matched = catalogIngredients.find(
+                        (ing) => ing.name.toLowerCase() === val.trim().toLowerCase()
+                      );
+                      if (matched) {
+                        setItemCatId(matched.categoryId);
+                        setItemUnitId(matched.defaultUnitId);
+                      }
+                    }}
                     required
                   />
+                  {catalogIngredients.length > 0 && (
+                    <datalist id="shopping-catalog-options">
+                      {catalogIngredients.map((ing) => (
+                        <option key={ing.id} value={ing.name} />
+                      ))}
+                    </datalist>
+                  )}
                   <div className="flex gap-1.5 sm:col-span-3">
                     <Input
                       className="w-20 shrink-0"

@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { unitConversions, units } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { invalidateUnitConverterCache } from "@/lib/unit-loader";
 
 const upsertConversionSchema = z.object({
   fromUnitId: z.uuid(),
@@ -57,6 +58,7 @@ export async function POST(req: Request) {
       })
       .returning();
 
+    invalidateUnitConverterCache();
     return jsonOk(
       {
         ...saved,
@@ -99,6 +101,7 @@ export async function DELETE(req: Request) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy quy tắc quy đổi.");
     }
 
+    invalidateUnitConverterCache();
     return jsonOk(deleted);
   } catch (err) {
     return handleApiError(err);

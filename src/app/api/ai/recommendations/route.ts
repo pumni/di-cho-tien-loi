@@ -1,13 +1,16 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { userPreferences } from "@/db/schema";
+import { householdMembers, userPreferences } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+import { loadCatalogIngredients } from "@/lib/ingredient-lookup";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { loadUnitConverter } from "@/lib/unit-loader";
 import { normalizeText } from "@/lib/utils";
 import { fridgeService } from "@/modules/fridge/service";
 import { MealRecommendationFacade } from "@/services/ai/facade";
+import { RecommendationPostProcessor } from "@/services/ai/post-processor";
 
 const aiRequestSchema = z.object({
   servings: z.coerce.number().int().min(1).max(20).optional(),
@@ -15,6 +18,7 @@ const aiRequestSchema = z.object({
   cuisinePreference: z.string().min(1).max(80).optional(),
   dietType: z.string().min(1).max(50).optional(),
   prioritizeExpiring: z.boolean().optional().default(true),
+  includeHouseholdAllergies: z.boolean().optional().default(true),
   extraAllergies: z.array(z.string().min(1).max(60)).optional().default([]),
   forceRefresh: z.boolean().optional().default(false),
 });
@@ -32,20 +36,28 @@ export async function POST(req: Request) {
     }
     const body = aiRequestSchema.parse(await req.json().catch(() => ({})));
 
-    const [pref] = await db
-      .select()
-      .from(userPreferences)
-      .where(eq(userPreferences.userId, auth.userId))
-      .limit(1);
-
-    const activeFridge = await fridgeService.listActive(auth.householdId, {
-      expiryState: "all",
-    });
+    const [[pref], householdAllergyRows, activeFridge, { aliasIndex }, converter] =
+      await Promise.all([
+        db.select().from(userPreferences).where(eq(userPreferences.userId, auth.userId)).limit(1),
+        body.includeHouseholdAllergies
+          ? db
+              .select({ allergies: userPreferences.allergies })
+              .from(householdMembers)
+              .innerJoin(userPreferences, eq(householdMembers.userId, userPreferences.userId))
+              .where(eq(householdMembers.householdId, auth.householdId))
+          : Promise.resolve([]),
+        fridgeService.listActive(auth.householdId, {
+          expiryState: "all",
+        }),
+        loadCatalogIngredients(),
+        loadUnitConverter(),
+      ]);
 
     const usableFridge = activeFridge
       .filter((f) => f.daysLeft >= 0)
       .map((f) => ({
         id: f.id,
+        ingredientId: f.ingredientId,
         itemName: f.itemName,
         normalizedName: normalizeText(f.itemName),
         quantity: Number(f.quantity),
@@ -55,9 +67,17 @@ export async function POST(req: Request) {
         isExpiringSoon: f.daysLeft <= 3,
       }));
 
-    const allergies = Array.from(new Set([...(pref?.allergies ?? []), ...body.extraAllergies]));
+    // Merge allergies only (no PII such as email or fullName leaves the database)
+    const householdAllergies = householdAllergyRows.flatMap((row) => row.allergies ?? []);
+    const allergies = Array.from(
+      new Set([...(pref?.allergies ?? []), ...householdAllergies, ...body.extraAllergies])
+    );
 
-    const facade = new MealRecommendationFacade();
+    const facade = new MealRecommendationFacade(
+      undefined,
+      undefined,
+      new RecommendationPostProcessor(converter)
+    );
     const result = await facade.getRecommendations(
       {
         householdId: auth.householdId,
@@ -70,10 +90,11 @@ export async function POST(req: Request) {
         allergies,
       },
       auth.userId,
-      body.forceRefresh
+      body.forceRefresh,
+      aliasIndex
     );
 
-    return jsonOk(result);
+    return jsonOk({ ...result, appliedAllergies: allergies });
   } catch (err) {
     return handleApiError(err);
   }
