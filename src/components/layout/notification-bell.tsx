@@ -4,7 +4,7 @@ import { ArrowRight, Bell, BellOff, Check, CheckCheck, Sparkles } from "lucide-r
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -16,56 +16,39 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  type NotificationItem,
+  useMarkAllNotificationsReadMutation,
+  useMarkNotificationReadMutation,
+  useNotificationsQuery,
+} from "@/hooks/queries/use-shared";
 
-interface NotificationItem {
-  id: string;
-  type: "expiring_soon" | "expired" | "system";
-  title: string;
-  message: string;
-  refItemName?: string | null;
-  isRead: boolean;
-  createdAt: string;
-}
+const EMPTY_NOTIFICATIONS: NotificationItem[] = [];
 
 export function NotificationBell({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
-  const [items, setItems] = useState<NotificationItem[]>([]);
   const [open, setOpen] = useState(false);
-  const [markingAll, setMarkingAll] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/notifications");
-      if (!res.ok) return;
-      const json = await res.json();
-      setItems(json.data ?? []);
-    } catch {
-      // Bỏ qua lỗi mạng tạm thời
-    }
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
+  const { data, refetch } = useNotificationsQuery();
+  const items = data ?? EMPTY_NOTIFICATIONS;
+  const markReadMutation = useMarkNotificationReadMutation();
+  const markAllReadMutation = useMarkAllNotificationsReadMutation();
+  const markingAll = markAllReadMutation.isPending;
 
   async function markRead(id: string) {
-    const res = await fetch(`/api/notifications/${id}/read`, { method: "PATCH" });
-    if (res.ok) {
-      setItems((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    try {
+      await markReadMutation.mutateAsync(id);
+    } catch {
+      // Bỏ qua lỗi mạng tạm thời — cache sẽ được đồng bộ lại khi mở popover
     }
   }
 
   async function markAllRead() {
     const unreadIds = items.filter((i) => !i.isRead).map((i) => i.id);
     if (unreadIds.length === 0) return;
-    setMarkingAll(true);
     try {
-      await Promise.all(
-        unreadIds.map((id) => fetch(`/api/notifications/${id}/read`, { method: "PATCH" }))
-      );
-      setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
-    } finally {
-      setMarkingAll(false);
+      await markAllReadMutation.mutateAsync(unreadIds);
+    } catch {
+      // Mutation hook đã rollback về trạng thái trước đó
     }
   }
 
@@ -76,7 +59,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        if (next) load();
+        if (next) void refetch();
       }}
     >
       <PopoverTrigger

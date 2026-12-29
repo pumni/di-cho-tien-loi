@@ -72,8 +72,38 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { useCatalog, useCurrentUser, useFamily } from "@/hooks/queries/use-shared";
+import {
+  useAddShoppingListItemMutation,
+  useAssignShoppingItemMutation,
+  useCreateShoppingListMutation,
+  useDeleteShoppingItemMutation,
+  useDeleteShoppingListMutation,
+  useMoveToFridgeMutation,
+  useShoppingListDetailQuery,
+  useShoppingListsQuery,
+  useShoppingRealtime,
+  useTogglePurchasedMutation,
+  useToggleShoppingListShareMutation,
+  useUpdateShoppingItemMutation,
+  useUpdateShoppingListMutation,
+} from "@/hooks/queries/use-shopping";
+import { getApiErrorMessage } from "@/lib/api-client";
 import { suggestStorageLocation } from "@/lib/catalog";
 import { addDaysISO, cn, formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
+
+const EMPTY_LISTS: ShoppingListSummary[] = [];
+const EMPTY_ITEMS: ShoppingItem[] = [];
+const EMPTY_CATEGORIES: ShoppingCategory[] = [];
+const EMPTY_UNITS: ShoppingUnit[] = [];
+const EMPTY_INGREDIENTS: ShoppingCatalogIngredient[] = [];
+const EMPTY_MEMBERS: FamilyMember[] = [];
+const SHOPPING_POLL_INTERVAL_MS = 15_000;
+
+function formatSyncTime(timestamp: number) {
+  const date = new Date(timestamp);
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+}
 
 function normalizeText(value: string) {
   return value
@@ -87,19 +117,37 @@ function normalizeText(value: string) {
 
 export default function ShoppingPage() {
   const router = useRouter();
-  const [currentUser, setCurrentUser] = useState<CurrentShoppingUser | null>(null);
-  const [lists, setLists] = useState<ShoppingListSummary[]>([]);
+  const sseConnected = useShoppingRealtime();
+  const pollInterval = sseConnected ? false : SHOPPING_POLL_INTERVAL_MS;
+
+  const catalogQuery = useCatalog();
+  const familyQuery = useFamily();
+  const currentUserQuery = useCurrentUser();
+  const listsQuery = useShoppingListsQuery({ refetchInterval: pollInterval });
+
+  const categories = catalogQuery.data?.categories ?? EMPTY_CATEGORIES;
+  const units = catalogQuery.data?.units ?? EMPTY_UNITS;
+  const catalogIngredients = catalogQuery.data?.ingredients ?? EMPTY_INGREDIENTS;
+  const members: FamilyMember[] = familyQuery.data?.members ?? EMPTY_MEMBERS;
+  const currentUser = useMemo<CurrentShoppingUser | null>(() => {
+    const user = currentUserQuery.data;
+    if (!user) return null;
+    return {
+      userId: user.userId,
+      role: user.role,
+      householdRole: user.householdRole ?? null,
+    };
+  }, [currentUserQuery.data]);
+
+  const lists = listsQuery.data ?? EMPTY_LISTS;
+  const loadingLists = listsQuery.isPending;
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const selectedIdRef = useRef<string | null>(null);
-  const [items, setItems] = useState<ShoppingItem[]>([]);
-  const [categories, setCategories] = useState<ShoppingCategory[]>([]);
-  const [units, setUnits] = useState<ShoppingUnit[]>([]);
-  const [catalogIngredients, setCatalogIngredients] = useState<ShoppingCatalogIngredient[]>([]);
-  const [members, setMembers] = useState<FamilyMember[]>([]);
-  const [loadingLists, setLoadingLists] = useState(true);
-  const [loadingDetail, setLoadingDetail] = useState(false);
-  const [syncTime, setSyncTime] = useState<string | null>(null);
-  const [sseConnected, setSseConnected] = useState(false);
+
+  const detailQuery = useShoppingListDetailQuery(selectedId, pollInterval);
+  const items = detailQuery.data?.items ?? EMPTY_ITEMS;
+  const loadingDetail = Boolean(selectedId) && detailQuery.isPending;
+  const syncTime = detailQuery.dataUpdatedAt ? formatSyncTime(detailQuery.dataUpdatedAt) : null;
+
   const [listsPanelOpen, setListsPanelOpen] = useState(true);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
 
@@ -114,7 +162,6 @@ export default function ShoppingPage() {
   const [newListPeriod, setNewListPeriod] = useState<"daily" | "weekly">("weekly");
   const [newListDate, setNewListDate] = useState(() => formatDateISO(new Date()));
   const [newListShared, setNewListShared] = useState(true);
-  const [creatingList, setCreatingList] = useState(false);
 
   // Quick-add item form + autocomplete
   const [itemName, setItemName] = useState("");
@@ -123,18 +170,15 @@ export default function ShoppingPage() {
   const [itemUnitId, setItemUnitId] = useState("");
   const [itemNote, setItemNote] = useState("");
   const [showNoteInput, setShowNoteInput] = useState(false);
-  const [addingItem, setAddingItem] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(-1);
   const itemNameInputRef = useRef<HTMLInputElement>(null);
 
   // Edit / Delete list dialogs
   const [deleteListTarget, setDeleteListTarget] = useState<ShoppingListSummary | null>(null);
-  const [deletingList, setDeletingList] = useState(false);
   const [editListTarget, setEditListTarget] = useState<ShoppingListSummary | null>(null);
   const [editListTitle, setEditListTitle] = useState("");
   const [editListPeriod, setEditListPeriod] = useState<"daily" | "weekly">("weekly");
-  const [savingList, setSavingList] = useState(false);
 
   // Edit item dialog
   const [editItemTarget, setEditItemTarget] = useState<ShoppingItem | null>(null);
@@ -143,16 +187,21 @@ export default function ShoppingPage() {
   const [editItemUnitId, setEditItemUnitId] = useState("");
   const [editItemCatId, setEditItemCatId] = useState("");
   const [editItemNote, setEditItemNote] = useState("");
-  const [savingItem, setSavingItem] = useState(false);
 
   // Move to fridge dialog
   const [moveOpen, setMoveOpen] = useState(false);
-  const [moving, setMoving] = useState(false);
   const [moveDrafts, setMoveDrafts] = useState<MoveDraft[]>([]);
 
-  useEffect(() => {
-    selectedIdRef.current = selectedId;
-  }, [selectedId]);
+  const createListMutation = useCreateShoppingListMutation();
+  const updateListMutation = useUpdateShoppingListMutation();
+  const toggleShareMutation = useToggleShoppingListShareMutation();
+  const deleteListMutation = useDeleteShoppingListMutation();
+  const addItemMutation = useAddShoppingListItemMutation();
+  const updateItemMutation = useUpdateShoppingItemMutation();
+  const togglePurchasedMutation = useTogglePurchasedMutation();
+  const assignItemMutation = useAssignShoppingItemMutation();
+  const deleteItemMutation = useDeleteShoppingItemMutation();
+  const moveToFridgeMutation = useMoveToFridgeMutation();
 
   const selectList = useCallback((id: string | null) => {
     setSelectedId(id);
@@ -166,6 +215,29 @@ export default function ShoppingPage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (!listsQuery.isSuccess) return;
+    setSelectedId((prev) => {
+      if (prev && lists.some((list) => list.id === prev)) return prev;
+      const urlListId =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("listId")
+          : null;
+      if (urlListId && lists.some((list) => list.id === urlListId)) return urlListId;
+      return lists[0]?.id ?? null;
+    });
+  }, [listsQuery.isSuccess, lists]);
+
+  useEffect(() => {
+    if (categories.length === 0) return;
+    setItemCatId((prev) => prev || categories[0].id);
+  }, [categories]);
+
+  useEffect(() => {
+    if (units.length === 0) return;
+    setItemUnitId((prev) => prev || units[0].id);
+  }, [units]);
+
   const canManageList = useCallback(
     (list: ShoppingListSummary) => {
       if (!currentUser) return false;
@@ -174,127 +246,6 @@ export default function ShoppingPage() {
     },
     [currentUser]
   );
-
-  const loadBootstrap = useCallback(async () => {
-    const [catRes, famRes, meRes] = await Promise.all([
-      fetch("/api/catalog"),
-      fetch("/api/family"),
-      fetch("/api/auth/me"),
-    ]);
-
-    if (catRes.ok) {
-      const json = await catRes.json();
-      const loadedCategories: ShoppingCategory[] = json.data.categories ?? [];
-      const loadedUnits: ShoppingUnit[] = json.data.units ?? [];
-      setCategories(loadedCategories);
-      setUnits(loadedUnits);
-      setCatalogIngredients(json.data.ingredients ?? []);
-      if (loadedCategories.length > 0) {
-        setItemCatId((prev) => prev || loadedCategories[0].id);
-      }
-      if (loadedUnits.length > 0) {
-        setItemUnitId((prev) => prev || loadedUnits[0].id);
-      }
-    }
-
-    if (famRes.ok) {
-      const famJson = await famRes.json();
-      setMembers(famJson.data?.members ?? []);
-    }
-
-    if (meRes.ok) {
-      const meJson = await meRes.json();
-      if (meJson.data) {
-        setCurrentUser({
-          userId: meJson.data.userId,
-          role: meJson.data.role,
-          householdRole: meJson.data.householdRole ?? null,
-        });
-      }
-    }
-  }, []);
-
-  const loadLists = useCallback(async () => {
-    try {
-      const res = await fetch("/api/shopping-lists");
-      if (!res.ok) return;
-      const json = await res.json();
-      const loaded: ShoppingListSummary[] = json.data ?? [];
-      setLists(loaded);
-      const urlListId =
-        typeof window !== "undefined"
-          ? new URLSearchParams(window.location.search).get("listId")
-          : null;
-      setSelectedId((prev) => {
-        if (prev && loaded.some((l) => l.id === prev)) return prev;
-        if (urlListId && loaded.some((l) => l.id === urlListId)) return urlListId;
-        return loaded[0]?.id ?? null;
-      });
-    } finally {
-      setLoadingLists(false);
-    }
-  }, []);
-
-  const loadDetail = useCallback(async (id: string, showSpinner = false) => {
-    if (showSpinner) setLoadingDetail(true);
-    try {
-      const res = await fetch(`/api/shopping-lists/${id}`);
-      if (!res.ok) return;
-      const json = await res.json();
-      if (selectedIdRef.current !== id) return;
-      setItems(json.data.items);
-      const now = new Date();
-      setSyncTime(
-        `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
-      );
-    } finally {
-      if (showSpinner) setLoadingDetail(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadBootstrap();
-    void loadLists();
-  }, [loadBootstrap, loadLists]);
-
-  useEffect(() => {
-    if (selectedId) void loadDetail(selectedId, true);
-    else setItems([]);
-  }, [selectedId, loadDetail]);
-
-  // Keep a single stable SSE connection across list switches
-  useEffect(() => {
-    const source = new EventSource("/api/shopping-lists/events");
-    source.onopen = () => setSseConnected(true);
-    source.onmessage = (evt) => {
-      try {
-        const data = JSON.parse(evt.data) as { type?: string; listId?: string };
-        void loadLists();
-        const currentId = selectedIdRef.current;
-        if (currentId && (!data.listId || data.listId === currentId)) {
-          void loadDetail(currentId, false);
-        }
-      } catch {
-        // Bỏ qua heartbeat/dữ liệu không hợp lệ
-      }
-    };
-    source.onerror = () => setSseConnected(false);
-    return () => {
-      setSseConnected(false);
-      source.close();
-    };
-  }, [loadDetail, loadLists]);
-
-  // Fallback polling when SSE is disconnected
-  useEffect(() => {
-    if (sseConnected) return;
-    const timer = setInterval(() => {
-      void loadLists();
-      const currentId = selectedIdRef.current;
-      if (currentId) void loadDetail(currentId, false);
-    }, 15000);
-    return () => clearInterval(timer);
-  }, [sseConnected, loadDetail, loadLists]);
 
   const matchingSuggestions = useMemo(() => {
     const q = normalizeText(itemName);
@@ -328,62 +279,32 @@ export default function ShoppingPage() {
   async function handleCreateList(e: React.FormEvent) {
     e.preventDefault();
     if (!newListTitle.trim()) return;
-    setCreatingList(true);
     try {
-      const res = await fetch("/api/shopping-lists", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: newListTitle.trim(),
-          periodType: newListPeriod,
-          targetDate: newListDate,
-          isShared: newListShared,
-        }),
+      const created = await createListMutation.mutateAsync({
+        title: newListTitle.trim(),
+        periodType: newListPeriod,
+        targetDate: newListDate,
+        isShared: newListShared,
       });
-      const json = await res.json();
-      if (res.ok) {
-        setCreateOpen(false);
-        selectList(json.data.id);
-        toast.success("Đã tạo danh sách mới", json.data.title);
-        await loadLists();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể tạo danh sách mua sắm.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setCreatingList(false);
+      setCreateOpen(false);
+      selectList(created.id);
+      toast.success("Đã tạo danh sách mới", created.title);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể tạo danh sách mua sắm."));
     }
   }
 
   async function toggleShare(list: ShoppingListSummary) {
     const nextShared = !list.isShared;
-    setLists((prev) => prev.map((l) => (l.id === list.id ? { ...l, isShared: nextShared } : l)));
     try {
-      const res = await fetch(`/api/shopping-lists/${list.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isShared: nextShared }),
-      });
-      if (res.ok) {
-        toast.success(
-          nextShared
-            ? `Đã chia sẻ "${list.title}" cho cả nhà.`
-            : `Đã chuyển "${list.title}" sang riêng tư.`
-        );
-        await loadLists();
-      } else {
-        setLists((prev) =>
-          prev.map((l) => (l.id === list.id ? { ...l, isShared: list.isShared } : l))
-        );
-        const json = await res.json();
-        toast.error(json?.error?.message ?? "Không thể thay đổi trạng thái chia sẻ.");
-      }
-    } catch {
-      setLists((prev) =>
-        prev.map((l) => (l.id === list.id ? { ...l, isShared: list.isShared } : l))
+      await toggleShareMutation.mutateAsync({ id: list.id, isShared: nextShared });
+      toast.success(
+        nextShared
+          ? `Đã chia sẻ "${list.title}" cho cả nhà.`
+          : `Đã chuyển "${list.title}" sang riêng tư.`
       );
-      toast.error("Không thể kết nối máy chủ.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể thay đổi trạng thái chia sẻ."));
     }
   }
 
@@ -396,25 +317,16 @@ export default function ShoppingPage() {
   async function saveEditList(e: React.FormEvent) {
     e.preventDefault();
     if (!editListTarget || !editListTitle.trim()) return;
-    setSavingList(true);
     try {
-      const res = await fetch(`/api/shopping-lists/${editListTarget.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: editListTitle.trim(), periodType: editListPeriod }),
+      await updateListMutation.mutateAsync({
+        id: editListTarget.id,
+        title: editListTitle.trim(),
+        periodType: editListPeriod,
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success("Đã cập nhật danh sách mua sắm.");
-        setEditListTarget(null);
-        await loadLists();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể cập nhật danh sách.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setSavingList(false);
+      toast.success("Đã cập nhật danh sách mua sắm.");
+      setEditListTarget(null);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật danh sách."));
     }
   }
 
@@ -430,213 +342,115 @@ export default function ShoppingPage() {
   async function saveEditItem(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedId || !editItemTarget || !editItemName.trim()) return;
-    setSavingItem(true);
     try {
-      const res = await fetch(`/api/shopping-lists/${selectedId}/items/${editItemTarget.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      await updateItemMutation.mutateAsync({
+        listId: selectedId,
+        itemId: editItemTarget.id,
+        patch: {
           itemName: editItemName.trim(),
           quantity: Number(editItemQty),
           unitId: editItemUnitId,
           categoryId: editItemCatId,
           note: editItemNote.trim() || null,
-        }),
+        },
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success("Đã cập nhật mặt hàng.");
-        setEditItemTarget(null);
-        await loadDetail(selectedId);
-      } else {
-        toast.error(json?.error?.message ?? "Không thể cập nhật mặt hàng.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setSavingItem(false);
+      toast.success("Đã cập nhật mặt hàng.");
+      setEditItemTarget(null);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật mặt hàng."));
     }
   }
 
   async function confirmDeleteList() {
     if (!deleteListTarget) return;
-    setDeletingList(true);
+    const deletedId = deleteListTarget.id;
+    const deletedTitle = deleteListTarget.title;
     try {
-      const res = await fetch(`/api/shopping-lists/${deleteListTarget.id}`, { method: "DELETE" });
-      if (res.ok) {
-        const deletedId = deleteListTarget.id;
-        const deletedTitle = deleteListTarget.title;
-        if (selectedId === deletedId) selectList(null);
-        setDeleteListTarget(null);
-        toast.success(`Đã xóa danh sách "${deletedTitle}".`);
-        await loadLists();
-      } else {
-        const json = await res.json();
-        toast.error(json?.error?.message ?? "Không thể xóa danh sách.");
+      await deleteListMutation.mutateAsync(deletedId);
+      if (selectedId === deletedId) {
+        const nextList = lists.find((list) => list.id !== deletedId);
+        selectList(nextList?.id ?? null);
       }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setDeletingList(false);
+      setDeleteListTarget(null);
+      toast.success(`Đã xóa danh sách "${deletedTitle}".`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể xóa danh sách."));
     }
   }
 
   async function handleAddItem(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedId || !itemName.trim()) return;
-    setAddingItem(true);
     setSuggestionsOpen(false);
     try {
-      const res = await fetch(`/api/shopping-lists/${selectedId}/items`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemName: itemName.trim(),
-          quantity: Number(itemQty),
-          categoryId: itemCatId,
-          unitId: itemUnitId,
-          note: itemNote.trim() || undefined,
-        }),
+      const addedName = itemName.trim();
+      const result = await addItemMutation.mutateAsync({
+        listId: selectedId,
+        itemName: addedName,
+        quantity: Number(itemQty),
+        categoryId: itemCatId,
+        unitId: itemUnitId,
+        note: itemNote.trim() || undefined,
       });
-      const json = await res.json();
-      if (res.ok) {
-        const addedName = itemName.trim();
-        setItemName("");
-        setItemQty("1");
-        setItemNote("");
-        setShowNoteInput(false);
-        setActiveSuggestionIdx(-1);
-        if (json.data?.merged) {
-          toast.success("Đã cộng gộp số lượng", `"${addedName}" đã có sẵn trong danh sách.`);
-        } else {
-          toast.success("Đã thêm mặt hàng", addedName);
-        }
-        await Promise.all([loadDetail(selectedId), loadLists()]);
-        router.refresh();
-        itemNameInputRef.current?.focus();
+      setItemName("");
+      setItemQty("1");
+      setItemNote("");
+      setShowNoteInput(false);
+      setActiveSuggestionIdx(-1);
+      if (result.merged) {
+        toast.success("Đã cộng gộp số lượng", `"${addedName}" đã có sẵn trong danh sách.`);
       } else {
-        toast.error(json?.error?.message ?? "Không thể thêm mặt hàng.");
+        toast.success("Đã thêm mặt hàng", addedName);
       }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setAddingItem(false);
+      router.refresh();
+      itemNameInputRef.current?.focus();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể thêm mặt hàng."));
     }
   }
 
   async function togglePurchased(item: ShoppingItem) {
     if (!selectedId || item.movedToFridge) return;
-    const nextValue = !item.isPurchased;
-    const prevItems = items;
-    const prevLists = lists;
-
-    // Optimistic update for snappy grocery checklist feel
-    setItems((curr) => curr.map((i) => (i.id === item.id ? { ...i, isPurchased: nextValue } : i)));
-    setLists((curr) =>
-      curr.map((l) =>
-        l.id === selectedId
-          ? {
-              ...l,
-              purchasedCount: Math.max(0, l.purchasedCount + (nextValue ? 1 : -1)),
-            }
-          : l
-      )
-    );
-
     try {
-      const res = await fetch(`/api/shopping-lists/${selectedId}/items/${item.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isPurchased: nextValue }),
+      await togglePurchasedMutation.mutateAsync({
+        listId: selectedId,
+        itemId: item.id,
+        isPurchased: !item.isPurchased,
       });
-      if (!res.ok) {
-        setItems(prevItems);
-        setLists(prevLists);
-        const json = await res.json();
-        toast.error(json?.error?.message ?? "Không thể cập nhật trạng thái.");
-        return;
-      }
       router.refresh();
-    } catch {
-      setItems(prevItems);
-      setLists(prevLists);
-      toast.error("Không thể kết nối máy chủ.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật trạng thái."));
     }
   }
 
   async function assignItem(itemId: string, assignedTo: string | null) {
     if (!selectedId) return;
-    const prevItems = items;
     const assignedMember = assignedTo ? members.find((m) => m.userId === assignedTo) : null;
-
-    setItems((curr) =>
-      curr.map((i) =>
-        i.id === itemId
-          ? {
-              ...i,
-              assignedTo,
-              assignedToName: assignedMember?.fullName ?? null,
-            }
-          : i
-      )
-    );
-
     try {
-      const res = await fetch(`/api/shopping-lists/${selectedId}/items/${itemId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ assignedTo }),
+      await assignItemMutation.mutateAsync({
+        listId: selectedId,
+        itemId,
+        assignedTo,
+        assignedToName: assignedMember?.fullName ?? null,
       });
-      if (res.ok) {
-        toast.success(
-          assignedMember
-            ? `Đã giao cho ${assignedMember.fullName.replace(/\s*\([^)]*\)\s*$/, "").trim()}.`
-            : "Đã bỏ phân công người mua."
-        );
-      } else {
-        setItems(prevItems);
-        toast.error("Không thể phân công người mua.");
-      }
-    } catch {
-      setItems(prevItems);
-      toast.error("Không thể kết nối máy chủ.");
+      toast.success(
+        assignedMember
+          ? `Đã giao cho ${assignedMember.fullName.replace(/\s*\([^)]*\)\s*$/, "").trim()}.`
+          : "Đã bỏ phân công người mua."
+      );
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể phân công người mua."));
     }
   }
 
   async function deleteItem(item: ShoppingItem) {
     if (!selectedId) return;
-    const prevItems = items;
-    const prevLists = lists;
-
-    setItems((curr) => curr.filter((i) => i.id !== item.id));
-    setLists((curr) =>
-      curr.map((l) =>
-        l.id === selectedId
-          ? {
-              ...l,
-              totalItems: Math.max(0, l.totalItems - 1),
-              purchasedCount: Math.max(0, l.purchasedCount - (item.isPurchased ? 1 : 0)),
-            }
-          : l
-      )
-    );
-
     try {
-      const res = await fetch(`/api/shopping-lists/${selectedId}/items/${item.id}`, {
-        method: "DELETE",
-      });
-      if (res.ok) {
-        toast.success(`Đã xóa "${item.itemName}".`);
-        router.refresh();
-      } else {
-        setItems(prevItems);
-        setLists(prevLists);
-        toast.error("Không thể xóa mặt hàng.");
-      }
-    } catch {
-      setItems(prevItems);
-      setLists(prevLists);
-      toast.error("Không thể kết nối máy chủ.");
+      await deleteItemMutation.mutateAsync({ listId: selectedId, item });
+      toast.success(`Đã xóa "${item.itemName}".`);
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể xóa mặt hàng."));
     }
   }
 
@@ -659,35 +473,23 @@ export default function ShoppingPage() {
   async function confirmMoveToFridge(e: React.FormEvent) {
     e.preventDefault();
     if (!selectedId) return;
-    setMoving(true);
     try {
-      const res = await fetch(`/api/shopping-lists/${selectedId}/move-to-fridge`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          items: moveDrafts.map((d) => ({
-            itemId: d.itemId,
-            expiryDate: d.expiryDate,
-            storageLocation: d.storageLocation,
-          })),
-        }),
+      const result = await moveToFridgeMutation.mutateAsync({
+        listId: selectedId,
+        items: moveDrafts.map((draft) => ({
+          itemId: draft.itemId,
+          expiryDate: draft.expiryDate,
+          storageLocation: draft.storageLocation,
+        })),
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success(
-          "Nhập kho thành công",
-          `Đã chuyển ${json.data.movedCount} mặt hàng đã mua vào tủ lạnh.`
-        );
-        setMoveOpen(false);
-        await Promise.all([loadDetail(selectedId), loadLists()]);
-        router.refresh();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể chuyển vào tủ lạnh.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setMoving(false);
+      toast.success(
+        "Nhập kho thành công",
+        `Đã chuyển ${result.movedCount} mặt hàng đã mua vào tủ lạnh.`
+      );
+      setMoveOpen(false);
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể chuyển vào tủ lạnh."));
     }
   }
 
@@ -1144,9 +946,9 @@ export default function ShoppingPage() {
                         ))}
                       </SelectContent>
                     </Select>
-                    <Button type="submit" disabled={addingItem} className="shrink-0">
+                    <Button type="submit" disabled={addItemMutation.isPending} className="shrink-0">
                       <Plus className="size-4" />
-                      {addingItem ? "Đang thêm..." : "Thêm"}
+                      {addItemMutation.isPending ? "Đang thêm..." : "Thêm"}
                     </Button>
                   </div>
                 </form>
@@ -1367,7 +1169,7 @@ export default function ShoppingPage() {
         setTargetDate={setNewListDate}
         isShared={newListShared}
         setIsShared={setNewListShared}
-        creating={creatingList}
+        creating={createListMutation.isPending}
         onSubmit={handleCreateList}
       />
 
@@ -1376,7 +1178,7 @@ export default function ShoppingPage() {
         onOpenChange={setMoveOpen}
         moveDrafts={moveDrafts}
         setMoveDrafts={setMoveDrafts}
-        moving={moving}
+        moving={moveToFridgeMutation.isPending}
         onSubmit={confirmMoveToFridge}
       />
 
@@ -1387,7 +1189,7 @@ export default function ShoppingPage() {
         setTitle={setEditListTitle}
         period={editListPeriod}
         setPeriod={setEditListPeriod}
-        saving={savingList}
+        saving={updateListMutation.isPending}
         onSubmit={saveEditList}
       />
 
@@ -1406,13 +1208,13 @@ export default function ShoppingPage() {
         setNote={setEditItemNote}
         categories={categories}
         units={units}
-        saving={savingItem}
+        saving={updateItemMutation.isPending}
         onSubmit={saveEditItem}
       />
 
       <DeleteShoppingListDialog
         target={deleteListTarget}
-        deleting={deletingList}
+        deleting={deleteListMutation.isPending}
         onClose={() => setDeleteListTarget(null)}
         onConfirm={confirmDeleteList}
       />

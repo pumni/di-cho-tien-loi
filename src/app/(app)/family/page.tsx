@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, Copy, KeyRound, Trash2, UserPlus, Users } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,17 +23,15 @@ import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
-
-interface FamilyData {
-  household: { id: string; name: string; ownerId: string };
-  members: Array<{
-    userId: string;
-    fullName: string;
-    email: string;
-    role: string;
-  }>;
-  invites: Array<{ id: string; code: string; expiresAt: string }>;
-}
+import {
+  type FamilyMember,
+  useCreateFamilyInviteMutation,
+  useCurrentUser,
+  useFamily,
+  useJoinFamilyMutation,
+  useRemoveFamilyMemberMutation,
+} from "@/hooks/queries/use-shared";
+import { getApiErrorMessage } from "@/lib/api-client";
 
 const roleLabelMap: Record<string, string> = {
   owner: "Chủ hộ",
@@ -41,72 +40,43 @@ const roleLabelMap: Record<string, string> = {
 };
 
 export default function FamilyPage() {
-  const [data, setData] = useState<FamilyData | null>(null);
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [currentHouseholdRole, setCurrentHouseholdRole] = useState<string | null>(null);
-  const [currentRole, setCurrentRole] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [joinCode, setJoinCode] = useState("");
-  const [creatingInvite, setCreatingInvite] = useState(false);
-  const [joining, setJoining] = useState(false);
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
-  const [removeTarget, setRemoveTarget] = useState<FamilyData["members"][number] | null>(null);
+  const router = useRouter();
+  const familyQuery = useFamily();
+  const meQuery = useCurrentUser();
+  const data = familyQuery.data ?? null;
+  const loading = familyQuery.isPending || meQuery.isPending;
+  const currentUserId = meQuery.data?.userId ?? null;
+  const currentHouseholdRole = meQuery.data?.householdRole ?? null;
+  const currentRole = meQuery.data?.role ?? null;
+  const createInviteMutation = useCreateFamilyInviteMutation();
+  const joinMutation = useJoinFamilyMutation();
+  const removeMemberMutation = useRemoveFamilyMemberMutation();
 
-  const load = useCallback(async () => {
-    try {
-      const [famRes, meRes] = await Promise.all([fetch("/api/family"), fetch("/api/auth/me")]);
-      if (famRes.ok) {
-        const json = await famRes.json();
-        setData(json.data);
-      }
-      if (meRes.ok) {
-        const meJson = await meRes.json();
-        setCurrentUserId(meJson.data?.userId ?? null);
-        setCurrentHouseholdRole(meJson.data?.householdRole ?? null);
-        setCurrentRole(meJson.data?.role ?? null);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [joinCode, setJoinCode] = useState("");
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<FamilyMember | null>(null);
 
   const canManageMembers = currentHouseholdRole === "owner" || currentRole === "admin";
 
   async function confirmRemoveMember() {
     if (!removeTarget) return;
-    const res = await fetch(`/api/family/members/${removeTarget.userId}`, {
-      method: "DELETE",
-    });
-    const json = await res.json();
-    if (res.ok) {
+    try {
+      await removeMemberMutation.mutateAsync(removeTarget.userId);
       toast.success(`Đã gỡ ${removeTarget.fullName} khỏi nhóm gia đình.`);
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể gỡ thành viên."));
+    } finally {
       setRemoveTarget(null);
-      await load();
-    } else {
-      setRemoveTarget(null);
-      toast.error(json?.error?.message ?? "Không thể gỡ thành viên.");
     }
   }
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
   async function createInvite() {
-    setCreatingInvite(true);
     try {
-      const res = await fetch("/api/family/invites", { method: "POST" });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success("Đã tạo mã mời mới", `Mã mời: ${json.data.code}`);
-        await load();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể tạo mã mời.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setCreatingInvite(false);
+      const invite = await createInviteMutation.mutateAsync();
+      toast.success("Đã tạo mã mời mới", `Mã mời: ${invite.code}`);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể tạo mã mời."));
     }
   }
 
@@ -123,25 +93,13 @@ export default function FamilyPage() {
 
   async function joinHousehold(e: React.FormEvent) {
     e.preventDefault();
-    setJoining(true);
     try {
-      const res = await fetch("/api/family/join", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code: joinCode.trim() }),
-      });
-      const json = await res.json();
-      if (res.ok) {
-        setJoinCode("");
-        toast.success("Đã tham gia nhóm gia đình thành công!");
-        await load();
-      } else {
-        toast.error(json?.error?.message ?? "Mã mời không hợp lệ.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setJoining(false);
+      await joinMutation.mutateAsync(joinCode.trim());
+      setJoinCode("");
+      toast.success("Đã tham gia nhóm gia đình thành công!");
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Mã mời không hợp lệ."));
     }
   }
 
@@ -155,9 +113,9 @@ export default function FamilyPage() {
             : "Quản lý thành viên chia sẻ danh sách mua sắm và tồn kho tủ lạnh."
         }
         action={
-          <Button onClick={createInvite} disabled={creatingInvite}>
+          <Button onClick={createInvite} disabled={createInviteMutation.isPending}>
             <UserPlus className="size-4" />
-            {creatingInvite ? "Đang tạo..." : "Tạo mã mời"}
+            {createInviteMutation.isPending ? "Đang tạo..." : "Tạo mã mời"}
           </Button>
         }
       />
@@ -310,8 +268,8 @@ export default function FamilyPage() {
                     className="font-mono tracking-wider uppercase"
                     required
                   />
-                  <Button type="submit" variant="secondary" disabled={joining}>
-                    {joining ? "Đang gửi..." : "Tham gia"}
+                  <Button type="submit" variant="secondary" disabled={joinMutation.isPending}>
+                    {joinMutation.isPending ? "Đang gửi..." : "Tham gia"}
                   </Button>
                 </div>
               </form>

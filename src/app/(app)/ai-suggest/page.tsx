@@ -1,5 +1,6 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   CalendarPlus,
@@ -53,7 +54,19 @@ import {
 } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { catalogQueryOptions, usePreferences } from "@/hooks/queries/use-shared";
+import { useAddMissingToShoppingListMutation } from "@/hooks/queries/use-shopping";
+import { apiFetch, getApiErrorMessage } from "@/lib/api-client";
+import { queryKeys } from "@/lib/query-keys";
 import { cn, formatDateISO, normalizeText } from "@/lib/utils";
+
+interface AiRecommendationsResponse {
+  source: string;
+  notice: string | null;
+  disclaimer: string | null;
+  appliedAllergies?: string[];
+  suggestions?: VerifiedSuggestion[];
+}
 
 interface VerifiedSuggestion {
   sourceRecipeId?: string;
@@ -92,6 +105,10 @@ const DIET_OPTIONS = [
 
 export default function AiSuggestPage() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const preferencesQuery = usePreferences();
+  const addMissingMutation = useAddMissingToShoppingListMutation();
+  const [preferencesInitialized, setPreferencesInitialized] = useState(false);
   const [servings, setServings] = useState("3");
   const [maxPrepMinutes, setMaxPrepMinutes] = useState("40");
   const [cuisinePreference, setCuisinePreference] = useState("Việt Nam");
@@ -103,17 +120,16 @@ export default function AiSuggestPage() {
   const [prioritizeExpiring, setPrioritizeExpiring] = useState(true);
 
   useEffect(() => {
-    fetch("/api/profile/preferences")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((j) => {
-        if (!j?.data) return;
-        if (j.data.defaultServings) setServings(String(j.data.defaultServings));
-        if (j.data.favoriteCuisines?.[0]) setCuisinePreference(j.data.favoriteCuisines[0]);
-        if (j.data.dietType) setDietType(j.data.dietType);
-        if (Array.isArray(j.data.allergies)) setSavedAllergies(j.data.allergies);
-      })
-      .catch(() => {});
-  }, []);
+    if (preferencesInitialized || !preferencesQuery.isSuccess) return;
+    const prefs = preferencesQuery.data;
+    if (prefs) {
+      if (prefs.defaultServings) setServings(String(prefs.defaultServings));
+      if (prefs.favoriteCuisines?.[0]) setCuisinePreference(prefs.favoriteCuisines[0]);
+      if (prefs.dietType) setDietType(prefs.dietType);
+      if (Array.isArray(prefs.allergies)) setSavedAllergies(prefs.allergies);
+    }
+    setPreferencesInitialized(true);
+  }, [preferencesInitialized, preferencesQuery.isSuccess, preferencesQuery.data]);
 
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
@@ -122,8 +138,8 @@ export default function AiSuggestPage() {
   const [disclaimer, setDisclaimer] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<VerifiedSuggestion[]>([]);
   const [activeSuggestion, setActiveSuggestion] = useState<VerifiedSuggestion | null>(null);
-  const [addingTitle, setAddingTitle] = useState<string | null>(null);
   const [buyTarget, setBuyTarget] = useState<VerifiedSuggestion | null>(null);
+  const addingTitle = addMissingMutation.isPending ? (buyTarget?.title ?? null) : null;
   const {
     lists: shoppingLists,
     targetListId,
@@ -141,35 +157,22 @@ export default function AiSuggestPage() {
     if (!mealTarget) return;
     setSavingMeal(true);
     try {
-      const planRes = await fetch(`/api/meal-plans?startDate=${planDate}`);
-      if (!planRes.ok) {
-        toast.error("Không thể tải dữ liệu thực đơn.");
-        return;
-      }
-      const planJson = await planRes.json();
+      const plan = await apiFetch<{ id: string }>(`/api/meal-plans?startDate=${planDate}`);
 
       // 1. Reuse existing recipe if this came from fallback or matches an existing recipe title
       let targetRecipeId = mealTarget.sourceRecipeId ?? null;
       if (!targetRecipeId) {
-        const existingRes = await fetch(`/api/recipes?q=${encodeURIComponent(mealTarget.title)}`);
-        if (existingRes.ok) {
-          const existingJson = await existingRes.json();
-          const normTitle = normalizeText(mealTarget.title);
-          const found = (
-            existingJson.data as Array<{ id: string; title: string }> | undefined
-          )?.find((r) => normalizeText(r.title) === normTitle);
-          if (found) targetRecipeId = found.id;
-        }
+        const existing = await apiFetch<Array<{ id: string; title: string }>>(
+          `/api/recipes?q=${encodeURIComponent(mealTarget.title)}`
+        );
+        const normTitle = normalizeText(mealTarget.title);
+        const found = existing.find((r) => normalizeText(r.title) === normTitle);
+        if (found) targetRecipeId = found.id;
       }
 
       if (!targetRecipeId) {
-        const catRes = await fetch("/api/catalog");
-        if (!catRes.ok) {
-          toast.error("Không thể tải danh mục đơn vị tính.");
-          return;
-        }
-        const catJson = await catRes.json();
-        const units = catJson.data.units as Array<{ id: string; code: string }>;
+        const catalog = await queryClient.fetchQuery(catalogQueryOptions);
+        const units = catalog.units;
         const fallbackUnitId = units[0]?.id;
         if (!fallbackUnitId) {
           toast.error("Chưa có đơn vị tính chuẩn trong hệ thống.");
@@ -196,10 +199,9 @@ export default function AiSuggestPage() {
             })),
         ];
 
-        const recipeRes = await fetch("/api/recipes", {
+        const created = await apiFetch<{ id: string }>("/api/recipes", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+          json: {
             title: mealTarget.title,
             description: mealTarget.description,
             instructions: mealTarget.steps.join("\n"),
@@ -216,40 +218,33 @@ export default function AiSuggestPage() {
                     unitId: fallbackUnitId,
                   },
                 ],
-          }),
+          },
         });
-        if (!recipeRes.ok) {
-          const errJson = await recipeRes.json();
-          toast.error(errJson?.error?.message ?? "Không thể lưu công thức từ gợi ý AI.");
-          return;
-        }
-        const recipeJson = await recipeRes.json();
-        targetRecipeId = recipeJson.data.id;
+        targetRecipeId = created.id;
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: queryKeys.recipes.all() }),
+          queryClient.invalidateQueries({ queryKey: queryKeys.admin.all() }),
+        ]);
       }
 
-      const entryRes = await fetch(`/api/meal-plans/${planJson.data.id}/entries`, {
+      await apiFetch(`/api/meal-plans/${plan.id}/entries`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        json: {
           mealDate: planDate,
           mealSlot: planSlot,
           recipeId: targetRecipeId,
           servings: Math.max(1, mealTarget.servings),
-        }),
+        },
       });
-      if (entryRes.ok) {
-        toast.success(
-          "Đã thêm vào thực đơn!",
-          `"${mealTarget.title}" đã được lên lịch ngày ${planDate}.`,
-          { label: "Xem thực đơn →", onClick: () => router.push("/meal-plan" as Route) }
-        );
-        setMealTarget(null);
-      } else {
-        const errJson = await entryRes.json();
-        toast.error(errJson?.error?.message ?? "Không thể thêm món vào thực đơn.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
+      await queryClient.invalidateQueries({ queryKey: queryKeys.mealPlans.all() });
+      toast.success(
+        "Đã thêm vào thực đơn!",
+        `"${mealTarget.title}" đã được lên lịch ngày ${planDate}.`,
+        { label: "Xem thực đơn →", onClick: () => router.push("/meal-plan" as Route) }
+      );
+      setMealTarget(null);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể thêm món vào thực đơn."));
     } finally {
       setSavingMeal(false);
     }
@@ -259,10 +254,9 @@ export default function AiSuggestPage() {
     setLoading(true);
     setHasSearched(true);
     try {
-      const res = await fetch("/api/ai/recommendations", {
+      const data = await apiFetch<AiRecommendationsResponse>("/api/ai/recommendations", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        json: {
           servings: Number(servings),
           maxPrepMinutes: Number(maxPrepMinutes),
           cuisinePreference,
@@ -274,24 +268,19 @@ export default function AiSuggestPage() {
             .map((s) => s.trim())
             .filter(Boolean),
           forceRefresh,
-        }),
+        },
       });
-      const json = await res.json();
-      if (res.ok) {
-        setSource(json.data.source);
-        setNotice(json.data.notice);
-        setDisclaimer(json.data.disclaimer);
-        setAppliedAllergies(json.data.appliedAllergies ?? []);
-        setSuggestions(json.data.suggestions ?? []);
-        toast.success(
-          "Đã có gợi ý món ăn!",
-          `Tìm thấy ${(json.data.suggestions ?? []).length} món phù hợp với tủ lạnh nhà bạn.`
-        );
-      } else {
-        toast.error(json?.error?.message ?? "Không thể lấy gợi ý món ăn.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
+      setSource(data.source);
+      setNotice(data.notice);
+      setDisclaimer(data.disclaimer);
+      setAppliedAllergies(data.appliedAllergies ?? []);
+      setSuggestions(data.suggestions ?? []);
+      toast.success(
+        "Đã có gợi ý món ăn!",
+        `Tìm thấy ${(data.suggestions ?? []).length} món phù hợp với tủ lạnh nhà bạn.`
+      );
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể lấy gợi ý món ăn."));
     } finally {
       setLoading(false);
     }
@@ -307,47 +296,36 @@ export default function AiSuggestPage() {
 
   async function confirmAddMissingToShopping() {
     if (!buyTarget) return;
-    setAddingTitle(buyTarget.title);
+    const target = buyTarget;
     try {
-      const res = await fetch("/api/shopping-lists/add-missing", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetListId: targetListId === NEW_LIST_VALUE ? null : targetListId,
-          newListTitle: `Nguyên liệu cho món: ${buyTarget.title}`,
-          periodType: "daily",
-          items: buyTarget.missingIngredients.map((m) => ({
-            itemName: m.name,
-            quantity: m.quantity,
-            unitCode: m.unitCode,
-          })),
-        }),
+      const result = await addMissingMutation.mutateAsync({
+        targetListId: targetListId === NEW_LIST_VALUE ? null : targetListId,
+        newListTitle: `Nguyên liệu cho món: ${target.title}`,
+        periodType: "daily",
+        items: target.missingIngredients.map((m) => ({
+          itemName: m.name,
+          quantity: m.quantity,
+          unitCode: m.unitCode,
+        })),
       });
-      const json = await res.json();
-      if (res.ok) {
-        const listId = json.data?.list?.id as string | undefined;
-        const mergedCount = Number(json.data?.mergedCount ?? 0);
-        const addedCount = Number(json.data?.addedCount ?? json.data?.itemsAdded ?? 0);
-        toast.success(
-          json.data?.createdNew ? "Đã tạo danh sách mua sắm" : "Đã cập nhật danh sách mua sắm",
-          mergedCount > 0
-            ? `Thêm mới ${addedCount} món, cộng gộp ${mergedCount} món trùng.`
-            : `${addedCount} nguyên liệu thiếu cho món "${buyTarget.title}".`,
-          listId
-            ? {
-                label: "Mở danh sách →",
-                onClick: () => router.push(`/shopping?listId=${listId}` as Route),
-              }
-            : undefined
-        );
-        setBuyTarget(null);
-      } else {
-        toast.error(json?.error?.message ?? "Không thể thêm vào danh sách mua sắm.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setAddingTitle(null);
+      const listId = result.list?.id;
+      const mergedCount = Number(result.mergedCount ?? 0);
+      const addedCount = Number(result.addedCount ?? result.itemsAdded ?? 0);
+      toast.success(
+        result.createdNew ? "Đã tạo danh sách mua sắm" : "Đã cập nhật danh sách mua sắm",
+        mergedCount > 0
+          ? `Thêm mới ${addedCount} món, cộng gộp ${mergedCount} món trùng.`
+          : `${addedCount} nguyên liệu thiếu cho món "${target.title}".`,
+        listId
+          ? {
+              label: "Mở danh sách →",
+              onClick: () => router.push(`/shopping?listId=${listId}` as Route),
+            }
+          : undefined
+      );
+      setBuyTarget(null);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể thêm vào danh sách mua sắm."));
     }
   }
 

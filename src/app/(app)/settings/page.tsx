@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { usePreferences, useUpdatePreferencesMutation } from "@/hooks/queries/use-shared";
+import { getApiErrorMessage } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 const ALLERGY_PRESETS = [
@@ -56,51 +58,40 @@ function toggleListToken(raw: string, token: string): string {
 }
 
 export default function SettingsPage() {
+  const preferencesQuery = usePreferences();
+  const updatePreferencesMutation = useUpdatePreferencesMutation();
   const [favoriteCuisines, setFavoriteCuisines] = useState("Việt Nam");
   const [allergies, setAllergies] = useState("");
   const [dietType, setDietType] = useState("balanced");
   const [defaultServings, setDefaultServings] = useState("2");
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
-    fetch("/api/profile/preferences")
-      .then((r) => r.json())
-      .then((j) => {
-        if (!j.data) return;
-        setFavoriteCuisines((j.data.favoriteCuisines ?? []).join(", "));
-        setAllergies((j.data.allergies ?? []).join(", "));
-        setDietType(j.data.dietType ?? "balanced");
-        setDefaultServings(String(j.data.defaultServings ?? 2));
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+    if (initialized || !preferencesQuery.isSuccess) return;
+    const prefs = preferencesQuery.data;
+    if (prefs) {
+      setFavoriteCuisines((prefs.favoriteCuisines ?? []).join(", "));
+      setAllergies((prefs.allergies ?? []).join(", "));
+      setDietType(prefs.dietType ?? "balanced");
+      setDefaultServings(String(prefs.defaultServings ?? 2));
+    }
+    setInitialized(true);
+  }, [initialized, preferencesQuery.isSuccess, preferencesQuery.data]);
+
+  const loading = preferencesQuery.isPending || (preferencesQuery.isSuccess && !initialized);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
     try {
-      const res = await fetch("/api/profile/preferences", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          favoriteCuisines: parseList(favoriteCuisines),
-          allergies: parseList(allergies),
-          dietType,
-          defaultServings: Number(defaultServings),
-        }),
+      await updatePreferencesMutation.mutateAsync({
+        favoriteCuisines: parseList(favoriteCuisines),
+        allergies: parseList(allergies),
+        dietType,
+        defaultServings: Number(defaultServings),
       });
-      if (res.ok) {
-        toast.success("Đã lưu hồ sơ khẩu vị & dị ứng thành công.");
-      } else {
-        const json = await res.json();
-        toast.error(json?.error?.message ?? "Không thể lưu cài đặt.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setSaving(false);
+      toast.success("Đã lưu hồ sơ khẩu vị & dị ứng thành công.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể lưu cài đặt."));
     }
   }
 
@@ -239,9 +230,9 @@ export default function SettingsPage() {
               </div>
 
               <div className="pt-1">
-                <Button type="submit" disabled={saving}>
+                <Button type="submit" disabled={updatePreferencesMutation.isPending}>
                   <Save className="size-4" />
-                  {saving ? "Đang lưu..." : "Lưu cài đặt"}
+                  {updatePreferencesMutation.isPending ? "Đang lưu..." : "Lưu cài đặt"}
                 </Button>
               </div>
             </form>

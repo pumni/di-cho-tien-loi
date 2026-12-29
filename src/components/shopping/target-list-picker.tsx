@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useShoppingListsQuery } from "@/hooks/queries/use-shopping";
 
 export interface TargetListOption {
   id: string;
@@ -18,31 +19,22 @@ export interface TargetListOption {
 
 export const NEW_LIST_VALUE = "__new__";
 
+const EMPTY_TARGET_LIST_OPTIONS: TargetListOption[] = [];
+
 export function useShoppingListOptions(open: boolean) {
-  const [lists, setLists] = useState<TargetListOption[]>([]);
   const [targetListId, setTargetListId] = useState<string>(NEW_LIST_VALUE);
+  const { data, isSuccess } = useShoppingListsQuery({ enabled: open });
+  const lists: TargetListOption[] = data ?? EMPTY_TARGET_LIST_OPTIONS;
 
   useEffect(() => {
-    if (!open) return;
-    let active = true;
-    fetch("/api/shopping-lists")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (!active || !Array.isArray(json?.data)) return;
-        const opts: TargetListOption[] = json.data;
-        setLists(opts);
-        // Default to the newest weekly list if one exists, otherwise create new
-        const preferred = opts.find((l) => l.periodType === "weekly") ?? opts[0];
-        setTargetListId((prev) => {
-          if (prev !== NEW_LIST_VALUE && opts.some((o) => o.id === prev)) return prev;
-          return preferred?.id ?? NEW_LIST_VALUE;
-        });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [open]);
+    if (!open || !isSuccess || !data) return;
+    // Default to the newest weekly list if one exists, otherwise create new
+    const preferred = data.find((list) => list.periodType === "weekly") ?? data[0];
+    setTargetListId((prev) => {
+      if (prev !== NEW_LIST_VALUE && data.some((option) => option.id === prev)) return prev;
+      return preferred?.id ?? NEW_LIST_VALUE;
+    });
+  }, [open, isSuccess, data]);
 
   return { lists, targetListId, setTargetListId };
 }

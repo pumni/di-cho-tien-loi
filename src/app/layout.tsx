@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Be_Vietnam_Pro, Inter } from "next/font/google";
 import { AppToaster } from "@/components/ui/toast";
+import { Providers } from "./providers";
 import "./globals.css";
 
 const inter = Inter({
@@ -49,7 +50,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
-        <AppToaster>{children}</AppToaster>
+        <Providers>
+          <AppToaster>{children}</AppToaster>
+        </Providers>
       </body>
     </html>
   );

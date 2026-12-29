@@ -20,6 +20,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useFridgeItemsQuery } from "@/hooks/queries/use-fridge";
+import { useRecipesQuery } from "@/hooks/queries/use-recipes";
 import { cn, formatQuantity } from "@/lib/utils";
 
 interface CommandEntry {
@@ -33,21 +35,6 @@ interface CommandEntry {
   onSelect: () => void;
 }
 
-interface FridgeSnippet {
-  id: string;
-  itemName: string;
-  quantity: string;
-  unitLabel: string;
-  daysLeft: number;
-  expiryState: "expired" | "expiring" | "fresh";
-}
-
-interface RecipeSnippet {
-  id: string;
-  title: string;
-  prepMinutes: number;
-}
-
 function isEditableElement(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable;
@@ -59,12 +46,15 @@ export function CommandPalette({ role }: { role: string }) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const [shortcutHint, setShortcutHint] = useState("Ctrl K");
-  const [fridgeItems, setFridgeItems] = useState<FridgeSnippet[]>([]);
-  const [recipes, setRecipes] = useState<RecipeSnippet[]>([]);
-  const [loadingRemote, setLoadingRemote] = useState(false);
-  const loadedOnceRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+
+  // Tải dữ liệu tủ lạnh & công thức theo nhu cầu, dùng chung cache với các trang.
+  const fridgeQuery = useFridgeItemsQuery({}, { enabled: open });
+  const recipesQuery = useRecipesQuery({}, { enabled: open });
+  const loadingRemote = open && (fridgeQuery.isPending || recipesQuery.isPending);
+  const fridgeItems = useMemo(() => (fridgeQuery.data ?? []).slice(0, 30), [fridgeQuery.data]);
+  const recipes = useMemo(() => (recipesQuery.data ?? []).slice(0, 30), [recipesQuery.data]);
 
   useEffect(() => {
     if (typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
@@ -89,26 +79,6 @@ export function CommandPalette({ role }: { role: string }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
-
-  // Load real fridge & recipe items lazily on open
-  useEffect(() => {
-    if (!open || loadedOnceRef.current) return;
-    loadedOnceRef.current = true;
-    setLoadingRemote(true);
-    Promise.all([
-      fetch("/api/fridge")
-        .then((r) => (r.ok ? r.json() : { data: [] }))
-        .catch(() => ({ data: [] })),
-      fetch("/api/recipes")
-        .then((r) => (r.ok ? r.json() : { data: [] }))
-        .catch(() => ({ data: [] })),
-    ])
-      .then(([fridgeJson, recipeJson]) => {
-        setFridgeItems((fridgeJson.data ?? []).slice(0, 30));
-        setRecipes((recipeJson.data ?? []).slice(0, 30));
-      })
-      .finally(() => setLoadingRemote(false));
-  }, [open]);
 
   const navigate = useCallback(
     (href: Route | string) => {

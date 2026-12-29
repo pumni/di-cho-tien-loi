@@ -2,7 +2,7 @@
 
 import { AlignJustify, List, Plus, Refrigerator, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FridgeAddDialog,
   FridgeConsumeDialog,
@@ -12,13 +12,7 @@ import {
   FridgeWasteDialog,
 } from "@/components/fridge/fridge-dialogs";
 import { FridgeItemRow } from "@/components/fridge/fridge-item-row";
-import type {
-  FridgeCatalogIngredient,
-  FridgeCategory,
-  FridgeDensity,
-  FridgeItem,
-  FridgeUnit,
-} from "@/components/fridge/types";
+import type { FridgeDensity, FridgeItem } from "@/components/fridge/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -33,27 +27,32 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import {
+  useConsumeFridgeItemMutation,
+  useCreateFridgeItemMutation,
+  useDeleteFridgeItemMutation,
+  useFridgeItemsQuery,
+  useUpdateFridgeItemMutation,
+  useWasteFridgeItemMutation,
+} from "@/hooks/queries/use-fridge";
+import { useCatalog } from "@/hooks/queries/use-shared";
+import { getApiErrorMessage } from "@/lib/api-client";
 import { addDaysISO, cn, formatDateISO, formatQuantity } from "@/lib/utils";
 
 const DENSITY_STORAGE_KEY = "fridge_density";
+const EMPTY_ITEMS: FridgeItem[] = [];
 
 export default function FridgePage() {
   const router = useRouter();
-  const [items, setItems] = useState<FridgeItem[]>([]);
-  const [categories, setCategories] = useState<FridgeCategory[]>([]);
-  const [units, setUnits] = useState<FridgeUnit[]>([]);
-  const [catalogIngredients, setCatalogIngredients] = useState<FridgeCatalogIngredient[]>([]);
   const [q, setQ] = useState("");
   const [expiryFilter, setExpiryFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [density, setDensity] = useState<FridgeDensity>("comfortable");
-  const [loading, setLoading] = useState(true);
   const [initializedFromUrl, setInitializedFromUrl] = useState(false);
 
   // Add dialog states
   const [addOpen, setAddOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [itemName, setItemName] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [categoryId, setCategoryId] = useState("");
@@ -65,10 +64,8 @@ export default function FridgePage() {
   const [consumeTarget, setConsumeTarget] = useState<FridgeItem | null>(null);
   const [consumeQty, setConsumeQty] = useState("1");
   const [consumeUnitCode, setConsumeUnitCode] = useState("g");
-  const [consuming, setConsuming] = useState(false);
   const [wasteTarget, setWasteTarget] = useState<FridgeItem | null>(null);
   const [wasteReason, setWasteReason] = useState("Hết hạn sử dụng");
-  const [wasting, setWasting] = useState(false);
 
   // Edit, Delete & Tip dialogs
   const [editTarget, setEditTarget] = useState<FridgeItem | null>(null);
@@ -76,9 +73,26 @@ export default function FridgePage() {
   const [editQty, setEditQty] = useState("1");
   const [editLocation, setEditLocation] = useState("cooler");
   const [editExpiry, setEditExpiry] = useState("");
-  const [savingEdit, setSavingEdit] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<FridgeItem | null>(null);
   const [tipTarget, setTipTarget] = useState<FridgeItem | null>(null);
+
+  const catalogQuery = useCatalog();
+  const categories = catalogQuery.data?.categories ?? [];
+  const units = catalogQuery.data?.units ?? [];
+  const catalogIngredients = catalogQuery.data?.ingredients ?? [];
+
+  const itemsQuery = useFridgeItemsQuery(
+    { q, expiryState: expiryFilter, categoryId: categoryFilter },
+    { enabled: initializedFromUrl }
+  );
+  const items = itemsQuery.data ?? EMPTY_ITEMS;
+  const loading = !initializedFromUrl || itemsQuery.isPending;
+
+  const createMutation = useCreateFridgeItemMutation();
+  const consumeMutation = useConsumeFridgeItemMutation();
+  const updateMutation = useUpdateFridgeItemMutation();
+  const deleteMutation = useDeleteFridgeItemMutation();
+  const wasteMutation = useWasteFridgeItemMutation();
 
   useEffect(() => {
     const saved = localStorage.getItem(DENSITY_STORAGE_KEY);
@@ -97,45 +111,19 @@ export default function FridgePage() {
     setInitializedFromUrl(true);
   }, []);
 
+  useEffect(() => {
+    if (categories.length > 0) {
+      setCategoryId((prev) => prev || categories[0].id);
+    }
+    if (units.length > 0) {
+      setUnitId((prev) => prev || units[0].id);
+    }
+  }, [categories, units]);
+
   function updateDensity(next: FridgeDensity) {
     setDensity(next);
     localStorage.setItem(DENSITY_STORAGE_KEY, next);
   }
-
-  const loadCatalog = useCallback(async () => {
-    const res = await fetch("/api/catalog");
-    if (!res.ok) return;
-    const json = await res.json();
-    setCategories(json.data.categories);
-    setUnits(json.data.units);
-    setCatalogIngredients(json.data.ingredients ?? []);
-    if (json.data.categories.length > 0 && !categoryId) setCategoryId(json.data.categories[0].id);
-    if (json.data.units.length > 0 && !unitId) setUnitId(json.data.units[0].id);
-  }, [categoryId, unitId]);
-
-  const loadItems = useCallback(async () => {
-    try {
-      const params = new URLSearchParams();
-      if (q.trim()) params.set("q", q.trim());
-      if (expiryFilter !== "all") params.set("expiryState", expiryFilter);
-      if (categoryFilter !== "all") params.set("categoryId", categoryFilter);
-      const res = await fetch(`/api/fridge?${params.toString()}`);
-      if (!res.ok) return;
-      const json = await res.json();
-      setItems(json.data ?? []);
-    } finally {
-      setLoading(false);
-    }
-  }, [q, expiryFilter, categoryFilter]);
-
-  useEffect(() => {
-    loadCatalog();
-  }, [loadCatalog]);
-
-  useEffect(() => {
-    if (!initializedFromUrl) return;
-    loadItems();
-  }, [initializedFromUrl, loadItems]);
 
   const visibleItems = useMemo(
     () =>
@@ -155,35 +143,23 @@ export default function FridgePage() {
 
   async function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    setAdding(true);
+    const name = itemName.trim();
     try {
-      const res = await fetch("/api/fridge", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemName: itemName.trim(),
-          quantity: Number(quantity),
-          categoryId,
-          unitId,
-          storageLocation,
-          expiryDate,
-        }),
+      await createMutation.mutateAsync({
+        itemName: name,
+        quantity: Number(quantity),
+        categoryId,
+        unitId,
+        storageLocation,
+        expiryDate,
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success("Đã thêm vào tủ lạnh", `${itemName.trim()} đã được nhập kho.`);
-        setItemName("");
-        setQuantity("1");
-        setAddOpen(false);
-        await loadItems();
-        router.refresh();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể thêm thực phẩm.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setAdding(false);
+      toast.success("Đã thêm vào tủ lạnh", `${name} đã được nhập kho.`);
+      setItemName("");
+      setQuantity("1");
+      setAddOpen(false);
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể thêm thực phẩm."));
     }
   }
 
@@ -196,26 +172,17 @@ export default function FridgePage() {
   async function confirmConsume(e: React.FormEvent) {
     e.preventDefault();
     if (!consumeTarget) return;
-    setConsuming(true);
     try {
-      const res = await fetch(`/api/fridge/${consumeTarget.id}/consume`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quantity: Number(consumeQty), unitCode: consumeUnitCode }),
+      await consumeMutation.mutateAsync({
+        id: consumeTarget.id,
+        quantity: Number(consumeQty),
+        unitCode: consumeUnitCode,
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success(`Đã trừ tồn kho cho "${consumeTarget.itemName}".`);
-        setConsumeTarget(null);
-        await loadItems();
-        router.refresh();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể cập nhật tồn kho.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setConsuming(false);
+      toast.success(`Đã trừ tồn kho cho "${consumeTarget.itemName}".`);
+      setConsumeTarget(null);
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật tồn kho."));
     }
   }
 
@@ -230,75 +197,51 @@ export default function FridgePage() {
   async function confirmEdit(e: React.FormEvent) {
     e.preventDefault();
     if (!editTarget) return;
-    setSavingEdit(true);
     try {
-      const res = await fetch(`/api/fridge/${editTarget.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemName: editName.trim(),
-          quantity: Number(editQty),
-          storageLocation: editLocation,
-          expiryDate: editExpiry,
-        }),
+      await updateMutation.mutateAsync({
+        id: editTarget.id,
+        itemName: editName.trim(),
+        quantity: Number(editQty),
+        storageLocation: editLocation,
+        expiryDate: editExpiry,
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success(`Đã cập nhật "${editName.trim()}".`);
-        setEditTarget(null);
-        await loadItems();
-        router.refresh();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể cập nhật thực phẩm.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setSavingEdit(false);
+      toast.success(`Đã cập nhật "${editName.trim()}".`);
+      setEditTarget(null);
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật thực phẩm."));
     }
   }
 
   async function confirmDelete() {
     if (!deleteTarget) return;
-    const res = await fetch(`/api/fridge/${deleteTarget.id}`, { method: "DELETE" });
-    const json = await res.json();
-    if (res.ok) {
+    try {
+      await deleteMutation.mutateAsync(deleteTarget.id);
       toast.success(`Đã xóa lô "${deleteTarget.itemName}".`);
-      setDeleteTarget(null);
-      await loadItems();
       router.refresh();
-    } else {
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể xóa thực phẩm."));
+    } finally {
       setDeleteTarget(null);
-      toast.error(json?.error?.message ?? "Không thể xóa thực phẩm.");
     }
   }
 
   async function confirmWaste(e: React.FormEvent) {
     e.preventDefault();
     if (!wasteTarget) return;
-    setWasting(true);
     try {
-      const res = await fetch(`/api/fridge/${wasteTarget.id}/waste`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reason: wasteReason || "Hết hạn sử dụng" }),
+      await wasteMutation.mutateAsync({
+        id: wasteTarget.id,
+        reason: wasteReason || "Hết hạn sử dụng",
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.warning(
-          "Đã ghi nhận lãng phí",
-          `"${wasteTarget.itemName}" đã chuyển vào lịch sử thực phẩm bị bỏ.`
-        );
-        setWasteTarget(null);
-        await loadItems();
-        router.refresh();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể ghi nhận lãng phí.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setWasting(false);
+      toast.warning(
+        "Đã ghi nhận lãng phí",
+        `"${wasteTarget.itemName}" đã chuyển vào lịch sử thực phẩm bị bỏ.`
+      );
+      setWasteTarget(null);
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể ghi nhận lãng phí."));
     }
   }
 
@@ -534,7 +477,7 @@ export default function FridgePage() {
         open={addOpen}
         onOpenChange={setAddOpen}
         onSubmit={handleAdd}
-        adding={adding}
+        adding={createMutation.isPending}
         itemName={itemName}
         setItemName={setItemName}
         quantity={quantity}
@@ -555,7 +498,7 @@ export default function FridgePage() {
         target={consumeTarget}
         onClose={() => setConsumeTarget(null)}
         onSubmit={confirmConsume}
-        consuming={consuming}
+        consuming={consumeMutation.isPending}
         consumeQty={consumeQty}
         setConsumeQty={setConsumeQty}
         consumeUnitCode={consumeUnitCode}
@@ -566,7 +509,7 @@ export default function FridgePage() {
         target={wasteTarget}
         onClose={() => setWasteTarget(null)}
         onSubmit={confirmWaste}
-        wasting={wasting}
+        wasting={wasteMutation.isPending}
         wasteReason={wasteReason}
         setWasteReason={setWasteReason}
       />
@@ -574,7 +517,7 @@ export default function FridgePage() {
         target={editTarget}
         onClose={() => setEditTarget(null)}
         onSubmit={confirmEdit}
-        saving={savingEdit}
+        saving={updateMutation.isPending}
         editName={editName}
         setEditName={setEditName}
         editQty={editQty}

@@ -10,7 +10,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { AdminCategoriesTab } from "@/components/admin/admin-categories-tab";
 import { AdminIngredientsTab } from "@/components/admin/admin-ingredients-tab";
 import { AdminRecipesTab } from "@/components/admin/admin-recipes-tab";
@@ -19,7 +19,6 @@ import { AdminUsersTab } from "@/components/admin/admin-users-tab";
 import type {
   AdminCategory,
   AdminIngredient,
-  AdminMetrics,
   AdminRecipe,
   AdminUnitConversion,
   AdminUnitItem,
@@ -33,58 +32,75 @@ import { KpiValue, PageHeader } from "@/components/ui/page-header";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  useAdminCategoriesQuery,
+  useAdminIngredientsQuery,
+  useAdminMetricsQuery,
+  useAdminRecipesQuery,
+  useAdminUnitsQuery,
+  useAdminUsersQuery,
+  useInvalidateAdminData,
+} from "@/hooks/queries/use-admin";
+import { useCurrentUser } from "@/hooks/queries/use-shared";
+import { ApiError } from "@/lib/api-client";
+
+const EMPTY_USERS: AdminUser[] = [];
+const EMPTY_CATEGORIES: AdminCategory[] = [];
+const EMPTY_UNITS: AdminUnitItem[] = [];
+const EMPTY_CONVERSIONS: AdminUnitConversion[] = [];
+const EMPTY_RECIPES: AdminRecipe[] = [];
+const EMPTY_INGREDIENTS: AdminIngredient[] = [];
 
 export default function AdminPage() {
-  const [metrics, setMetrics] = useState<AdminMetrics | null>(null);
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [categories, setCategories] = useState<AdminCategory[]>([]);
-  const [units, setUnits] = useState<AdminUnitItem[]>([]);
-  const [conversions, setConversions] = useState<AdminUnitConversion[]>([]);
-  const [recipes, setRecipes] = useState<AdminRecipe[]>([]);
-  const [ingredientsList, setIngredientsList] = useState<AdminIngredient[]>([]);
   const [activeTab, setActiveTab] = useState("users");
   const [ingStatusFilter, setIngStatusFilter] = useState<"all" | "pending" | "verified">("all");
   const [recipeStatusFilter, setRecipeStatusFilter] = useState<"all" | "pending" | "approved">(
     "all"
   );
-  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const [mRes, uRes, cRes, rRes, unRes, meRes, ingRes] = await Promise.all([
-        fetch("/api/admin/metrics"),
-        fetch("/api/admin/users"),
-        fetch("/api/admin/categories"),
-        fetch("/api/recipes?includeUnapproved=true"),
-        fetch("/api/admin/units"),
-        fetch("/api/auth/me"),
-        fetch("/api/admin/ingredients"),
-      ]);
-      if (mRes.status === 403 || uRes.status === 403) {
-        setError("Trang này chỉ dành cho Quản trị viên (Admin).");
-        return;
-      }
-      if (mRes.ok) setMetrics((await mRes.json()).data);
-      if (uRes.ok) setUsers((await uRes.json()).data);
-      if (cRes.ok) setCategories((await cRes.json()).data);
-      if (rRes.ok) setRecipes((await rRes.json()).data);
-      if (unRes.ok) {
-        const unJson = await unRes.json();
-        setUnits(unJson.data?.units ?? []);
-        setConversions(unJson.data?.conversions ?? []);
-      }
-      if (meRes.ok) setCurrentUserId((await meRes.json()).data?.userId ?? null);
-      if (ingRes.ok) setIngredientsList((await ingRes.json()).data ?? []);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const meQuery = useCurrentUser();
+  const currentUserId = meQuery.data?.userId ?? null;
+  const isAdmin = meQuery.data?.role === "admin";
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  const metricsQuery = useAdminMetricsQuery(isAdmin);
+  const usersQuery = useAdminUsersQuery(isAdmin);
+  const categoriesQuery = useAdminCategoriesQuery(isAdmin);
+  const unitsQuery = useAdminUnitsQuery(isAdmin);
+  const ingredientsQuery = useAdminIngredientsQuery(isAdmin);
+  const recipesQuery = useAdminRecipesQuery(isAdmin);
+  const invalidateAdminData = useInvalidateAdminData();
+
+  const metrics = metricsQuery.data ?? null;
+  const users = usersQuery.data ?? EMPTY_USERS;
+  const categories = categoriesQuery.data ?? EMPTY_CATEGORIES;
+  const units = unitsQuery.data?.units ?? EMPTY_UNITS;
+  const conversions = unitsQuery.data?.conversions ?? EMPTY_CONVERSIONS;
+  const recipes = recipesQuery.data ?? EMPTY_RECIPES;
+  const ingredientsList = ingredientsQuery.data ?? EMPTY_INGREDIENTS;
+
+  const loading =
+    meQuery.isPending ||
+    (isAdmin &&
+      (metricsQuery.isPending ||
+        usersQuery.isPending ||
+        categoriesQuery.isPending ||
+        unitsQuery.isPending ||
+        ingredientsQuery.isPending ||
+        recipesQuery.isPending));
+
+  const adminQueries = [
+    metricsQuery,
+    usersQuery,
+    categoriesQuery,
+    unitsQuery,
+    ingredientsQuery,
+    recipesQuery,
+  ];
+  const forbidden =
+    meQuery.isError ||
+    (meQuery.isSuccess && !isAdmin) ||
+    adminQueries.some((q) => q.error instanceof ApiError && q.error.status === 403);
+  const error = forbidden ? "Trang này chỉ dành cho Quản trị viên (Admin)." : null;
 
   const pendingRecipesCount = useMemo(() => recipes.filter((r) => !r.isApproved).length, [recipes]);
   const pendingIngredientsCount = useMemo(
@@ -329,16 +345,20 @@ export default function AdminPage() {
             users={users}
             loading={loading}
             currentUserId={currentUserId}
-            onReload={load}
+            onReload={invalidateAdminData}
           />
         </TabsContent>
 
         <TabsContent value="categories" className="mt-4">
-          <AdminCategoriesTab categories={categories} loading={loading} onReload={load} />
+          <AdminCategoriesTab
+            categories={categories}
+            loading={loading}
+            onReload={invalidateAdminData}
+          />
         </TabsContent>
 
         <TabsContent value="units" className="mt-4">
-          <AdminUnitsTab units={units} conversions={conversions} onReload={load} />
+          <AdminUnitsTab units={units} conversions={conversions} onReload={invalidateAdminData} />
         </TabsContent>
 
         <TabsContent value="ingredients" className="mt-4">
@@ -348,7 +368,7 @@ export default function AdminPage() {
             units={units}
             statusFilter={ingStatusFilter}
             setStatusFilter={setIngStatusFilter}
-            onReload={load}
+            onReload={invalidateAdminData}
           />
         </TabsContent>
 
@@ -357,7 +377,7 @@ export default function AdminPage() {
             recipes={recipes}
             statusFilter={recipeStatusFilter}
             setStatusFilter={setRecipeStatusFilter}
-            onReload={load}
+            onReload={invalidateAdminData}
           />
         </TabsContent>
       </Tabs>

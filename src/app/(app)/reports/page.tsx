@@ -10,7 +10,7 @@ import {
   Utensils,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Bar,
   BarChart,
@@ -29,47 +29,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { KpiValue, PageHeader } from "@/components/ui/page-header";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  formatQuantityBreakdown,
-  formatWasteRateBreakdown,
-  type QuantityBreakdown,
-  type WasteRateByDimension,
-} from "@/lib/reports";
-
-interface SummaryData {
-  range: string;
-  totals: { purchase: number; consume: number; waste: number; adjust?: number };
-  quantities?: {
-    purchase: QuantityBreakdown;
-    consume: QuantityBreakdown;
-    waste: QuantityBreakdown;
-  };
-  wasteRate: number;
-  wasteRateByDimension?: WasteRateByDimension;
-  topWastedItems?: Array<{
-    itemName: string;
-    count: number;
-    breakdown: QuantityBreakdown;
-  }>;
-  topRecipes?: Array<{
-    id: string;
-    title: string;
-    cookCount: number;
-    prepMinutes: number;
-  }>;
-  byCategory: Array<{
-    category: string;
-    purchase: number;
-    consume: number;
-    waste: number;
-  }>;
-  timeline: Array<{
-    date: string;
-    purchase: number;
-    consume: number;
-    waste: number;
-  }>;
-}
+import { type ReportRange, useReportsSummaryQuery } from "@/hooks/queries/use-shared";
+import { formatQuantityBreakdown, formatWasteRateBreakdown } from "@/lib/reports";
 
 const tooltipContentStyle = {
   backgroundColor: "var(--card)",
@@ -81,22 +42,10 @@ const tooltipContentStyle = {
 };
 
 export default function ReportsPage() {
-  const [range, setRange] = useState<"week" | "month">("month");
-  const [data, setData] = useState<SummaryData | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    fetch(`/api/reports/summary?range=${range}`, { signal: controller.signal })
-      .then((r) => r.json())
-      .then((j) => setData(j.data ?? null))
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [range]);
+  const [range, setRange] = useState<ReportRange>("month");
+  const summaryQuery = useReportsSummaryQuery(range);
+  const data = summaryQuery.data ?? null;
+  const loading = summaryQuery.isPending;
 
   const byCategory = data?.byCategory ?? [];
   const timeline = data?.timeline ?? [];
@@ -107,7 +56,7 @@ export default function ReportsPage() {
         title="Báo cáo & Thống kê"
         description="Theo dõi số lượt mua sắm, tiêu thụ và tỷ lệ thực phẩm lãng phí do hết hạn theo thời gian."
         action={
-          <Tabs value={range} onValueChange={(v) => setRange(v as "week" | "month")}>
+          <Tabs value={range} onValueChange={(v) => setRange(v as ReportRange)}>
             <TabsList>
               <TabsTrigger value="week">7 ngày</TabsTrigger>
               <TabsTrigger value="month">30 ngày</TabsTrigger>

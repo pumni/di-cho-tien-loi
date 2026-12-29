@@ -60,6 +60,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { useRecipeFridgeCheckQuery } from "@/hooks/queries/use-recipes";
 import { cn, formatQuantity } from "@/lib/utils";
 import {
   ALLERGY_PRESETS,
@@ -79,35 +80,6 @@ export interface RecipeMissingItem {
   unitId: string;
   unitCode: string;
   unitLabel: string;
-}
-
-interface RecipeFridgeCheckData {
-  recipeId: string;
-  servings: number;
-  ingredients: Array<{
-    ingredientId: string | null;
-    displayName: string;
-    requiredQty: number;
-    unitId: string;
-    unitCode: string;
-    unitLabel: string;
-    isOptional: boolean;
-    inFridgeQty: number;
-    inFridgeSummary: string | null;
-    missingQty: number;
-    isExpiringSoon: boolean;
-    status: "enough" | "partial" | "unit_mismatch" | "missing";
-  }>;
-  missingItems: RecipeMissingItem[];
-  expiredWarnings: Array<{
-    fridgeItemId: string;
-    itemName: string;
-    expiryDate: string;
-    daysExpired: number;
-    quantity: number;
-    unitLabel: string;
-  }>;
-  allergyConflicts: string[];
 }
 
 export function RecipeDetailSheet({
@@ -134,34 +106,15 @@ export function RecipeDetailSheet({
   onCookNow: (recipe: RecipeItem, servings: number) => void;
 }) {
   const [servings, setServings] = useState(2);
-  const [checkData, setCheckData] = useState<RecipeFridgeCheckData | null>(null);
-  const [checking, setChecking] = useState(false);
+  const checkQuery = useRecipeFridgeCheckQuery(recipe?.id ?? null, servings, recipe !== null);
+  const checkData = checkQuery.data ?? null;
+  const checking = recipe !== null && (checkQuery.isPending || checkQuery.isFetching);
 
   useEffect(() => {
     if (recipe) {
       setServings(Math.max(1, recipe.servings || 2));
-    } else {
-      setCheckData(null);
     }
   }, [recipe]);
-
-  useEffect(() => {
-    if (!recipe) return;
-    const controller = new AbortController();
-    setChecking(true);
-    fetch(`/api/recipes/${recipe.id}/check-fridge?servings=${servings}`, {
-      signal: controller.signal,
-    })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((json) => {
-        if (json?.data) setCheckData(json.data);
-      })
-      .catch(() => {})
-      .finally(() => {
-        if (!controller.signal.aborted) setChecking(false);
-      });
-    return () => controller.abort();
-  }, [recipe, servings]);
 
   const missingCount = checkData?.missingItems.length ?? 0;
 

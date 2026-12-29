@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   MealDailyGrid,
   MealListView,
@@ -24,10 +24,8 @@ import {
   SuggestMealsDialog,
 } from "@/components/meal-plan/meal-dialogs";
 import {
-  type CookPreview,
   getMealDateRange,
   type MealEntry,
-  type MealPlan,
   type MissingItem,
   type RecipeOption,
 } from "@/components/meal-plan/types";
@@ -39,23 +37,35 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
+import {
+  useAddMealEntryMutation,
+  useCookMealEntryMutation,
+  useDeleteMealEntryMutation,
+  useGenerateShoppingListFromMissingMutation,
+  useMealCookPreviewQuery,
+  useMealPlanRangeQuery,
+  useMissingIngredientsQuery,
+  useUpdateMealEntryMutation,
+} from "@/hooks/queries/use-meal-plan";
+import { useRecipesQuery } from "@/hooks/queries/use-recipes";
+import { getApiErrorMessage } from "@/lib/api-client";
 import { addDaysISO, formatDateISO, formatDateVN } from "@/lib/utils";
+
+const EMPTY_RECIPES: RecipeOption[] = [];
+const EMPTY_MISSING: MissingItem[] = [];
 
 export default function MealPlanPage() {
   const router = useRouter();
-  const [plan, setPlan] = useState<MealPlan | null>(null);
-  const [recipes, setRecipes] = useState<RecipeOption[]>([]);
-  const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
   const [periodMode, setPeriodMode] = useState<"weekly" | "daily">("weekly");
   const [selectedDay, setSelectedDay] = useState(formatDateISO(new Date()));
 
   const todayISO = useMemo(() => formatDateISO(new Date()), []);
   const [weekStart, setWeekStart] = useState(todayISO);
+  const weekEnd = addDaysISO(weekStart, 6);
 
   // Add entry dialog
   const [addOpen, setAddOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [mealDate, setMealDate] = useState(todayISO);
   const [mealSlot, setMealSlot] = useState("dinner");
   const [recipeId, setRecipeId] = useState("");
@@ -63,7 +73,6 @@ export default function MealPlanPage() {
 
   // Edit entry dialog
   const [editTarget, setEditTarget] = useState<MealEntry | null>(null);
-  const [savingEdit, setSavingEdit] = useState(false);
   const [editDate, setEditDate] = useState(todayISO);
   const [editSlot, setEditSlot] = useState("dinner");
   const [editRecipeId, setEditRecipeId] = useState("");
@@ -72,56 +81,68 @@ export default function MealPlanPage() {
   // Suggest, Missing, Cook dialogs
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [loadingMissing, setLoadingMissing] = useState(false);
-  const [generatingList, setGeneratingList] = useState(false);
-  const [missingItems, setMissingItems] = useState<MissingItem[]>([]);
 
   const [cookOpen, setCookOpen] = useState(false);
-  const [loadingCook, setLoadingCook] = useState(false);
-  const [cooking, setCooking] = useState(false);
-  const [cookPreview, setCookPreview] = useState<CookPreview | null>(null);
+  const [cookEntryId, setCookEntryId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    try {
-      const endISO = addDaysISO(weekStart, 6);
-      const [pRes, rRes] = await Promise.all([
-        fetch(`/api/meal-plans?startDate=${weekStart}&endDate=${endISO}`),
-        fetch("/api/recipes"),
-      ]);
-      if (pRes.ok) {
-        const pj = await pRes.json();
-        setPlan(pj.data);
-      }
-      if (rRes.ok) {
-        const rj = await rRes.json();
-        const loadedRecipes: RecipeOption[] = rj.data ?? [];
-        setRecipes(loadedRecipes);
-        if (loadedRecipes.length > 0) {
-          setRecipeId((prev) => prev || loadedRecipes[0].id);
-        }
-      }
-    } finally {
-      setLoading(false);
+  const planQuery = useMealPlanRangeQuery(weekStart, weekEnd);
+  const plan = planQuery.data ?? null;
+  const loading = planQuery.isPending;
+
+  const recipesQuery = useRecipesQuery({});
+  const recipes: RecipeOption[] = recipesQuery.data ?? EMPTY_RECIPES;
+
+  const addEntryMutation = useAddMealEntryMutation();
+  const updateEntryMutation = useUpdateMealEntryMutation();
+  const deleteEntryMutation = useDeleteMealEntryMutation();
+  const cookEntryMutation = useCookMealEntryMutation();
+  const generateShoppingMutation = useGenerateShoppingListFromMissingMutation();
+
+  const missingStart = periodMode === "daily" ? selectedDay : (plan?.startDate ?? null);
+  const missingEnd = periodMode === "daily" ? selectedDay : (plan?.endDate ?? null);
+  const missingQuery = useMissingIngredientsQuery(
+    plan?.id ?? null,
+    missingStart,
+    missingEnd,
+    previewOpen
+  );
+  const missingItems = missingQuery.data ?? EMPTY_MISSING;
+  const loadingMissing = previewOpen && (missingQuery.isPending || missingQuery.isFetching);
+
+  const cookQuery = useMealCookPreviewQuery(cookEntryId, cookOpen);
+  const cookPreview = cookQuery.data ?? null;
+  const loadingCook = cookOpen && (cookQuery.isPending || cookQuery.isFetching);
+
+  useEffect(() => {
+    if (recipes.length > 0) {
+      setRecipeId((prev) => prev || recipes[0].id);
     }
-  }, [weekStart]);
+  }, [recipes]);
 
   useEffect(() => {
-    load();
-  }, [load]);
-
-  useEffect(() => {
-    const endISO = addDaysISO(weekStart, 6);
-    if (selectedDay < weekStart || selectedDay > endISO) {
+    if (selectedDay < weekStart || selectedDay > weekEnd) {
       setSelectedDay(weekStart);
     }
-  }, [weekStart, selectedDay]);
+  }, [weekStart, weekEnd, selectedDay]);
+
+  useEffect(() => {
+    if (!previewOpen || !missingQuery.isError) return;
+    toast.error(
+      getApiErrorMessage(missingQuery.error, "Không thể kiểm tra nguyên liệu còn thiếu.")
+    );
+  }, [previewOpen, missingQuery.isError, missingQuery.error]);
+
+  useEffect(() => {
+    if (!cookOpen || !cookQuery.isError) return;
+    toast.error(getApiErrorMessage(cookQuery.error, "Không thể tải thông tin nguyên liệu sẽ trừ."));
+    setCookOpen(false);
+    setCookEntryId(null);
+  }, [cookOpen, cookQuery.isError, cookQuery.error]);
 
   const weekDates = useMemo(
     () =>
-      plan
-        ? getMealDateRange(plan.startDate, plan.endDate)
-        : getMealDateRange(todayISO, addDaysISO(todayISO, 6)),
-    [plan, todayISO]
+      plan ? getMealDateRange(plan.startDate, plan.endDate) : getMealDateRange(weekStart, weekEnd),
+    [plan, weekStart, weekEnd]
   );
 
   const visibleEntries = useMemo(() => {
@@ -168,186 +189,103 @@ export default function MealPlanPage() {
   async function saveEditEntry(e: React.FormEvent) {
     e.preventDefault();
     if (!editTarget || !editRecipeId) return;
-    setSavingEdit(true);
     try {
-      const res = await fetch(`/api/meal-plans/entries/${editTarget.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mealDate: editDate,
-          mealSlot: editSlot,
-          recipeId: editRecipeId,
-          servings: Math.max(1, Number(editServings) || 2),
-        }),
+      await updateEntryMutation.mutateAsync({
+        entryId: editTarget.id,
+        mealDate: editDate,
+        mealSlot: editSlot,
+        recipeId: editRecipeId,
+        servings: Math.max(1, Number(editServings) || 2),
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success("Đã cập nhật bữa ăn trong thực đơn.");
-        setEditTarget(null);
-        await load();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể cập nhật bữa ăn.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setSavingEdit(false);
+      toast.success("Đã cập nhật bữa ăn trong thực đơn.");
+      setEditTarget(null);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật bữa ăn."));
     }
   }
 
   async function addEntry(e: React.FormEvent) {
     e.preventDefault();
     if (!plan || !recipeId) return;
-    setAdding(true);
     try {
-      const res = await fetch(`/api/meal-plans/${plan.id}/entries`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mealDate,
-          mealSlot,
-          recipeId,
-          servings: Math.max(1, Number(servings) || 3),
-        }),
+      await addEntryMutation.mutateAsync({
+        planId: plan.id,
+        mealDate,
+        mealSlot,
+        recipeId,
+        servings: Math.max(1, Number(servings) || 3),
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success("Đã thêm món vào thực đơn.");
-        setAddOpen(false);
-        await load();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể thêm món vào thực đơn.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setAdding(false);
+      toast.success("Đã thêm món vào thực đơn.");
+      setAddOpen(false);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể thêm món vào thực đơn."));
     }
   }
 
   async function deleteEntry(entryId: string) {
     try {
-      const res = await fetch(`/api/meal-plans/entries/${entryId}`, { method: "DELETE" });
-      if (res.ok) {
-        toast.success("Đã xóa món khỏi thực đơn.");
-        await load();
-      } else {
-        toast.error("Không thể xóa món khỏi thực đơn.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
+      await deleteEntryMutation.mutateAsync(entryId);
+      toast.success("Đã xóa món khỏi thực đơn.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể xóa món khỏi thực đơn."));
     }
   }
 
-  async function openCookPreview(entryId: string) {
+  function openCookPreview(entryId: string) {
+    setCookEntryId(entryId);
     setCookOpen(true);
-    setLoadingCook(true);
-    setCookPreview(null);
-    try {
-      const res = await fetch(`/api/meal-plans/entries/${entryId}/cook`);
-      if (!res.ok) {
-        toast.error("Không thể tải thông tin nguyên liệu sẽ trừ.");
-        setCookOpen(false);
-        return;
-      }
-      const json = await res.json();
-      setCookPreview(json.data);
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-      setCookOpen(false);
-    } finally {
-      setLoadingCook(false);
-    }
   }
 
   async function confirmCook() {
     if (!cookPreview) return;
-    setCooking(true);
     try {
-      const res = await fetch(`/api/meal-plans/entries/${cookPreview.entryId}/cook`, {
-        method: "POST",
-      });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success(
-          "Đã hoàn thành bữa ăn!",
-          `Hệ thống tự động trừ ${json.data.deductedCount} lô nguyên liệu (ưu tiên sắp hết hạn).`
-        );
-        setCookOpen(false);
-        setCookPreview(null);
-        await load();
-        router.refresh();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể đánh dấu đã nấu.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setCooking(false);
+      const result = await cookEntryMutation.mutateAsync(cookPreview.entryId);
+      toast.success(
+        "Đã hoàn thành bữa ăn!",
+        `Hệ thống tự động trừ ${result.deductedCount} lô nguyên liệu (ưu tiên sắp hết hạn).`
+      );
+      setCookOpen(false);
+      setCookEntryId(null);
+      router.refresh();
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể đánh dấu đã nấu."));
     }
   }
 
-  async function openMissingPreview() {
+  function openMissingPreview() {
     if (!plan) return;
-    setLoadingMissing(true);
     setPreviewOpen(true);
-    try {
-      const params =
-        periodMode === "daily"
-          ? `startDate=${selectedDay}&endDate=${selectedDay}`
-          : `startDate=${plan.startDate}&endDate=${plan.endDate}`;
-      const res = await fetch(`/api/meal-plans/${plan.id}/missing-ingredients?${params}`);
-      if (!res.ok) {
-        toast.error("Không thể kiểm tra nguyên liệu còn thiếu.");
-        return;
-      }
-      const json = await res.json();
-      setMissingItems(json.data ?? []);
-    } finally {
-      setLoadingMissing(false);
-    }
   }
 
   async function confirmGenerateShopping(targetListId: string | null) {
     if (!plan) return;
-    setGeneratingList(true);
     try {
-      const bodyPayload =
-        periodMode === "daily"
-          ? { targetListId, startDate: selectedDay, endDate: selectedDay }
-          : { targetListId, startDate: plan.startDate, endDate: plan.endDate };
-      const res = await fetch(`/api/meal-plans/${plan.id}/generate-shopping-list`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(bodyPayload),
+      const result = await generateShoppingMutation.mutateAsync({
+        planId: plan.id,
+        targetListId,
+        startDate: missingStart ?? undefined,
+        endDate: missingEnd ?? undefined,
       });
-      const json = await res.json();
-      if (res.ok) {
-        setPreviewOpen(false);
-        const listId = json.data?.list?.id as string | undefined;
-        const mergedCount = Number(json.data?.mergedCount ?? 0);
-        const addedCount = Number(json.data?.addedCount ?? json.data?.itemsAdded ?? 0);
-        const detailText =
-          mergedCount > 0
-            ? `Thêm mới ${addedCount} món, cộng gộp ${mergedCount} món trùng.`
-            : `Đã thêm ${addedCount} nguyên liệu còn thiếu vào "${json.data?.list?.title ?? "danh sách"}".`;
-        toast.success(
-          json.data?.createdNew ? "Đã tạo danh sách mua sắm" : "Đã cập nhật danh sách mua sắm",
-          detailText,
-          listId
-            ? {
-                label: "Mở danh sách →",
-                onClick: () => router.push(`/shopping?listId=${listId}` as Route),
-              }
-            : undefined
-        );
-      } else {
-        toast.error(json?.error?.message ?? "Không thể tạo danh sách mua sắm.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setGeneratingList(false);
+      setPreviewOpen(false);
+      const listId = result.list?.id;
+      const mergedCount = Number(result.mergedCount ?? 0);
+      const addedCount = Number(result.addedCount ?? result.itemsAdded ?? 0);
+      const detailText =
+        mergedCount > 0
+          ? `Thêm mới ${addedCount} món, cộng gộp ${mergedCount} món trùng.`
+          : `Đã thêm ${addedCount} nguyên liệu còn thiếu vào "${result.list?.title ?? "danh sách"}".`;
+      toast.success(
+        result.createdNew ? "Đã tạo danh sách mua sắm" : "Đã cập nhật danh sách mua sắm",
+        detailText,
+        listId
+          ? {
+              label: "Mở danh sách →",
+              onClick: () => router.push(`/shopping?listId=${listId}` as Route),
+            }
+          : undefined
+      );
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể tạo danh sách mua sắm."));
     }
   }
 
@@ -533,7 +471,7 @@ export default function MealPlanPage() {
         description="Đổi ngày, buổi ăn, công thức hoặc khẩu phần cho bữa ăn này."
         submitLabel="Lưu thay đổi"
         submittingLabel="Đang lưu..."
-        submitting={savingEdit}
+        submitting={updateEntryMutation.isPending}
         onSubmit={saveEditEntry}
         date={editDate}
         setDate={setEditDate}
@@ -553,7 +491,7 @@ export default function MealPlanPage() {
         description="Chọn ngày, buổi ăn và công thức phù hợp cho gia đình."
         submitLabel="Thêm vào thực đơn"
         submittingLabel="Đang thêm..."
-        submitting={adding}
+        submitting={addEntryMutation.isPending}
         onSubmit={addEntry}
         date={mealDate}
         setDate={setMealDate}
@@ -577,15 +515,18 @@ export default function MealPlanPage() {
         }
         loading={loadingMissing}
         items={missingItems}
-        generating={generatingList}
+        generating={generateShoppingMutation.isPending}
         onGenerate={confirmGenerateShopping}
       />
       <CookPreviewDialog
         open={cookOpen}
-        onOpenChange={setCookOpen}
+        onOpenChange={(open) => {
+          setCookOpen(open);
+          if (!open) setCookEntryId(null);
+        }}
         loading={loadingCook}
         preview={cookPreview}
-        cooking={cooking}
+        cooking={cookEntryMutation.isPending}
         onConfirm={confirmCook}
       />
     </div>

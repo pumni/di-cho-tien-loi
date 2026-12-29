@@ -3,9 +3,8 @@
 import { BookOpen, Flame, Heart, Plus, Search } from "lucide-react";
 import type { Route } from "next";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CookPreviewDialog } from "@/components/meal-plan/meal-dialogs";
-import type { CookPreview } from "@/components/meal-plan/types";
 import { RecipeCard } from "@/components/recipes/recipe-card";
 import {
   DeleteRecipeDialog,
@@ -44,23 +43,46 @@ import {
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
+import { useScheduleRecipeMutation } from "@/hooks/queries/use-meal-plan";
+import {
+  useCookRecipeMutation,
+  useCreateRecipeMutation,
+  useDeleteRecipeMutation,
+  useRecipeCookPreviewQuery,
+  useRecipesQuery,
+  useToggleFavoriteRecipeMutation,
+  useUpdateRecipeMutation,
+} from "@/hooks/queries/use-recipes";
+import { useCatalog, useCurrentUser } from "@/hooks/queries/use-shared";
+import { useAddMissingToShoppingListMutation } from "@/hooks/queries/use-shopping";
+import { getApiErrorMessage } from "@/lib/api-client";
 import { formatDateISO, formatQuantity } from "@/lib/utils";
+
+const EMPTY_RECIPES: RecipeItem[] = [];
+const EMPTY_UNITS: RecipeUnitOption[] = [];
 
 export default function RecipesPage() {
   const router = useRouter();
-  const [recipes, setRecipes] = useState<RecipeItem[]>([]);
-  const [units, setUnits] = useState<RecipeUnitOption[]>([]);
-  const [currentUser, setCurrentUser] = useState<RecipeUser | null>(null);
+  const catalogQuery = useCatalog();
+  const currentUserQuery = useCurrentUser();
+  const units = catalogQuery.data?.units ?? EMPTY_UNITS;
+  const currentUser = useMemo<RecipeUser | null>(() => {
+    const user = currentUserQuery.data;
+    return user ? { userId: user.userId, role: user.role } : null;
+  }, [currentUserQuery.data]);
+
   const [q, setQ] = useState("");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [popularOnly, setPopularOnly] = useState(false);
-  const [loading, setLoading] = useState(true);
+
+  const recipesQuery = useRecipesQuery({ q, favoritesOnly, popularOnly });
+  const recipes = recipesQuery.data ?? EMPTY_RECIPES;
+  const loading = recipesQuery.isPending;
 
   const [detailTarget, setDetailTarget] = useState<RecipeItem | null>(null);
 
   // Create Dialog state
   const [createOpen, setCreateOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -72,7 +94,6 @@ export default function RecipesPage() {
 
   // Edit Dialog state
   const [editTarget, setEditTarget] = useState<RecipeItem | null>(null);
-  const [savingEdit, setSavingEdit] = useState(false);
   const [editTitle, setEditTitle] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editInstructions, setEditInstructions] = useState("");
@@ -89,65 +110,69 @@ export default function RecipesPage() {
   const [scheduleDate, setScheduleDate] = useState(formatDateISO(new Date()));
   const [scheduleSlot, setScheduleSlot] = useState("dinner");
   const [scheduleServings, setScheduleServings] = useState("2");
-  const [scheduling, setScheduling] = useState(false);
 
   // Buy missing state
   const [buyTarget, setBuyTarget] = useState<{
     recipe: RecipeItem;
     items: RecipeMissingItem[];
   } | null>(null);
-  const [buyingMissing, setBuyingMissing] = useState(false);
 
   // Cook now state
   const [cookOpen, setCookOpen] = useState(false);
-  const [loadingCook, setLoadingCook] = useState(false);
-  const [cooking, setCooking] = useState(false);
-  const [cookPreview, setCookPreview] = useState<CookPreview | null>(null);
+  const [cookRecipe, setCookRecipe] = useState<RecipeItem | null>(null);
   const [cookServings, setCookServings] = useState(2);
 
-  const loadMeta = useCallback(async () => {
-    const [catRes, meRes] = await Promise.all([fetch("/api/catalog"), fetch("/api/auth/me")]);
-    if (catRes.ok) {
-      const catJson = await catRes.json();
-      const loadedUnits: RecipeUnitOption[] = catJson.data?.units ?? [];
-      setUnits(loadedUnits);
-      if (loadedUnits.length > 0 && ingDrafts.length === 0) {
-        setIngDrafts([
-          { id: crypto.randomUUID(), displayName: "", quantity: "100", unitId: loadedUnits[0].id },
-        ]);
-      }
-    }
-    if (meRes.ok) {
-      const meJson = await meRes.json();
-      setCurrentUser(meJson.data ?? null);
-    }
-  }, [ingDrafts.length]);
+  const createRecipeMutation = useCreateRecipeMutation();
+  const updateRecipeMutation = useUpdateRecipeMutation();
+  const deleteRecipeMutation = useDeleteRecipeMutation();
+  const toggleFavoriteMutation = useToggleFavoriteRecipeMutation();
+  const cookRecipeMutation = useCookRecipeMutation();
+  const scheduleRecipeMutation = useScheduleRecipeMutation();
+  const addMissingMutation = useAddMissingToShoppingListMutation();
 
-  const load = useCallback(async () => {
-    try {
-      const params = new URLSearchParams();
-      if (q.trim()) params.set("q", q.trim());
-      if (favoritesOnly) params.set("favoritesOnly", "true");
-      if (popularOnly) params.set("popularOnly", "true");
-      const res = await fetch(`/api/recipes?${params.toString()}`);
-      if (!res.ok) return;
-      const json = await res.json();
-      setRecipes(json.data ?? []);
-    } finally {
-      setLoading(false);
-    }
-  }, [q, favoritesOnly, popularOnly]);
+  const cookPreviewQuery = useRecipeCookPreviewQuery(
+    cookRecipe?.id ?? null,
+    cookServings,
+    cookOpen
+  );
+  const cookPreview = cookPreviewQuery.data ?? null;
+  const loadingCook = cookOpen && (cookPreviewQuery.isPending || cookPreviewQuery.isFetching);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const queryParam = params.get("q");
     if (queryParam) setQ(queryParam);
-    loadMeta();
-  }, [loadMeta]);
+  }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (units.length === 0) return;
+    setIngDrafts((prev) =>
+      prev.length === 0
+        ? [
+            {
+              id: crypto.randomUUID(),
+              displayName: "",
+              quantity: "100",
+              unitId: units[0].id,
+            },
+          ]
+        : prev
+    );
+  }, [units]);
+
+  useEffect(() => {
+    setDetailTarget((prev) => {
+      if (!prev) return null;
+      return recipes.find((recipe) => recipe.id === prev.id) ?? prev;
+    });
+  }, [recipes]);
+
+  useEffect(() => {
+    if (!cookOpen || !cookPreviewQuery.isError) return;
+    toast.error(getApiErrorMessage(cookPreviewQuery.error, "Không thể tải nguyên liệu sẽ trừ."));
+    setCookOpen(false);
+    setCookRecipe(null);
+  }, [cookOpen, cookPreviewQuery.isError, cookPreviewQuery.error]);
 
   function canManage(recipe: RecipeItem) {
     if (!currentUser) return false;
@@ -155,36 +180,30 @@ export default function RecipesPage() {
   }
 
   async function toggleFavorite(id: string) {
-    const res = await fetch(`/api/recipes/${id}/favorite`, { method: "POST" });
-    if (res.ok) {
-      await load();
-      if (detailTarget?.id === id) {
-        setDetailTarget((prev) => (prev ? { ...prev, isFavorite: !prev.isFavorite } : null));
-      }
-    } else {
-      toast.error("Không thể cập nhật yêu thích.");
+    try {
+      const result = await toggleFavoriteMutation.mutateAsync(id);
+      setDetailTarget((prev) =>
+        prev && prev.id === id ? { ...prev, isFavorite: result.isFavorite } : prev
+      );
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật yêu thích."));
     }
   }
 
   async function toggleApproval(recipe: RecipeItem) {
-    const res = await fetch(`/api/recipes/${recipe.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isApproved: !recipe.isApproved }),
-    });
-    const json = await res.json();
-    if (res.ok) {
+    const nextApproved = !recipe.isApproved;
+    try {
+      await updateRecipeMutation.mutateAsync({ id: recipe.id, isApproved: nextApproved });
       toast.success(
-        !recipe.isApproved
+        nextApproved
           ? `Đã duyệt công thức "${recipe.title}".`
           : `Đã chuyển "${recipe.title}" về trạng thái chờ duyệt.`
       );
-      if (detailTarget?.id === recipe.id) {
-        setDetailTarget((prev) => (prev ? { ...prev, isApproved: !recipe.isApproved } : null));
-      }
-      await load();
-    } else {
-      toast.error(json?.error?.message ?? "Không thể cập nhật trạng thái duyệt.");
+      setDetailTarget((prev) =>
+        prev && prev.id === recipe.id ? { ...prev, isApproved: nextApproved } : prev
+      );
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật trạng thái duyệt."));
     }
   }
 
@@ -195,57 +214,44 @@ export default function RecipesPage() {
       toast.error("Vui lòng nhập ít nhất 1 nguyên liệu hợp lệ.");
       return;
     }
-    setCreating(true);
     try {
-      const res = await fetch("/api/recipes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          description,
-          instructions,
-          prepMinutes: Number(prepMinutes),
-          servings: Number(servings),
-          cuisineTags: parseRecipeList(cuisineTagsInput).length
-            ? parseRecipeList(cuisineTagsInput)
-            : ["Việt Nam"],
-          allergenTags: parseRecipeList(allergenTagsInput),
-          ingredients: validIngs.map((i) => ({
-            displayName: i.displayName.trim(),
-            quantity: Number(i.quantity),
-            unitId: i.unitId,
-          })),
-        }),
+      await createRecipeMutation.mutateAsync({
+        title,
+        description,
+        instructions,
+        prepMinutes: Number(prepMinutes),
+        servings: Number(servings),
+        cuisineTags: parseRecipeList(cuisineTagsInput).length
+          ? parseRecipeList(cuisineTagsInput)
+          : ["Việt Nam"],
+        allergenTags: parseRecipeList(allergenTagsInput),
+        ingredients: validIngs.map((i) => ({
+          displayName: i.displayName.trim(),
+          quantity: Number(i.quantity),
+          unitId: i.unitId,
+        })),
       });
-      const json = await res.json();
-      if (res.ok) {
-        setCreateOpen(false);
-        setTitle("");
-        setDescription("");
-        setInstructions("");
-        setPrepMinutes("30");
-        setServings("2");
-        setCuisineTagsInput("Việt Nam");
-        setAllergenTagsInput("");
-        if (units.length > 0) {
-          setIngDrafts([
-            { id: crypto.randomUUID(), displayName: "", quantity: "100", unitId: units[0].id },
-          ]);
-        }
-        toast.success(
-          currentUser?.role === "admin" ? "Đã tạo và duyệt công thức mới." : "Đã gửi công thức mới",
-          currentUser?.role === "admin"
-            ? undefined
-            : "Đang chờ quản trị viên duyệt trước khi hiển thị chung."
-        );
-        await load();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể tạo công thức.");
+      setCreateOpen(false);
+      setTitle("");
+      setDescription("");
+      setInstructions("");
+      setPrepMinutes("30");
+      setServings("2");
+      setCuisineTagsInput("Việt Nam");
+      setAllergenTagsInput("");
+      if (units.length > 0) {
+        setIngDrafts([
+          { id: crypto.randomUUID(), displayName: "", quantity: "100", unitId: units[0].id },
+        ]);
       }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setCreating(false);
+      toast.success(
+        currentUser?.role === "admin" ? "Đã tạo và duyệt công thức mới." : "Đã gửi công thức mới",
+        currentUser?.role === "admin"
+          ? undefined
+          : "Đang chờ quản trị viên duyệt trước khi hiển thị chung."
+      );
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể tạo công thức."));
     }
   }
 
@@ -279,55 +285,42 @@ export default function RecipesPage() {
       toast.error("Vui lòng nhập ít nhất 1 nguyên liệu hợp lệ.");
       return;
     }
-    setSavingEdit(true);
     try {
-      const res = await fetch(`/api/recipes/${editTarget.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: editTitle,
-          description: editDesc,
-          instructions: editInstructions,
-          prepMinutes: Number(editPrep),
-          servings: Number(editServings),
-          cuisineTags: parseRecipeList(editCuisinesInput).length
-            ? parseRecipeList(editCuisinesInput)
-            : ["Việt Nam"],
-          allergenTags: parseRecipeList(editAllergensInput),
-          ingredients: validIngs.map((i) => ({
-            displayName: i.displayName.trim(),
-            quantity: Number(i.quantity),
-            unitId: i.unitId,
-          })),
-        }),
+      await updateRecipeMutation.mutateAsync({
+        id: editTarget.id,
+        title: editTitle,
+        description: editDesc,
+        instructions: editInstructions,
+        prepMinutes: Number(editPrep),
+        servings: Number(editServings),
+        cuisineTags: parseRecipeList(editCuisinesInput).length
+          ? parseRecipeList(editCuisinesInput)
+          : ["Việt Nam"],
+        allergenTags: parseRecipeList(editAllergensInput),
+        ingredients: validIngs.map((i) => ({
+          displayName: i.displayName.trim(),
+          quantity: Number(i.quantity),
+          unitId: i.unitId,
+        })),
       });
-      const json = await res.json();
-      if (res.ok) {
-        setEditTarget(null);
-        toast.success("Đã cập nhật công thức.");
-        await load();
-      } else {
-        toast.error(json?.error?.message ?? "Không thể cập nhật công thức.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setSavingEdit(false);
+      setEditTarget(null);
+      toast.success("Đã cập nhật công thức.");
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật công thức."));
     }
   }
 
   async function handleConfirmDelete() {
     if (!deleteTarget) return;
-    const res = await fetch(`/api/recipes/${deleteTarget.id}`, { method: "DELETE" });
-    const json = await res.json();
-    if (res.ok) {
-      if (detailTarget?.id === deleteTarget.id) setDetailTarget(null);
-      setDeleteTarget(null);
+    const deletedId = deleteTarget.id;
+    try {
+      await deleteRecipeMutation.mutateAsync(deletedId);
+      if (detailTarget?.id === deletedId) setDetailTarget(null);
       toast.success("Đã xóa công thức.");
-      await load();
-    } else {
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể xóa công thức."));
+    } finally {
       setDeleteTarget(null);
-      toast.error(json?.error?.message ?? "Không thể xóa công thức.");
     }
   }
 
@@ -341,147 +334,87 @@ export default function RecipesPage() {
   async function confirmSchedule(e: React.FormEvent) {
     e.preventDefault();
     if (!scheduleTarget) return;
-    setScheduling(true);
     try {
-      const planRes = await fetch(`/api/meal-plans?startDate=${scheduleDate}`);
-      if (!planRes.ok) {
-        toast.error("Không thể tải kế hoạch bữa ăn.");
-        return;
-      }
-      const planJson = await planRes.json();
-      const entryRes = await fetch(`/api/meal-plans/${planJson.data.id}/entries`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mealDate: scheduleDate,
-          mealSlot: scheduleSlot,
-          recipeId: scheduleTarget.id,
-          servings: Math.max(1, Number(scheduleServings) || 2),
-        }),
+      await scheduleRecipeMutation.mutateAsync({
+        mealDate: scheduleDate,
+        mealSlot: scheduleSlot,
+        recipeId: scheduleTarget.id,
+        servings: Math.max(1, Number(scheduleServings) || 2),
       });
-      if (entryRes.ok) {
-        toast.success(
-          "Đã thêm vào thực đơn!",
-          `"${scheduleTarget.title}" đã lên lịch ngày ${scheduleDate}.`,
-          { label: "Xem thực đơn →", onClick: () => router.push("/meal-plan" as Route) }
-        );
-        setScheduleTarget(null);
-      } else {
-        const errJson = await entryRes.json();
-        toast.error(errJson?.error?.message ?? "Không thể thêm vào thực đơn.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setScheduling(false);
+      toast.success(
+        "Đã thêm vào thực đơn!",
+        `"${scheduleTarget.title}" đã lên lịch ngày ${scheduleDate}.`,
+        { label: "Xem thực đơn →", onClick: () => router.push("/meal-plan" as Route) }
+      );
+      setScheduleTarget(null);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể thêm vào thực đơn."));
     }
   }
 
   async function confirmBuyMissing(targetListId: string | null) {
     if (!buyTarget) return;
-    setBuyingMissing(true);
     try {
-      const res = await fetch("/api/shopping-lists/add-missing", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetListId,
-          newListTitle: `Nguyên liệu thiếu: ${buyTarget.recipe.title}`,
-          periodType: "daily",
-          items: buyTarget.items.map((m) => ({
-            ingredientId: m.ingredientId,
-            itemName: m.displayName,
-            quantity: m.missingQty,
-            unitId: m.unitId,
-            unitCode: m.unitCode,
-          })),
-        }),
+      const result = await addMissingMutation.mutateAsync({
+        targetListId,
+        newListTitle: `Nguyên liệu thiếu: ${buyTarget.recipe.title}`,
+        periodType: "daily",
+        items: buyTarget.items.map((m) => ({
+          ingredientId: m.ingredientId,
+          itemName: m.displayName,
+          quantity: m.missingQty,
+          unitId: m.unitId,
+          unitCode: m.unitCode,
+        })),
       });
-      const json = await res.json();
-      if (res.ok) {
-        const listId = json.data?.list?.id as string | undefined;
-        const mergedCount = Number(json.data?.mergedCount ?? 0);
-        const addedCount = Number(json.data?.addedCount ?? json.data?.itemsAdded ?? 0);
-        toast.success(
-          json.data?.createdNew ? "Đã tạo danh sách mua sắm" : "Đã cập nhật danh sách mua sắm",
-          mergedCount > 0
-            ? `Thêm mới ${addedCount} món, cộng gộp ${mergedCount} món trùng.`
-            : `Đã thêm ${addedCount} nguyên liệu thiếu cho "${buyTarget.recipe.title}".`,
-          listId
-            ? {
-                label: "Mở danh sách →",
-                onClick: () => router.push(`/shopping?listId=${listId}` as Route),
-              }
-            : undefined
-        );
-        setBuyTarget(null);
-      } else {
-        toast.error(json?.error?.message ?? "Không thể thêm vào danh sách mua sắm.");
-      }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setBuyingMissing(false);
+      const listId = result.list?.id;
+      const mergedCount = Number(result.mergedCount ?? 0);
+      const addedCount = Number(result.addedCount ?? result.itemsAdded ?? 0);
+      toast.success(
+        result.createdNew ? "Đã tạo danh sách mua sắm" : "Đã cập nhật danh sách mua sắm",
+        mergedCount > 0
+          ? `Thêm mới ${addedCount} món, cộng gộp ${mergedCount} món trùng.`
+          : `Đã thêm ${addedCount} nguyên liệu thiếu cho "${buyTarget.recipe.title}".`,
+        listId
+          ? {
+              label: "Mở danh sách →",
+              onClick: () => router.push(`/shopping?listId=${listId}` as Route),
+            }
+          : undefined
+      );
+      setBuyTarget(null);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể thêm vào danh sách mua sắm."));
     }
   }
 
-  async function openCookNow(recipe: RecipeItem, sv: number) {
+  function openCookNow(recipe: RecipeItem, sv: number) {
     setCookServings(sv);
+    setCookRecipe(recipe);
     setCookOpen(true);
-    setLoadingCook(true);
-    setCookPreview(null);
-    try {
-      const res = await fetch(`/api/recipes/${recipe.id}/cook?servings=${sv}`);
-      if (!res.ok) {
-        toast.error("Không thể tải nguyên liệu sẽ trừ.");
-        setCookOpen(false);
-        return;
-      }
-      const json = await res.json();
-      setCookPreview({
-        entryId: json.data.recipeId,
-        recipeTitle: json.data.recipeTitle,
-        servings: json.data.servings,
-        deductions: json.data.deductions ?? [],
-        expiredWarnings: json.data.expiredWarnings ?? [],
-      });
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-      setCookOpen(false);
-    } finally {
-      setLoadingCook(false);
-    }
   }
 
   async function confirmCookNow() {
     if (!cookPreview) return;
-    setCooking(true);
     try {
-      const res = await fetch(`/api/recipes/${cookPreview.entryId}/cook`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ servings: cookServings }),
+      const result = await cookRecipeMutation.mutateAsync({
+        recipeId: cookPreview.entryId,
+        servings: cookServings,
       });
-      const json = await res.json();
-      if (res.ok) {
-        toast.success(
-          "Đã nấu & cập nhật tồn kho!",
-          `Đã tự động trừ ${json.data.deductedCount} lô nguyên liệu (FIFO, bỏ qua đồ hết hạn).`
+      toast.success(
+        "Đã nấu & cập nhật tồn kho!",
+        `Đã tự động trừ ${result.deductedCount} lô nguyên liệu (FIFO, bỏ qua đồ hết hạn).`
+      );
+      setCookOpen(false);
+      setCookRecipe(null);
+      router.refresh();
+      if (detailTarget?.id === cookPreview.entryId) {
+        setDetailTarget((prev) =>
+          prev ? { ...prev, cookCount: result.cookCount ?? prev.cookCount + 1 } : prev
         );
-        setCookOpen(false);
-        setCookPreview(null);
-        await load();
-        router.refresh();
-        if (detailTarget?.id === cookPreview.entryId) {
-          setDetailTarget((prev) => (prev ? { ...prev, cookCount: json.data.cookCount } : null));
-        }
-      } else {
-        toast.error(json?.error?.message ?? "Không thể cập nhật tồn kho.");
       }
-    } catch {
-      toast.error("Không thể kết nối máy chủ.");
-    } finally {
-      setCooking(false);
+    } catch (error) {
+      toast.error(getApiErrorMessage(error, "Không thể cập nhật tồn kho."));
     }
   }
 
@@ -610,16 +543,19 @@ export default function RecipesPage() {
         onOpenChange={(open) => !open && setBuyTarget(null)}
         recipeTitle={buyTarget?.recipe.title ?? ""}
         items={buyTarget?.items ?? []}
-        submitting={buyingMissing}
+        submitting={addMissingMutation.isPending}
         onConfirm={confirmBuyMissing}
       />
 
       <CookPreviewDialog
         open={cookOpen}
-        onOpenChange={setCookOpen}
+        onOpenChange={(open) => {
+          setCookOpen(open);
+          if (!open) setCookRecipe(null);
+        }}
         loading={loadingCook}
         preview={cookPreview}
-        cooking={cooking}
+        cooking={cookRecipeMutation.isPending}
         onConfirm={confirmCookNow}
       />
 
@@ -689,8 +625,8 @@ export default function RecipesPage() {
                 <Button type="button" variant="outline" onClick={() => setScheduleTarget(null)}>
                   Hủy
                 </Button>
-                <Button type="submit" disabled={scheduling}>
-                  {scheduling ? "Đang lưu..." : "Xác nhận thêm"}
+                <Button type="submit" disabled={scheduleRecipeMutation.isPending}>
+                  {scheduleRecipeMutation.isPending ? "Đang lưu..." : "Xác nhận thêm"}
                 </Button>
               </div>
             </form>
@@ -710,7 +646,7 @@ export default function RecipesPage() {
         }
         submitLabel="Lưu công thức"
         submittingLabel="Đang lưu..."
-        submitting={creating}
+        submitting={createRecipeMutation.isPending}
         onSubmit={handleCreate}
         name={title}
         setName={setTitle}
@@ -739,7 +675,7 @@ export default function RecipesPage() {
         description="Cập nhật thông tin và hướng dẫn chế biến cho món ăn."
         submitLabel="Lưu thay đổi"
         submittingLabel="Đang lưu..."
-        submitting={savingEdit}
+        submitting={updateRecipeMutation.isPending}
         onSubmit={handleSaveEdit}
         name={editTitle}
         setName={setEditTitle}
