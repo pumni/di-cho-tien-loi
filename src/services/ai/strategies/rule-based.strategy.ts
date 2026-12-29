@@ -53,10 +53,23 @@ export class RuleBasedFallbackStrategy implements IRecommendationStrategy {
         }
 
         const ratio = reqs.length > 0 ? matched / reqs.length : 0;
-        const score = ratio * 10 + (context.prioritizeExpiring ? expiringHits * 4 : 0);
+        let dietScore = 0;
+        const diet = (context.dietType ?? "balanced").toLowerCase();
+        const cuisineNorms = (r.cuisineTags ?? []).map((t) => normalizeText(t));
+        const hasMeatOrSeafood = reqs.some((req) => {
+          const n = normalizeText(req.displayName);
+          return /\b(thit|bo|heo|lon|ga|suon|tom|ca|muc|cua|hai san)\b/.test(n);
+        });
+        if (diet === "vegetarian") {
+          dietScore = cuisineNorms.includes("chay") ? 6 : hasMeatOrSeafood ? -100 : 0;
+        } else if (diet === "eat-clean") {
+          dietScore = cuisineNorms.includes("eat clean") ? 4 : 0;
+        }
+        const score = ratio * 10 + (context.prioritizeExpiring ? expiringHits * 4 : 0) + dietScore;
 
         return { recipe: r, reqs, score };
       })
+      .filter((item) => item.score > -50)
       .sort((a, b) => b.score - a.score)
       .slice(0, 4);
 

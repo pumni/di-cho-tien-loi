@@ -11,7 +11,7 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,12 +76,35 @@ interface VerifiedSuggestion {
 
 const CUISINE_PRESETS = ["Việt Nam", "Nhật Bản", "Hàn Quốc", "Châu Á", "Eat Clean"];
 
+const DIET_OPTIONS = [
+  { value: "balanced", label: "Cân bằng (Mặc định)" },
+  { value: "eat-clean", label: "Eat Clean" },
+  { value: "vegetarian", label: "Ăn chay" },
+  { value: "low-carb", label: "Ít tinh bột (Low-carb)" },
+  { value: "high-protein", label: "Giàu đạm" },
+];
+
 export default function AiSuggestPage() {
   const [servings, setServings] = useState("3");
   const [maxPrepMinutes, setMaxPrepMinutes] = useState("40");
   const [cuisinePreference, setCuisinePreference] = useState("Việt Nam");
+  const [dietType, setDietType] = useState("balanced");
+  const [savedAllergies, setSavedAllergies] = useState<string[]>([]);
   const [extraAllergies, setExtraAllergies] = useState("");
   const [prioritizeExpiring, setPrioritizeExpiring] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/profile/preferences")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j?.data) return;
+        if (j.data.defaultServings) setServings(String(j.data.defaultServings));
+        if (j.data.favoriteCuisines?.[0]) setCuisinePreference(j.data.favoriteCuisines[0]);
+        if (j.data.dietType) setDietType(j.data.dietType);
+        if (Array.isArray(j.data.allergies)) setSavedAllergies(j.data.allergies);
+      })
+      .catch(() => {});
+  }, []);
 
   const [loading, setLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
@@ -201,6 +224,7 @@ export default function AiSuggestPage() {
           servings: Number(servings),
           maxPrepMinutes: Number(maxPrepMinutes),
           cuisinePreference,
+          dietType,
           prioritizeExpiring,
           extraAllergies: extraAllergies
             .split(",")
@@ -302,7 +326,11 @@ export default function AiSuggestPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>Tùy chỉnh ràng buộc bữa ăn</CardTitle>
-              <CardDescription>Dị ứng lưu trong Cài đặt luôn được áp dụng tự động.</CardDescription>
+              <CardDescription>
+                {savedAllergies.length > 0
+                  ? `Đang áp dụng dị ứng từ Cài đặt: ${savedAllergies.join(", ")}.`
+                  : "Dị ứng lưu trong Cài đặt luôn được áp dụng tự động."}
+              </CardDescription>
             </div>
             {source && (
               <Badge
@@ -321,7 +349,7 @@ export default function AiSuggestPage() {
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
             <div className="space-y-1.5">
               <Label htmlFor="ai-servings">Khẩu phần (người)</Label>
               <Input
@@ -351,6 +379,35 @@ export default function AiSuggestPage() {
                 value={cuisinePreference}
                 onChange={(e) => setCuisinePreference(e.target.value)}
               />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="ai-diet">Chế độ dinh dưỡng</Label>
+              <Select
+                value={dietType}
+                items={[
+                  ...(!DIET_OPTIONS.some((o) => o.value === dietType)
+                    ? [{ value: dietType, label: dietType }]
+                    : []),
+                  ...DIET_OPTIONS,
+                ]}
+                onValueChange={(val) => {
+                  if (val) setDietType(val);
+                }}
+              >
+                <SelectTrigger id="ai-diet">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {!DIET_OPTIONS.some((o) => o.value === dietType) && (
+                    <SelectItem value={dietType}>{dietType}</SelectItem>
+                  )}
+                  {DIET_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="ai-allergies">Dị ứng thêm (phẩy để tách)</Label>

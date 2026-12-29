@@ -37,6 +37,7 @@ export interface RecommendationContext {
   servings: number;
   maxPrepMinutes: number;
   cuisinePreference: string;
+  dietType?: string;
   prioritizeExpiring: boolean;
   allergies: string[];
 }

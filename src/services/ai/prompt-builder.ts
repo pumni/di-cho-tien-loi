@@ -1,5 +1,13 @@
 import type { RecommendationContext } from "./types";
 
+const DIET_LABELS: Record<string, string> = {
+  balanced: "Cân bằng dinh dưỡng gia đình",
+  "eat-clean": "Eat Clean (lành mạnh, ít dầu mỡ, ưu tiên rau xanh và đạm nạc)",
+  vegetarian: "Ăn chay (tuyệt đối không dùng thịt, cá, hải sản)",
+  "low-carb": "Ít tinh bột (Low-carb, hạn chế cơm, bún, mì, đường)",
+  "high-protein": "Giàu đạm (ưu tiên thịt nạc, trứng, đậu hũ, cá)",
+};
+
 export function buildRecommendationPrompt(context: RecommendationContext): string {
   const inventoryLines = context.fridgeItems
     .map((item) => {
@@ -11,6 +19,9 @@ export function buildRecommendationPrompt(context: RecommendationContext): strin
     .join("\n");
 
   const allergyText = context.allergies.length > 0 ? context.allergies.join(", ") : "Không có";
+  const dietText = context.dietType
+    ? (DIET_LABELS[context.dietType] ?? context.dietType)
+    : DIET_LABELS.balanced;
 
   return `Bạn là trợ lý ẩm thực gia đình Việt Nam. Hãy đề xuất tối đa 4 món ăn thực tế, dễ nấu dựa trên thực phẩm hiện có trong tủ lạnh dưới đây.
 
@@ -19,6 +30,7 @@ ${inventoryLines || "(Tủ lạnh đang trống)"}
 
 RÀNG BUỘC BẮT BUỘC:
 - Khẩu vị / phong cách ưu tiên: ${context.cuisinePreference}
+- Chế độ ăn / dinh dưỡng: ${dietText}
 - Số khẩu phần: ${context.servings}
 - Thời gian nấu tối đa: ${context.maxPrepMinutes} phút
 - Dị ứng tuyệt đối TRÁNH (không dùng dưới bất kỳ dạng nào): ${allergyText}

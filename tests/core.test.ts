@@ -12,6 +12,7 @@ import { UnitConverter } from "@/lib/units";
 import { daysUntil, normalizeText } from "@/lib/utils";
 import { MealRecommendationFacade } from "@/services/ai/facade";
 import { RecommendationPostProcessor } from "@/services/ai/post-processor";
+import { buildRecommendationPrompt } from "@/services/ai/prompt-builder";
 import type {
   FridgeContextItem,
   IRecommendationStrategy,
@@ -389,5 +390,40 @@ describe("MealRecommendationFacade fallback behavior", () => {
     expect(result.notice).toContain("tạm thời không khả dụng");
     expect(result.suggestions.length).toBe(1);
     expect(result.suggestions[0].usesExpiringItems).toContain("Cà chua");
+  });
+
+  test("includes dietType in prompt and context hash", () => {
+    const baseContext: RecommendationContext = {
+      householdId: "00000000-0000-0000-0000-000000000001",
+      fridgeItems: [
+        {
+          id: "f1",
+          itemName: "Đậu hũ",
+          normalizedName: "dau hu",
+          quantity: 2,
+          unitCode: "hop",
+          expiryDate: "2026-12-30",
+          daysLeft: 1,
+          isExpiringSoon: true,
+        },
+      ],
+      servings: 2,
+      maxPrepMinutes: 30,
+      cuisinePreference: "Việt Nam",
+      dietType: "vegetarian",
+      prioritizeExpiring: true,
+      allergies: [],
+    };
+
+    const prompt = buildRecommendationPrompt(baseContext);
+    expect(prompt).toContain("Chế độ ăn / dinh dưỡng");
+    expect(prompt).toContain("Ăn chay");
+
+    const facade = new MealRecommendationFacade(undefined, undefined, undefined, {
+      disablePersistence: true,
+    });
+    const vegHash = facade.buildContextHash(baseContext);
+    const balancedHash = facade.buildContextHash({ ...baseContext, dietType: "balanced" });
+    expect(vegHash).not.toBe(balancedHash);
   });
 });

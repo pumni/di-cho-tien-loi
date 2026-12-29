@@ -1,7 +1,7 @@
 import { desc, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { favoriteRecipes, recipeIngredients, recipes, units } from "@/db/schema";
+import { favoriteRecipes, recipeIngredients, recipes, units, users } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
 import { normalizeText } from "@/lib/utils";
@@ -37,10 +37,47 @@ export async function GET(req: Request) {
 
     const recipesQuery =
       auth.role === "admin"
-        ? db.select().from(recipes).orderBy(desc(recipes.cookCount))
-        : db
-            .select()
+        ? db
+            .select({
+              id: recipes.id,
+              title: recipes.title,
+              description: recipes.description,
+              instructions: recipes.instructions,
+              prepMinutes: recipes.prepMinutes,
+              servings: recipes.servings,
+              cuisineTags: recipes.cuisineTags,
+              allergenTags: recipes.allergenTags,
+              isSystem: recipes.isSystem,
+              isApproved: recipes.isApproved,
+              createdBy: recipes.createdBy,
+              creatorName: users.fullName,
+              creatorEmail: users.email,
+              cookCount: recipes.cookCount,
+              createdAt: recipes.createdAt,
+            })
             .from(recipes)
+            .leftJoin(users, eq(recipes.createdBy, users.id))
+            .orderBy(desc(recipes.cookCount))
+        : db
+            .select({
+              id: recipes.id,
+              title: recipes.title,
+              description: recipes.description,
+              instructions: recipes.instructions,
+              prepMinutes: recipes.prepMinutes,
+              servings: recipes.servings,
+              cuisineTags: recipes.cuisineTags,
+              allergenTags: recipes.allergenTags,
+              isSystem: recipes.isSystem,
+              isApproved: recipes.isApproved,
+              createdBy: recipes.createdBy,
+              creatorName: users.fullName,
+              creatorEmail: users.email,
+              cookCount: recipes.cookCount,
+              createdAt: recipes.createdAt,
+            })
+            .from(recipes)
+            .leftJoin(users, eq(recipes.createdBy, users.id))
             .where(or(eq(recipes.isApproved, true), eq(recipes.createdBy, auth.userId)))
             .orderBy(desc(recipes.cookCount));
 

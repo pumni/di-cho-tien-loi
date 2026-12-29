@@ -32,6 +32,7 @@ export class MealRecommendationFacade {
       servings: context.servings,
       maxPrepMinutes: context.maxPrepMinutes,
       cuisinePreference: context.cuisinePreference,
+      dietType: context.dietType ?? "balanced",
       prioritizeExpiring: context.prioritizeExpiring,
       allergies: [...context.allergies].sort(),
     };

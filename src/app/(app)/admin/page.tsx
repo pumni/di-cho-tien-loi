@@ -1,21 +1,26 @@
 "use client";
 
 import {
+  AlertTriangle,
   BookOpen,
   Carrot,
   CheckCircle2,
+  ChefHat,
+  Clock,
+  Eye,
   FolderOpen,
   Pencil,
   Plus,
   Refrigerator,
   Ruler,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
   UserPlus,
   Users,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -49,10 +54,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetBody,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { cn, formatQuantity } from "@/lib/utils";
 
 interface Metrics {
   totalUsers: number;
@@ -99,13 +113,28 @@ interface UnitConversionItem {
   toCode: string;
   factor: number;
 }
+interface AdminRecipeIngredient {
+  displayName: string;
+  quantity: string;
+  unitLabel: string;
+}
 interface AdminRecipe {
   id: string;
   title: string;
   description: string;
+  instructions: string;
   prepMinutes: number;
+  servings: number;
+  cookCount: number;
+  cuisineTags?: string[];
+  allergenTags?: string[];
   isApproved: boolean;
   isSystem: boolean;
+  createdBy?: string | null;
+  creatorName?: string | null;
+  creatorEmail?: string | null;
+  createdAt?: string;
+  ingredients?: AdminRecipeIngredient[];
 }
 interface AdminIngredient {
   id: string;
@@ -133,7 +162,15 @@ export default function AdminPage() {
   const [conversions, setConversions] = useState<UnitConversionItem[]>([]);
   const [recipes, setRecipes] = useState<AdminRecipe[]>([]);
   const [ingredientsList, setIngredientsList] = useState<AdminIngredient[]>([]);
+  const [activeTab, setActiveTab] = useState("users");
   const [ingSearch, setIngSearch] = useState("");
+  const [ingStatusFilter, setIngStatusFilter] = useState<"all" | "pending" | "verified">("all");
+  const [recipeSearch, setRecipeSearch] = useState("");
+  const [recipeStatusFilter, setRecipeStatusFilter] = useState<"all" | "pending" | "approved">(
+    "all"
+  );
+  const [reviewIngredient, setReviewIngredient] = useState<AdminIngredient | null>(null);
+  const [reviewRecipe, setReviewRecipe] = useState<AdminRecipe | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -555,11 +592,15 @@ export default function AdminPage() {
     });
     const json = await res.json();
     if (res.ok) {
+      const nextApproved = !recipe.isApproved;
       toast.success(
-        !recipe.isApproved
+        nextApproved
           ? `Đã duyệt công thức "${recipe.title}".`
           : `Đã gỡ duyệt công thức "${recipe.title}".`
       );
+      if (reviewRecipe?.id === recipe.id) {
+        setReviewRecipe({ ...reviewRecipe, isApproved: nextApproved });
+      }
       await load();
     } else {
       toast.error(json?.error?.message ?? "Không thể cập nhật trạng thái duyệt.");
@@ -573,6 +614,7 @@ export default function AdminPage() {
     });
     const json = await res.json();
     if (res.ok) {
+      if (reviewRecipe?.id === deleteRecipeTarget.id) setReviewRecipe(null);
       setDeleteRecipeTarget(null);
       toast.success(`Đã xóa công thức "${deleteRecipeTarget.title}".`);
       await load();
@@ -642,6 +684,23 @@ export default function AdminPage() {
       });
       const json = await res.json();
       if (res.ok) {
+        if (reviewIngredient?.id === editIngTarget.id) {
+          const catObj = categories.find((c) => c.id === editIngCatId);
+          const unitObj = units.find((u) => u.id === editIngUnitId);
+          setReviewIngredient({
+            ...reviewIngredient,
+            name: editIngName.trim(),
+            normalizedName: json.data?.normalizedName ?? reviewIngredient.normalizedName,
+            categoryId: editIngCatId,
+            categoryName: catObj?.name ?? reviewIngredient.categoryName,
+            defaultUnitId: editIngUnitId,
+            defaultUnitLabel: unitObj?.label ?? reviewIngredient.defaultUnitLabel,
+            aliases: editIngAliases
+              .split(",")
+              .map((a) => a.trim())
+              .filter(Boolean),
+          });
+        }
         setEditIngTarget(null);
         toast.success("Đã cập nhật nguyên liệu chuẩn.");
         await load();
@@ -660,9 +719,11 @@ export default function AdminPage() {
       body: JSON.stringify({ isVerified: !ing.isVerified }),
     });
     if (res.ok) {
-      toast.success(
-        !ing.isVerified ? `Đã xác minh "${ing.name}".` : `Đã gỡ xác minh "${ing.name}".`
-      );
+      const nextVerified = !ing.isVerified;
+      toast.success(nextVerified ? `Đã xác minh "${ing.name}".` : `Đã gỡ xác minh "${ing.name}".`);
+      if (reviewIngredient?.id === ing.id) {
+        setReviewIngredient({ ...reviewIngredient, isVerified: nextVerified });
+      }
       await load();
     } else {
       toast.error("Không thể cập nhật trạng thái xác minh.");
@@ -676,6 +737,7 @@ export default function AdminPage() {
     });
     const json = await res.json();
     if (res.ok) {
+      if (reviewIngredient?.id === deleteIngTarget.id) setReviewIngredient(null);
       setDeleteIngTarget(null);
       toast.success(`Đã xóa nguyên liệu "${deleteIngTarget.name}".`);
       await load();
@@ -685,11 +747,55 @@ export default function AdminPage() {
     }
   }
 
+  const pendingRecipesCount = useMemo(() => recipes.filter((r) => !r.isApproved).length, [recipes]);
+  const pendingIngredientsCount = useMemo(
+    () => ingredientsList.filter((i) => !i.isVerified).length,
+    [ingredientsList]
+  );
+
+  // Pending/unverified items always sorted to the top for fast moderation
+  const visibleIngredients = useMemo(() => {
+    const kw = ingSearch.trim().toLowerCase();
+    return [...ingredientsList]
+      .filter((ing) => {
+        if (ingStatusFilter === "pending" && ing.isVerified) return false;
+        if (ingStatusFilter === "verified" && !ing.isVerified) return false;
+        if (!kw) return true;
+        return (
+          ing.name.toLowerCase().includes(kw) ||
+          ing.categoryName.toLowerCase().includes(kw) ||
+          ing.aliases.some((a) => a.toLowerCase().includes(kw))
+        );
+      })
+      .sort((a, b) => {
+        if (a.isVerified !== b.isVerified) return a.isVerified ? 1 : -1;
+        return a.name.localeCompare(b.name, "vi");
+      });
+  }, [ingredientsList, ingSearch, ingStatusFilter]);
+
+  const visibleRecipes = useMemo(() => {
+    const kw = recipeSearch.trim().toLowerCase();
+    return [...recipes]
+      .filter((r) => {
+        if (recipeStatusFilter === "pending" && r.isApproved) return false;
+        if (recipeStatusFilter === "approved" && !r.isApproved) return false;
+        if (!kw) return true;
+        return (
+          r.title.toLowerCase().includes(kw) ||
+          r.description.toLowerCase().includes(kw) ||
+          (r.creatorName ?? "").toLowerCase().includes(kw) ||
+          (r.ingredients ?? []).some((i) => i.displayName.toLowerCase().includes(kw))
+        );
+      })
+      .sort((a, b) => {
+        if (a.isApproved !== b.isApproved) return a.isApproved ? 1 : -1;
+        return a.title.localeCompare(b.title, "vi");
+      });
+  }, [recipes, recipeSearch, recipeStatusFilter]);
+
   if (error) {
     return <Alert variant="danger">{error}</Alert>;
   }
-
-  const pendingRecipesCount = recipes.filter((r) => !r.isApproved).length;
 
   return (
     <div className="space-y-6">
@@ -831,7 +937,57 @@ export default function AdminPage() {
         </Card>
       )}
 
-      <Tabs defaultValue="users">
+      {(pendingRecipesCount > 0 || pendingIngredientsCount > 0) && (
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-warning/30 bg-warning-subtle/60 px-4 py-3 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" />
+            <div className="text-sm">
+              <p className="font-semibold text-foreground">Hàng đợi cần kiểm duyệt</p>
+              <p className="text-xs text-muted-foreground">
+                {[
+                  pendingRecipesCount > 0 ? `${pendingRecipesCount} công thức chờ duyệt` : null,
+                  pendingIngredientsCount > 0
+                    ? `${pendingIngredientsCount} nguyên liệu chờ xác minh`
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+                . Bấm nút bên cạnh để mở nhanh và xem chi tiết trước khi xác nhận.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {pendingIngredientsCount > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setActiveTab("ingredients");
+                  setIngStatusFilter("pending");
+                }}
+              >
+                <Carrot className="size-3.5" />
+                Xem {pendingIngredientsCount} nguyên liệu
+              </Button>
+            )}
+            {pendingRecipesCount > 0 && (
+              <Button
+                size="sm"
+                variant="default"
+                onClick={() => {
+                  setActiveTab("recipes");
+                  setRecipeStatusFilter("pending");
+                }}
+              >
+                <BookOpen className="size-3.5" />
+                Duyệt {pendingRecipesCount} công thức
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="users">
             <Users className="size-4" />
@@ -848,6 +1004,11 @@ export default function AdminPage() {
           <TabsTrigger value="ingredients">
             <Carrot className="size-4" />
             Nguyên liệu
+            {pendingIngredientsCount > 0 && (
+              <Badge variant="warning" className="ml-1 px-1.5 py-0 text-[10px] tabular-nums">
+                {pendingIngredientsCount}
+              </Badge>
+            )}
           </TabsTrigger>
           <TabsTrigger value="recipes">
             <BookOpen className="size-4" />
@@ -1348,52 +1509,122 @@ export default function AdminPage() {
                 </Button>
               </form>
 
-              <div className="relative">
-                <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  className="pl-9"
-                  aria-label="Tìm nguyên liệu chuẩn"
-                  placeholder="Lọc nguyên liệu theo tên hoặc danh mục..."
-                  value={ingSearch}
-                  onChange={(e) => setIngSearch(e.target.value)}
-                />
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1">
+                  <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="pl-9"
+                    aria-label="Tìm nguyên liệu chuẩn"
+                    placeholder="Lọc nguyên liệu theo tên, danh mục hoặc alias..."
+                    value={ingSearch}
+                    onChange={(e) => setIngSearch(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { key: "all", label: `Tất cả (${ingredientsList.length})` },
+                      { key: "pending", label: `Chờ xác minh (${pendingIngredientsCount})` },
+                      {
+                        key: "verified",
+                        label: `Đã xác minh (${ingredientsList.length - pendingIngredientsCount})`,
+                      },
+                    ] as const
+                  ).map((chip) => (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      onClick={() => setIngStatusFilter(chip.key)}
+                      className={cn(
+                        "cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors",
+                        ingStatusFilter === chip.key
+                          ? chip.key === "pending"
+                            ? "border-warning/35 bg-warning-subtle text-warning"
+                            : "border-primary/25 bg-secondary text-secondary-foreground"
+                          : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
+                      )}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
-                {ingredientsList
-                  .filter((ing) => {
-                    const kw = ingSearch.trim().toLowerCase();
-                    if (!kw) return true;
-                    return (
-                      ing.name.toLowerCase().includes(kw) ||
-                      ing.categoryName.toLowerCase().includes(kw) ||
-                      ing.aliases.some((a) => a.toLowerCase().includes(kw))
-                    );
-                  })
-                  .map((ing) => (
+              {visibleIngredients.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={ShieldCheck}
+                  title={
+                    ingStatusFilter === "pending"
+                      ? "Không còn nguyên liệu chờ xác minh"
+                      : "Không tìm thấy nguyên liệu phù hợp"
+                  }
+                  description={
+                    ingStatusFilter === "pending"
+                      ? "Tất cả nguyên liệu chuẩn trong danh mục đều đã được xác minh."
+                      : "Thử xóa bộ lọc hoặc tìm bằng từ khóa khác."
+                  }
+                />
+              ) : (
+                <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
+                  {visibleIngredients.map((ing) => (
                     <li
                       key={ing.id}
-                      className="flex flex-col gap-2 bg-card px-4 py-3 hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between"
+                      className={cn(
+                        "flex flex-col gap-2 px-4 py-3 transition-colors sm:flex-row sm:items-center sm:justify-between",
+                        ing.isVerified
+                          ? "bg-card hover:bg-surface-sunken/35"
+                          : "bg-warning-subtle/35 hover:bg-warning-subtle/55"
+                      )}
                     >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-foreground">{ing.name}</p>
-                          <Badge variant={ing.isVerified ? "success" : "warning"}>
-                            {ing.isVerified ? "Đã xác minh" : "Chưa xác minh"}
-                          </Badge>
+                      <button
+                        type="button"
+                        onClick={() => setReviewIngredient(ing)}
+                        className="group flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left outline-none"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "mt-1.5 size-2 shrink-0 rounded-full",
+                            ing.isVerified ? "bg-success/60" : "bg-warning"
+                          )}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-foreground group-hover:text-primary group-hover:underline">
+                              {ing.name}
+                            </p>
+                            <Badge variant={ing.isVerified ? "success" : "warning"}>
+                              {ing.isVerified ? "Đã xác minh" : "Chờ xác minh"}
+                            </Badge>
+                          </div>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {ing.categoryName} · Đơn vị chuẩn: {ing.defaultUnitLabel}
+                            {ing.aliases.length > 0 ? ` · ${ing.aliases.length} alias` : ""}
+                            <span className="ml-2 hidden text-[11px] text-primary/80 sm:inline">
+                              · Bấm để xem chi tiết
+                            </span>
+                          </p>
                         </div>
-                        <p className="text-xs text-muted-foreground">
-                          {ing.categoryName} · Đơn vị chuẩn: {ing.defaultUnitLabel}
-                          {ing.aliases.length > 0 ? ` · Alias: ${ing.aliases.join(", ")}` : ""}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5 pl-4 sm:pl-0">
                         <Button
                           size="sm"
-                          variant="outline"
-                          onClick={() => toggleIngredientVerified(ing)}
+                          variant={ing.isVerified ? "outline" : "default"}
+                          onClick={() =>
+                            ing.isVerified
+                              ? toggleIngredientVerified(ing)
+                              : setReviewIngredient(ing)
+                          }
                         >
-                          {ing.isVerified ? "Bỏ xác minh" : "Xác minh"}
+                          {ing.isVerified ? (
+                            "Bỏ xác minh"
+                          ) : (
+                            <>
+                              <Eye className="size-3.5" />
+                              Xem & xác minh
+                            </>
+                          )}
                         </Button>
                         <Button
                           size="icon-sm"
@@ -1415,7 +1646,8 @@ export default function AdminPage() {
                       </div>
                     </li>
                   ))}
-              </ul>
+                </ul>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
@@ -1424,42 +1656,146 @@ export default function AdminPage() {
         <TabsContent value="recipes" className="mt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Kiểm duyệt công thức nấu ăn</CardTitle>
+              <CardTitle>Kiểm duyệt công thức nấu ăn ({recipes.length})</CardTitle>
               <CardDescription>
-                Duyệt hoặc gỡ duyệt các công thức do người dùng đóng góp (và từ gợi ý AI).
+                Các công thức chờ duyệt luôn được xếp lên đầu. Bấm vào từng món để đọc đầy đủ nguyên
+                liệu, nhãn dị ứng và cách làm trước khi duyệt.
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              {recipes.length === 0 ? (
+            <CardContent className="space-y-4">
+              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="relative flex-1">
+                  <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    className="pl-9"
+                    aria-label="Tìm công thức cần duyệt"
+                    placeholder="Tìm theo tên món, người tạo hoặc nguyên liệu..."
+                    value={recipeSearch}
+                    onChange={(e) => setRecipeSearch(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(
+                    [
+                      { key: "all", label: `Tất cả (${recipes.length})` },
+                      { key: "pending", label: `Chờ duyệt (${pendingRecipesCount})` },
+                      {
+                        key: "approved",
+                        label: `Đã duyệt (${recipes.length - pendingRecipesCount})`,
+                      },
+                    ] as const
+                  ).map((chip) => (
+                    <button
+                      key={chip.key}
+                      type="button"
+                      onClick={() => setRecipeStatusFilter(chip.key)}
+                      className={cn(
+                        "cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium whitespace-nowrap tabular-nums transition-colors",
+                        recipeStatusFilter === chip.key
+                          ? chip.key === "pending"
+                            ? "border-warning/35 bg-warning-subtle text-warning"
+                            : "border-primary/25 bg-secondary text-secondary-foreground"
+                          : "border-transparent bg-transparent text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
+                      )}
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {visibleRecipes.length === 0 ? (
                 <EmptyState
                   compact
-                  icon={BookOpen}
-                  title="Chưa có công thức nào"
-                  description="Các công thức hệ thống và đóng góp sẽ xuất hiện tại đây."
+                  icon={ShieldCheck}
+                  title={
+                    recipeStatusFilter === "pending"
+                      ? "Không còn công thức chờ duyệt"
+                      : "Không tìm thấy công thức phù hợp"
+                  }
+                  description={
+                    recipeStatusFilter === "pending"
+                      ? "Tất cả công thức đã được kiểm duyệt đầy đủ."
+                      : "Thử xóa từ khóa hoặc đổi bộ lọc trạng thái."
+                  }
                 />
               ) : (
                 <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle">
-                  {recipes.map((r) => (
+                  {visibleRecipes.map((r) => (
                     <li
                       key={r.id}
-                      className="flex flex-col gap-2 bg-card px-4 py-3 hover:bg-surface-sunken/35 sm:flex-row sm:items-center sm:justify-between"
+                      className={cn(
+                        "flex flex-col gap-2 px-4 py-3 transition-colors sm:flex-row sm:items-center sm:justify-between",
+                        r.isApproved
+                          ? "bg-card hover:bg-surface-sunken/35"
+                          : "bg-warning-subtle/35 hover:bg-warning-subtle/55"
+                      )}
                     >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="text-sm font-semibold text-foreground">{r.title}</p>
-                          <Badge variant={r.isApproved ? "success" : "warning"}>
-                            {r.isApproved ? "Đã duyệt" : "Chờ duyệt"}
-                          </Badge>
-                          {r.isSystem && <Badge variant="muted">Hệ thống</Badge>}
+                      <button
+                        type="button"
+                        onClick={() => setReviewRecipe(r)}
+                        className="group flex min-w-0 flex-1 cursor-pointer items-start gap-2.5 text-left outline-none"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={cn(
+                            "mt-1.5 size-2 shrink-0 rounded-full",
+                            r.isApproved ? "bg-success/60" : "bg-warning"
+                          )}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm font-semibold text-foreground group-hover:text-primary group-hover:underline">
+                              {r.title}
+                            </p>
+                            <Badge variant={r.isApproved ? "success" : "warning"}>
+                              {r.isApproved ? "Đã duyệt" : "Chờ duyệt"}
+                            </Badge>
+                            {r.isSystem ? (
+                              <Badge variant="muted">Hệ thống</Badge>
+                            ) : r.creatorName ? (
+                              <Badge variant="default">Đóng góp: {r.creatorName}</Badge>
+                            ) : null}
+                            {(r.allergenTags?.length ?? 0) > 0 && (
+                              <Badge variant="danger" className="text-[10px]">
+                                {r.allergenTags?.length} dị ứng
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-muted-foreground">
+                            {r.description} · {r.prepMinutes} phút · {r.servings} khẩu phần ·{" "}
+                            {r.ingredients?.length ?? 0} nguyên liệu
+                          </p>
                         </div>
-                        <p className="line-clamp-1 text-xs text-muted-foreground">
-                          {r.description} · {r.prepMinutes} phút
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2">
-                        <Button size="sm" variant="outline" onClick={() => toggleRecipeApproval(r)}>
-                          <CheckCircle2 className="size-4" />
-                          {r.isApproved ? "Gỡ duyệt" : "Duyệt"}
+                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5 pl-4 sm:pl-0">
+                        <Button
+                          size="sm"
+                          variant={r.isApproved ? "outline" : "default"}
+                          onClick={() =>
+                            r.isApproved ? toggleRecipeApproval(r) : setReviewRecipe(r)
+                          }
+                        >
+                          {r.isApproved ? (
+                            <>
+                              <CheckCircle2 className="size-4" />
+                              Gỡ duyệt
+                            </>
+                          ) : (
+                            <>
+                              <Eye className="size-4" />
+                              Xem & duyệt
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`Sửa chi tiết ${r.title}`}
+                          title="Xem chi tiết công thức"
+                          onClick={() => setReviewRecipe(r)}
+                        >
+                          <ChefHat className="size-4 text-muted-foreground" />
                         </Button>
                         <Button
                           size="icon-sm"
@@ -1873,6 +2209,244 @@ export default function AdminPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Sheet: Xem & xác minh nguyên liệu chuẩn */}
+      <Sheet
+        open={reviewIngredient !== null}
+        onOpenChange={(open) => !open && setReviewIngredient(null)}
+      >
+        <SheetContent side="right" className="max-w-lg">
+          {reviewIngredient && (
+            <>
+              <SheetHeader className="border-b border-border-subtle pr-12">
+                <div className="flex flex-wrap items-center gap-2 pb-1">
+                  <Badge variant={reviewIngredient.isVerified ? "success" : "warning"}>
+                    {reviewIngredient.isVerified ? "Đã xác minh" : "Chờ xác minh"}
+                  </Badge>
+                  <Badge variant="muted">{reviewIngredient.categoryName}</Badge>
+                </div>
+                <SheetTitle className="text-xl">{reviewIngredient.name}</SheetTitle>
+                <SheetDescription>
+                  Kiểm tra danh mục, đơn vị mặc định và tên gọi khác (alias) trước khi xác minh.
+                </SheetDescription>
+              </SheetHeader>
+
+              <SheetBody className="space-y-5 py-5">
+                <dl className="grid grid-cols-2 gap-3 rounded-2xl border border-border-subtle bg-surface-sunken/50 p-4 text-sm">
+                  <div>
+                    <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Tên chuẩn hóa (khớp AI)
+                    </dt>
+                    <dd className="mt-1 font-mono text-xs font-semibold text-foreground">
+                      {reviewIngredient.normalizedName}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Đơn vị mặc định
+                    </dt>
+                    <dd className="mt-1 font-semibold text-foreground">
+                      {reviewIngredient.defaultUnitLabel}
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                      Danh mục phân loại
+                    </dt>
+                    <dd className="mt-1 font-semibold text-foreground">
+                      {reviewIngredient.categoryName}
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="space-y-2">
+                  <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                    Tên gọi khác / Alias ({reviewIngredient.aliases.length})
+                  </h4>
+                  {reviewIngredient.aliases.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      Chưa có tên gọi khác. Bạn có thể bấm Chỉnh sửa để bổ sung alias giúp AI và bộ
+                      lọc khớp chính xác hơn.
+                    </p>
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {reviewIngredient.aliases.map((alias) => (
+                        <Badge key={alias} variant="default">
+                          {alias}
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <Alert variant={reviewIngredient.isVerified ? "success" : "warning"}>
+                  <ShieldCheck className="size-4 shrink-0" />
+                  <span className="text-xs">
+                    {reviewIngredient.isVerified
+                      ? "Nguyên liệu đã xác minh đang được dùng để tự động phân loại danh sách mua sắm và đối chiếu tồn kho."
+                      : "Kiểm tra kỹ tránh trùng lặp với nguyên liệu đã có và đảm bảo đúng danh mục trước khi bấm Xác minh."}
+                  </span>
+                </Alert>
+
+                <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+                  <Button
+                    className="flex-1"
+                    variant={reviewIngredient.isVerified ? "outline" : "default"}
+                    onClick={() => toggleIngredientVerified(reviewIngredient)}
+                  >
+                    <CheckCircle2 className="size-4" />
+                    {reviewIngredient.isVerified ? "Bỏ xác minh" : "Xác minh nguyên liệu"}
+                  </Button>
+                  <Button variant="outline" onClick={() => openEditIngredient(reviewIngredient)}>
+                    <Pencil className="size-4" />
+                    Sửa
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="border-destructive/25 text-destructive hover:bg-destructive-subtle"
+                    onClick={() => setDeleteIngTarget(reviewIngredient)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
+              </SheetBody>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* Sheet: Xem & kiểm duyệt công thức nấu ăn */}
+      <Sheet open={reviewRecipe !== null} onOpenChange={(open) => !open && setReviewRecipe(null)}>
+        <SheetContent side="right" className="max-w-lg">
+          {reviewRecipe && (
+            <>
+              <SheetHeader className="border-b border-border-subtle pr-12">
+                <div className="flex flex-wrap items-center gap-2 pb-1">
+                  <Badge variant={reviewRecipe.isApproved ? "success" : "warning"}>
+                    {reviewRecipe.isApproved ? "Đã duyệt" : "Chờ duyệt"}
+                  </Badge>
+                  {reviewRecipe.isSystem ? (
+                    <Badge variant="muted">Hệ thống</Badge>
+                  ) : reviewRecipe.creatorName ? (
+                    <Badge variant="default">Đóng góp: {reviewRecipe.creatorName}</Badge>
+                  ) : (
+                    <Badge variant="default">Người dùng đóng góp</Badge>
+                  )}
+                </div>
+                <SheetTitle className="text-xl">{reviewRecipe.title}</SheetTitle>
+                <SheetDescription>{reviewRecipe.description}</SheetDescription>
+              </SheetHeader>
+
+              <SheetBody className="space-y-5 py-5">
+                <div className="grid grid-cols-3 gap-2.5 rounded-2xl border border-border-subtle bg-surface-sunken/50 p-3 text-center text-xs tabular-nums">
+                  <div>
+                    <p className="text-muted-foreground">Thời gian</p>
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-sm font-semibold text-foreground">
+                      <Clock className="size-3.5" />
+                      {reviewRecipe.prepMinutes}p
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Khẩu phần</p>
+                    <p className="mt-0.5 text-sm font-semibold text-foreground">
+                      {reviewRecipe.servings} người
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-muted-foreground">Lượt nấu</p>
+                    <p className="mt-0.5 text-sm font-semibold text-foreground">
+                      {reviewRecipe.cookCount}
+                    </p>
+                  </div>
+                </div>
+
+                {(reviewRecipe.creatorEmail || reviewRecipe.createdAt) && (
+                  <p className="text-xs text-muted-foreground">
+                    {reviewRecipe.creatorEmail ? `Email gửi: ${reviewRecipe.creatorEmail}` : ""}
+                    {reviewRecipe.creatorEmail && reviewRecipe.createdAt ? " · " : ""}
+                    {reviewRecipe.createdAt
+                      ? `Ngày tạo: ${new Date(reviewRecipe.createdAt).toLocaleDateString("vi-VN")}`
+                      : ""}
+                  </p>
+                )}
+
+                <div className="space-y-2">
+                  <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                    Nhãn dị ứng & Ẩm thực
+                  </h4>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(reviewRecipe.cuisineTags ?? []).map((tag) => (
+                      <Badge key={`c-${tag}`} variant="default">
+                        {tag}
+                      </Badge>
+                    ))}
+                    {(reviewRecipe.allergenTags?.length ?? 0) > 0 ? (
+                      reviewRecipe.allergenTags?.map((tag) => (
+                        <Badge key={`a-${tag}`} variant="danger">
+                          Dị ứng: {tag}
+                        </Badge>
+                      ))
+                    ) : (
+                      <Badge variant="muted">Không ghi nhận dị ứng</Badge>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                    Nguyên liệu ({reviewRecipe.ingredients?.length ?? 0})
+                  </h4>
+                  {(reviewRecipe.ingredients?.length ?? 0) === 0 ? (
+                    <p className="text-xs text-muted-foreground">Chưa có danh sách nguyên liệu.</p>
+                  ) : (
+                    <ul className="divide-y divide-border-subtle overflow-hidden rounded-2xl border border-border-subtle bg-surface-sunken/40">
+                      {reviewRecipe.ingredients?.map((i) => (
+                        <li
+                          key={`${i.displayName}-${i.unitLabel}-${i.quantity}`}
+                          className="flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                        >
+                          <span className="font-medium text-foreground">{i.displayName}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {formatQuantity(i.quantity)} {i.unitLabel}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <h4 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                    Hướng dẫn chế biến
+                  </h4>
+                  <div className="rounded-2xl border border-border-subtle bg-card p-4 text-sm leading-relaxed whitespace-pre-line text-foreground/90">
+                    {reviewRecipe.instructions}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 pt-2 sm:flex-row">
+                  <Button
+                    className="flex-1"
+                    variant={reviewRecipe.isApproved ? "outline" : "default"}
+                    onClick={() => toggleRecipeApproval(reviewRecipe)}
+                  >
+                    <CheckCircle2 className="size-4" />
+                    {reviewRecipe.isApproved ? "Gỡ duyệt công thức" : "Duyệt công thức"}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="border-destructive/25 text-destructive hover:bg-destructive-subtle"
+                    onClick={() => setDeleteRecipeTarget(reviewRecipe)}
+                  >
+                    <Trash2 className="size-4" />
+                    Xóa
+                  </Button>
+                </div>
+              </SheetBody>
+            </>
+          )}
+        </SheetContent>
+      </Sheet>
 
       {/* AlertDialog: Xác nhận xóa công thức */}
       <AlertDialog
