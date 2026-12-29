@@ -75,8 +75,8 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
                 variant="warning"
                 className={
                   compact
-                    ? "absolute -top-1 -right-1 h-4 min-w-4 px-1 text-[10px] justify-center"
-                    : "px-1.5 py-0 text-[10px]"
+                    ? "absolute -top-1 -right-1 h-4 min-w-4 px-1 text-xs leading-none justify-center tabular-nums"
+                    : "px-1.5 py-0 text-xs leading-none tabular-nums"
                 }
               >
                 {unreadCount}

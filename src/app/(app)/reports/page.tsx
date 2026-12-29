@@ -14,7 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
+import { Card, CardContent, CardHeader, CardTitle, KpiValue, PageHeader } from "@/components/ui/primitives";
 
 interface SummaryData {
   range: string;
@@ -39,30 +39,28 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Báo cáo & Thống kê</h1>
-          <p className="text-sm text-muted-foreground">
-            Theo dõi số lượt mua sắm, tiêu thụ và tỷ lệ thực phẩm lãng phí do hết hạn.
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant={range === "week" ? "default" : "outline"}
-            onClick={() => setRange("week")}
-          >
-            7 ngày
-          </Button>
-          <Button
-            size="sm"
-            variant={range === "month" ? "default" : "outline"}
-            onClick={() => setRange("month")}
-          >
-            30 ngày
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Báo cáo & Thống kê"
+        description="Theo dõi số lượt mua sắm, tiêu thụ và tỷ lệ thực phẩm lãng phí do hết hạn."
+        action={
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant={range === "week" ? "default" : "outline"}
+              onClick={() => setRange("week")}
+            >
+              7 ngày
+            </Button>
+            <Button
+              size="sm"
+              variant={range === "month" ? "default" : "outline"}
+              onClick={() => setRange("month")}
+            >
+              30 ngày
+            </Button>
+          </div>
+        }
+      />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
@@ -70,7 +68,7 @@ export default function ReportsPage() {
             <CardTitle className="text-xs text-muted-foreground">Đã mua</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-primary">{data?.totals.purchase ?? 0}</p>
+            <KpiValue className="text-primary">{data?.totals.purchase ?? 0}</KpiValue>
           </CardContent>
         </Card>
         <Card>
@@ -78,7 +76,7 @@ export default function ReportsPage() {
             <CardTitle className="text-xs text-muted-foreground">Đã tiêu thụ</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-success">{data?.totals.consume ?? 0}</p>
+            <KpiValue className="text-success">{data?.totals.consume ?? 0}</KpiValue>
           </CardContent>
         </Card>
         <Card>
@@ -86,7 +84,7 @@ export default function ReportsPage() {
             <CardTitle className="text-xs text-muted-foreground">Lãng phí (hết hạn)</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-destructive">{data?.totals.waste ?? 0}</p>
+            <KpiValue className="text-destructive">{data?.totals.waste ?? 0}</KpiValue>
           </CardContent>
         </Card>
         <Card>
@@ -94,7 +92,7 @@ export default function ReportsPage() {
             <CardTitle className="text-xs text-muted-foreground">Tỷ lệ lãng phí</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-warning">{data?.wasteRate ?? 0}%</p>
+            <KpiValue className="text-warning">{data?.wasteRate ?? 0}%</KpiValue>
           </CardContent>
         </Card>
       </div>

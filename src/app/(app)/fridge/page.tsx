@@ -283,7 +283,7 @@ export default function FridgePage() {
                   HSD: {formatDateVN(item.expiryDate)}
                 </span>
               </div>
-              <p className="text-[11px] text-muted-foreground bg-muted rounded-md px-2.5 py-1.5">
+              <p className="text-xs text-muted-foreground bg-muted rounded-md px-2.5 py-1.5">
                 💡 {item.storageTip}
               </p>
               <div className="flex gap-2 pt-1">

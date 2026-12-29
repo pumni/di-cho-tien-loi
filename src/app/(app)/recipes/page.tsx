@@ -21,6 +21,7 @@ import {
   CardHeader,
   CardTitle,
   Input,
+  PageHeader,
   Select,
   Textarea,
 } from "@/components/ui/primitives";
@@ -280,18 +281,16 @@ export default function RecipesPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Kho công thức nấu ăn</h1>
-          <p className="text-sm text-muted-foreground">
-            Tìm món theo nguyên liệu sẵn có trong tủ lạnh, lưu công thức yêu thích và đóng góp món mới.
-          </p>
-        </div>
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Thêm công thức
-        </Button>
-      </div>
+      <PageHeader
+        title="Kho công thức nấu ăn"
+        description="Tìm món theo nguyên liệu sẵn có trong tủ lạnh, lưu công thức yêu thích và đóng góp món mới."
+        action={
+          <Button onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Thêm công thức
+          </Button>
+        }
+      />
 
       {msg && <Alert variant={msg.variant}>{msg.text}</Alert>}
 
@@ -378,9 +377,9 @@ export default function RecipesPage() {
                 </span>
                 {currentUser?.role === "admin" && (
                   <Button
-                    size="sm"
+                    size="xs"
                     variant="outline"
-                    className="h-6 px-2 text-xs ml-auto"
+                    className="ml-auto"
                     onClick={() => toggleApproval(r)}
                   >
                     <CheckCircle2 className="h-3 w-3" />

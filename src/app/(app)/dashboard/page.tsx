@@ -3,7 +3,7 @@ import { AlertTriangle, Refrigerator, ShoppingCart, Sparkles } from "lucide-reac
 import { requireAuth } from "@/lib/auth";
 import { fridgeService } from "@/modules/fridge/service";
 import { shoppingService } from "@/modules/shopping/service";
-import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/primitives";
+import { Badge, Card, CardContent, CardHeader, CardTitle, KpiValue, PageHeader } from "@/components/ui/primitives";
 import { Button } from "@/components/ui/button";
 import { formatDateVN, formatQuantity } from "@/lib/utils";
 
@@ -24,22 +24,18 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">
-            Xin chào, {auth.fullName}!
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Tổng quan tủ lạnh, danh sách mua sắm và gợi ý món ăn hôm nay.
-          </p>
-        </div>
-        <Link href="/ai-suggest">
-          <Button>
-            <Sparkles className="h-4 w-4" />
-            Gợi ý món ăn AI
-          </Button>
-        </Link>
-      </div>
+      <PageHeader
+        title={`Xin chào, ${auth.fullName}!`}
+        description="Tổng quan tủ lạnh, danh sách mua sắm và gợi ý món ăn hôm nay."
+        action={
+          <Link href="/ai-suggest">
+            <Button>
+              <Sparkles className="h-4 w-4" />
+              Gợi ý món ăn AI
+            </Button>
+          </Link>
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -51,7 +47,7 @@ export default async function DashboardPage() {
             <Refrigerator className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold">{fridge.length}</p>
+            <KpiValue>{fridge.length}</KpiValue>
             <p className="text-xs text-muted-foreground mt-1">lô thực phẩm đang hoạt động</p>
           </CardContent>
         </Card>
@@ -64,7 +60,7 @@ export default async function DashboardPage() {
             <AlertTriangle className="h-4 w-4 text-warning" />
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-warning">{expiring.length}</p>
+            <KpiValue className="text-warning">{expiring.length}</KpiValue>
             <p className="text-xs text-muted-foreground mt-1">cần ưu tiên sử dụng sớm</p>
           </CardContent>
         </Card>
@@ -77,7 +73,7 @@ export default async function DashboardPage() {
             <ShoppingCart className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold">{unpurchasedTotal}</p>
+            <KpiValue>{unpurchasedTotal}</KpiValue>
             <p className="text-xs text-muted-foreground mt-1">
               trong {lists.length} danh sách mua sắm
             </p>

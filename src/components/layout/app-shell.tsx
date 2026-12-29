@@ -65,7 +65,7 @@ export function AppShell({
             <p className="text-sm font-bold text-foreground leading-none">
               Đi Chợ Tiện Lợi
             </p>
-            <p className="text-[11px] text-muted-foreground mt-0.5">
+            <p className="text-xs text-muted-foreground mt-0.5">
               Smart Grocery & AI
             </p>
           </div>
@@ -164,7 +164,7 @@ export function AppShell({
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-0.5 text-[11px]",
+                "flex flex-col items-center justify-center gap-0.5 text-xs",
                 active ? "text-primary font-medium" : "text-muted-foreground"
               )}
             >

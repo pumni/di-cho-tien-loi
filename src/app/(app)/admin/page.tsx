@@ -11,6 +11,8 @@ import {
   CardHeader,
   CardTitle,
   Input,
+  KpiValue,
+  PageHeader,
   Select,
   Textarea,
 } from "@/components/ui/primitives";
@@ -199,32 +201,30 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Quản trị hệ thống</h1>
-        <p className="text-sm text-muted-foreground">
-          Quản lý tài khoản, danh mục thực phẩm chuẩn và giám sát thống kê AI (Gemini / Cache / Fallback).
-        </p>
-      </div>
+      <PageHeader
+        title="Quản trị hệ thống"
+        description="Quản lý tài khoản, danh mục thực phẩm chuẩn và giám sát thống kê AI (Gemini / Cache / Fallback)."
+      />
 
       {msg && <Alert variant={msg.variant}>{msg.text}</Alert>}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
           <CardHeader><CardTitle className="text-xs text-muted-foreground">Tổng User</CardTitle></CardHeader>
-          <CardContent><p className="text-3xl font-bold">{metrics?.totalUsers ?? 0}</p></CardContent>
+          <CardContent><KpiValue>{metrics?.totalUsers ?? 0}</KpiValue></CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle className="text-xs text-muted-foreground">Lô thực phẩm</CardTitle></CardHeader>
-          <CardContent><p className="text-3xl font-bold">{metrics?.totalFridgeItems ?? 0}</p></CardContent>
+          <CardContent><KpiValue>{metrics?.totalFridgeItems ?? 0}</KpiValue></CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle className="text-xs text-muted-foreground">Công thức nền</CardTitle></CardHeader>
-          <CardContent><p className="text-3xl font-bold">{metrics?.totalRecipes ?? 0}</p></CardContent>
+          <CardContent><KpiValue>{metrics?.totalRecipes ?? 0}</KpiValue></CardContent>
         </Card>
         <Card>
           <CardHeader><CardTitle className="text-xs text-muted-foreground">Lượt AI (G / C / FB)</CardTitle></CardHeader>
           <CardContent>
-            <p className="text-xl font-bold">
+            <p className="text-xl font-bold tabular-nums">
               {metrics?.aiCalls.gemini ?? 0} / {metrics?.aiCalls.cache ?? 0} /{" "}
               {metrics?.aiCalls.fallback ?? 0}
             </p>
@@ -255,7 +255,8 @@ export default function AdminPage() {
                   <td className="py-2.5 pr-4 text-muted-foreground">{u.email}</td>
                   <td className="py-2.5 pr-4">
                     <Select
-                      className="h-8 w-32 text-xs"
+                      uiSize="sm"
+                      className="w-32"
                       value={u.role}
                       onChange={(e) =>
                         updateUser(u.id, {

@@ -10,7 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Input, PageHeader, Select } from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -293,12 +293,10 @@ export default function ShoppingPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Danh sách mua sắm</h1>
-        <p className="text-sm text-muted-foreground">
-          Tạo danh sách theo ngày/tuần, chia sẻ nhóm gia đình và chuyển thẳng đồ đã mua vào tủ lạnh.
-        </p>
-      </div>
+      <PageHeader
+        title="Danh sách mua sắm"
+        description="Tạo danh sách theo ngày/tuần, chia sẻ nhóm gia đình và chuyển thẳng đồ đã mua vào tủ lạnh."
+      />
 
       {message && <Alert variant="success">{message}</Alert>}
 
@@ -356,8 +354,7 @@ export default function ShoppingPage() {
                     </button>
                     <Button
                       variant="ghost"
-                      size="icon"
-                      className="h-7 w-7"
+                      size="icon-sm"
                       title="Xóa danh sách"
                       onClick={() => setDeleteListTarget(l)}
                     >
@@ -494,7 +491,8 @@ export default function ShoppingPage() {
                         <div className="flex items-center gap-2 shrink-0">
                           {members.length > 0 && !item.movedToFridge && (
                             <Select
-                              className="h-7 w-28 text-xs px-2"
+                              uiSize="sm"
+                              className="w-28"
                               aria-label="Phân công người mua"
                               value={item.assignedTo ?? ""}
                               onChange={(e) =>

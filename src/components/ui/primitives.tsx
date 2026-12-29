@@ -140,15 +140,77 @@ export function Textarea({
 
 export function Select({
   className,
+  uiSize = "default",
   ...props
-}: React.SelectHTMLAttributes<HTMLSelectElement>) {
+}: React.SelectHTMLAttributes<HTMLSelectElement> & {
+  uiSize?: "default" | "sm";
+}) {
   return (
     <select
       data-slot="select"
       className={cn(
-        "flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1.5 text-sm text-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50",
+        "flex w-full border border-input bg-card text-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50",
+        uiSize === "sm"
+          ? "h-8 rounded-md px-2.5 py-1 text-xs"
+          : "h-9 rounded-lg px-3 py-1.5 text-sm",
         className
       )}
+      {...props}
+    />
+  );
+}
+
+export function Label({
+  className,
+  ...props
+}: React.LabelHTMLAttributes<HTMLLabelElement>) {
+  return (
+    <label
+      data-slot="label"
+      className={cn("text-xs font-medium text-foreground leading-none", className)}
+      {...props}
+    />
+  );
+}
+
+export function PageHeader({
+  title,
+  description,
+  action,
+  className,
+}: {
+  title: string;
+  description?: string;
+  action?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      data-slot="page-header"
+      className={cn(
+        "flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3",
+        className
+      )}
+    >
+      <div className="space-y-0.5">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{title}</h1>
+        {description && (
+          <p className="text-sm text-muted-foreground">{description}</p>
+        )}
+      </div>
+      {action && <div className="shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+export function KpiValue({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLParagraphElement>) {
+  return (
+    <p
+      data-slot="kpi-value"
+      className={cn("text-3xl font-bold tracking-tight tabular-nums", className)}
       {...props}
     />
   );
