@@ -14,7 +14,13 @@
     "db:generate": "drizzle-kit generate",
     "db:push": "drizzle-kit push",
     "db:seed": "bun run src/db/seed.ts",
-    "test": "bun test"
+    "test": "bun run test:unit",
+    "test:unit": "bun test tests/core.test.ts tests/fridge-consume-route.test.ts tests/test-database.test.ts",
+    "test:integration": "bun scripts/with-test-database.ts integration",
+    "test:all": "bun run test:unit && bun run test:integration",
+    "test:e2e": "bun scripts/with-test-database.ts e2e",
+    "db:test:push": "bun scripts/with-test-database.ts push",
+    "db:test:seed": "bun scripts/with-test-database.ts seed"
   },
   "dependencies": {
     "@base-ui/react": "^1.0.0",
@@ -35,6 +41,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/postcss": "^4.1.0",
     "@tanstack/react-query-devtools": "5.109.0",
     "@types/bcryptjs": "^2.4.6",

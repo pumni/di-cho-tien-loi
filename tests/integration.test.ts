@@ -1,13 +1,13 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  aiRecommendationCache,
   foodCategories,
   fridgeItems,
   households,
   inventoryTransactions,
   mealPlanEntries,
-  mealPlans,
   notifications,
   recipeIngredients,
   recipes,
@@ -29,15 +29,24 @@ import { fridgeService } from "@/modules/fridge/service";
 import { mealPlanService } from "@/modules/meal-plan/service";
 import { shoppingService } from "@/modules/shopping/service";
 import { MealRecommendationFacade } from "@/services/ai/facade";
+import type { IRecommendationStrategy } from "@/services/ai/types";
+import { requireTestDatabaseUrl } from "../scripts/with-test-database";
 
-describe("Integration E2E flows (PostgreSQL)", () => {
+const testDatabaseUrl = requireTestDatabaseUrl(process.env.TEST_DATABASE_URL);
+if (process.env.DATABASE_URL !== testDatabaseUrl) {
+  throw new Error("Integration test chỉ được chạy qua lệnh test:integration với DB test riêng.");
+}
+
+describe("PostgreSQL service integration flows", () => {
   let testUserId = "";
   let testHouseholdId = "";
   let catId = "";
   let gramUnitId = "";
 
-  test("Setup isolated test household", async () => {
-    const email = `it-${Date.now()}@dichotienloi.local`;
+  const additionalUserIds: string[] = [];
+
+  beforeEach(async () => {
+    const email = `it-${crypto.randomUUID()}@dichotienloi.local`;
     const [u] = await db
       .insert(users)
       .values({
@@ -61,10 +70,28 @@ describe("Integration E2E flows (PostgreSQL)", () => {
 
     const [cat] = await db.select().from(foodCategories).limit(1);
     const [g] = await db.select().from(units).where(eq(units.code, "g")).limit(1);
+    if (!cat || !g) {
+      throw new Error("Thiếu dữ liệu seed cho food_categories hoặc đơn vị g.");
+    }
     catId = cat.id;
     gramUnitId = g.id;
+  });
 
-    expect(testHouseholdId).toBeTruthy();
+  afterEach(async () => {
+    if (testHouseholdId) {
+      await db.delete(households).where(eq(households.id, testHouseholdId));
+    }
+    for (const userId of additionalUserIds) {
+      await db.delete(users).where(eq(users.id, userId));
+    }
+    if (testUserId) {
+      await db.delete(users).where(eq(users.id, testUserId));
+    }
+    testUserId = "";
+    testHouseholdId = "";
+    catId = "";
+    gramUnitId = "";
+    additionalUserIds.length = 0;
   });
 
   test("Flow 1: Shopping list -> move to fridge -> consume with unit conversion", async () => {
@@ -136,7 +163,7 @@ describe("Integration E2E flows (PostgreSQL)", () => {
     expect(txs.some((t) => t.txType === "consume")).toBe(true);
   });
 
-  test("Flow 2: Meal plan -> compute missing -> mark cooked -> AI recommend", async () => {
+  test("Flow 2: Meal plan -> cook -> safe AI recommendations without inventory mutation", async () => {
     const today = formatDateISO(new Date());
     const plan = await mealPlanService.getOrCreateWeeklyPlan(
       testHouseholdId,
@@ -164,17 +191,61 @@ describe("Integration E2E flows (PostgreSQL)", () => {
     const cookRes = await mealPlanService.markEntryCooked(entry.id, testHouseholdId, testUserId);
     expect(cookRes.alreadyCooked).toBe(false);
 
-    // Run AI facade with allergy filtering & expiring item priority
-    const facade = new MealRecommendationFacade();
+    const [fridgeItem] = await db
+      .insert(fridgeItems)
+      .values({
+        householdId: testHouseholdId,
+        itemName: "Cà chua",
+        categoryId: catId,
+        quantity: "400",
+        unitId: gramUnitId,
+        storageLocation: "cooler",
+        purchasedDate: today,
+        expiryDate: addDaysISO(today, 1),
+        status: "active",
+      })
+      .returning();
+
+    const strategy: IRecommendationStrategy = {
+      metadata: { kind: "gemini", model: "integration-test", displayName: "Mock AI" },
+      async recommend() {
+        return [
+          {
+            title: "Canh chua tôm",
+            description: "Món có hải sản để kiểm tra bộ lọc dị ứng.",
+            prepMinutes: 20,
+            servings: 2,
+            ingredients: [{ name: "Tôm sú", quantity: 200, unitCode: "g" }],
+            steps: ["Nấu tôm với cà chua."],
+            allergenTags: [],
+          },
+          {
+            title: "Trứng chiên cà chua",
+            description: "Món phù hợp với nguyên liệu trong tủ lạnh.",
+            prepMinutes: 15,
+            servings: 2,
+            ingredients: [
+              { name: "Cà chua", quantity: 200, unitCode: "g" },
+              { name: "Trứng gà", quantity: 2, unitCode: "qua" },
+            ],
+            steps: ["Chiên trứng cùng cà chua."],
+            allergenTags: [],
+          },
+        ];
+      },
+    };
+    const facade = new MealRecommendationFacade(strategy, undefined, undefined, {
+      disablePersistence: true,
+    });
     const aiRes = await facade.getRecommendations(
       {
         householdId: testHouseholdId,
         fridgeItems: [
           {
-            id: "f1",
+            id: fridgeItem.id,
             itemName: "Cà chua",
             normalizedName: "ca chua",
-            quantity: 300,
+            quantity: Number(fridgeItem.quantity),
             unitCode: "g",
             expiryDate: addDaysISO(today, 1),
             daysLeft: 1,
@@ -191,9 +262,23 @@ describe("Integration E2E flows (PostgreSQL)", () => {
       true
     );
 
-    expect(aiRes.suggestions.length).toBeGreaterThan(0);
-    expect(["ai", "fallback_rule_based"]).toContain(aiRes.source);
-  }, 30000);
+    expect(aiRes.source).toBe("ai");
+    expect(aiRes.suggestions.map((suggestion) => suggestion.title)).toEqual([
+      "Trứng chiên cà chua",
+    ]);
+    expect(aiRes.suggestions.some((suggestion) => suggestion.title.includes("tôm"))).toBe(false);
+
+    const [afterRecommendation] = await db
+      .select()
+      .from(fridgeItems)
+      .where(eq(fridgeItems.id, fridgeItem.id));
+    const transactions = await db
+      .select()
+      .from(inventoryTransactions)
+      .where(eq(inventoryTransactions.fridgeItemId, fridgeItem.id));
+    expect(Number(afterRecommendation.quantity)).toBe(400);
+    expect(transactions).toHaveLength(0);
+  });
 
   test("Flow 3: FIFO multi-batch deduction, private list 403, and notification deduplication", async () => {
     const today = formatDateISO(new Date());
@@ -209,6 +294,7 @@ describe("Integration E2E flows (PostgreSQL)", () => {
         isActive: true,
       })
       .returning();
+    additionalUserIds.push(otherUser.id);
 
     const [privateList] = await db
       .insert(shoppingLists)
@@ -224,7 +310,7 @@ describe("Integration E2E flows (PostgreSQL)", () => {
 
     await expect(
       shoppingService.getListDetail(privateList.id, testHouseholdId, testUserId)
-    ).rejects.toThrow();
+    ).rejects.toMatchObject({ statusCode: 403, code: "FORBIDDEN" });
 
     await db.delete(shoppingLists).where(eq(shoppingLists.id, privateList.id));
     await db.delete(users).where(eq(users.id, otherUser.id));
@@ -416,15 +502,106 @@ describe("Integration E2E flows (PostgreSQL)", () => {
     expect(await listHouseholdProviders(testHouseholdId)).toHaveLength(0);
   });
 
-  afterAll(async () => {
-    if (testHouseholdId) {
-      await db.delete(fridgeItems).where(eq(fridgeItems.householdId, testHouseholdId));
-      await db.delete(mealPlans).where(eq(mealPlans.householdId, testHouseholdId));
-      await db.delete(shoppingLists).where(eq(shoppingLists.householdId, testHouseholdId));
-      await db.delete(households).where(eq(households.id, testHouseholdId));
-    }
-    if (testUserId) {
-      await db.delete(users).where(eq(users.id, testUserId));
+  test("Flow 9: Persistent AI cache returns hits and ignores expired rows", async () => {
+    let providerCalls = 0;
+    const strategy: IRecommendationStrategy = {
+      metadata: { kind: "gemini", model: "cache-test", displayName: "Mock Cache AI" },
+      async recommend() {
+        providerCalls += 1;
+        return [
+          {
+            title: "Cháo bí đỏ",
+            description: "Món thử cache AI với provider giả.",
+            prepMinutes: 20,
+            servings: 2,
+            ingredients: [{ name: "Bí đỏ", quantity: 100, unitCode: "g" }],
+            steps: ["Nấu bí đỏ."],
+            allergenTags: [],
+          },
+        ];
+      },
+    };
+    const facade = new MealRecommendationFacade(strategy);
+    const context = {
+      householdId: testHouseholdId,
+      fridgeItems: [],
+      servings: 2,
+      maxPrepMinutes: 30,
+      cuisinePreference: "Việt Nam",
+      prioritizeExpiring: false,
+      allergies: [],
+    };
+
+    const first = await facade.getRecommendations(context, testUserId);
+    const cached = await facade.getRecommendations(context, testUserId);
+    expect(first.source).toBe("ai");
+    expect(cached.source).toBe("cache");
+    expect(providerCalls).toBe(1);
+
+    await db
+      .update(aiRecommendationCache)
+      .set({ expiresAt: new Date(Date.now() - 1_000) })
+      .where(eq(aiRecommendationCache.householdId, testHouseholdId));
+    const refreshed = await facade.getRecommendations(context, testUserId);
+
+    expect(refreshed.source).toBe("ai");
+    expect(providerCalls).toBe(2);
+  });
+
+  test("Flow 10: valid AI result survives cache persistence failure", async () => {
+    let providerCalls = 0;
+    const strategy: IRecommendationStrategy = {
+      metadata: { kind: "gemini", model: "m".repeat(121), displayName: "Mock Cache AI" },
+      async recommend() {
+        providerCalls += 1;
+        return [
+          {
+            title: "Cháo bí đỏ",
+            description: "Món thử lỗi ghi cache với provider giả.",
+            prepMinutes: 20,
+            servings: 2,
+            ingredients: [{ name: "Bí đỏ", quantity: 100, unitCode: "g" }],
+            steps: ["Nấu bí đỏ."],
+            allergenTags: [],
+          },
+        ];
+      },
+    };
+    const facade = new MealRecommendationFacade(strategy);
+    const context = {
+      householdId: testHouseholdId,
+      fridgeItems: [],
+      servings: 2,
+      maxPrepMinutes: 30,
+      cuisinePreference: "Việt Nam",
+      prioritizeExpiring: false,
+      allergies: [],
+    };
+    const errorSpy = spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const result = await facade.getRecommendations(context, testUserId);
+      const contextHash = facade.buildContextHash(context);
+      const cachedRows = await db
+        .select()
+        .from(aiRecommendationCache)
+        .where(
+          and(
+            eq(aiRecommendationCache.householdId, testHouseholdId),
+            eq(aiRecommendationCache.contextHash, contextHash)
+          )
+        );
+
+      expect(result.source).toBe("ai");
+      expect(result.suggestions).toHaveLength(1);
+      expect(providerCalls).toBe(1);
+      expect(cachedRows).toHaveLength(0);
+      expect(errorSpy.mock.calls.some(([message]) => message === "[AI_CACHE_WRITE_ERROR]")).toBe(
+        true
+      );
+      expect(errorSpy.mock.calls.some(([message]) => message === "[AI_LOG_ERROR]")).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
     }
   });
 });

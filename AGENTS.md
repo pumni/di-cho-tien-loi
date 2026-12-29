@@ -33,12 +33,30 @@ bun run dev                      # http://localhost:3000 (Next.js 16 Turbopack)
 bun run typecheck                # tsc --noEmit (TypeScript 7)
 bun run lint                     # biome check . (Biome 2)
 bun run check                    # typecheck && lint
-bun test tests/core.test.ts      # unit tests only (no Docker or API key needed)
-bun test                         # full suite incl. live PostgreSQL + Gemini E2E (tests/integration.test.ts)
+bun run test                     # unit tests only (no PostgreSQL or API key needed)
+bun run test:unit                # unit tests only (no PostgreSQL or API key needed)
+bun run test:integration         # PostgreSQL integration tests; requires TEST_DATABASE_URL
+bun run test:integration -- -t "Flow 3" # run one named integration flow
+bun run test:all                 # unit + PostgreSQL integration tests
+bun x --bun playwright install chromium # install the browser for E2E once
+bun run test:e2e                 # one Chromium browser journey; requires seeded TEST_DATABASE_URL
+bun run db:test:push             # push schema to the explicitly selected test database
+bun run db:test:seed             # seed the explicitly selected test database
 bun run build                    # production build (run after UI, config, or routing changes)
 ```
 
-> Run `bun run check && bun test tests/core.test.ts` after logic/API changes (and `bun test` when Docker is running). Do not rely on `AGENTS.md` alone for hard enforcement — pair critical checks with tests and `.gitignore`.
+> Run `bun run check && bun run test:unit` after logic/API changes. Run database-backed integration and E2E checks only after setting `TEST_DATABASE_URL` to a dedicated test database; the runner rejects database names without a `test` component and maps that URL to `DATABASE_URL` for its child process. `test:e2e` expects the test schema and seed data to exist, then starts Next.js on port 3100. CI may set `TEST_DATABASE_AUTO_APPROVE_SCHEMA=true` only for its fresh disposable PostgreSQL service. Do not rely on `AGENTS.md` alone for hard enforcement — pair critical checks with tests and `.gitignore`.
+
+## Test Authoring Rules
+
+- Before adding a test, identify the behavior or regression to protect and inspect the closest existing tests. Update an existing case when it already owns that behavior; add a new case only for a distinct observable outcome.
+- For bug fixes, add or update a regression assertion and show that it fails before the fix when practical. Do not weaken, skip, or delete a failing assertion just to get a green run.
+- Use the smallest layer that proves the contract: unit tests for pure logic, PostgreSQL integration tests for service transactions and persistence, route tests for HTTP/auth/validation contracts, and browser E2E only for critical user journeys or framework behavior that lower layers cannot prove.
+- Assert public results and persisted state. Avoid tests tied to private helpers, internal call sequences, broad snapshots, or mocks of the code under test.
+- Keep tests deterministic and independent. Mock external AI/network services, control time and randomness when relevant, create data per test, and clean it up even when assertions fail. Do not make the default suite depend on live providers.
+- Do not add tests for documentation, formatting, or type-only changes. Do not add redundant cases to reach a test-count or coverage percentage target.
+- Keep related cases together by domain responsibility. Do not append unrelated suites to a catch-all file or create a new file for each individual case.
+- In the completion summary, report the exact commands run, pass/fail results, and whether database-backed tests actually ran.
 
 ## Canonical Patterns
 

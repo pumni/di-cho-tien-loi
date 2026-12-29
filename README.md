@@ -61,6 +61,41 @@ bun run dev
 ```
 Mở trình duyệt tại `http://localhost:3000`.
 
+### Chạy integration test
+
+Integration test dùng một PostgreSQL database riêng có tên chứa thành phần `test`. Không đặt
+`TEST_DATABASE_URL` trỏ vào database phát triển hoặc production. Với PostgreSQL từ Docker Compose,
+tạo database test một lần. `bun run db:test:push` yêu cầu xác nhận khi chạy tương tác. CI đặt
+`TEST_DATABASE_AUTO_APPROVE_SCHEMA=true` chỉ cho PostgreSQL service tạm để Drizzle tự xác nhận
+các câu lệnh schema:
+
+```powershell
+docker compose exec postgres createdb -U postgres di_cho_tien_loi_test
+$env:TEST_DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/di_cho_tien_loi_test"
+bun run db:test:push
+bun run db:test:seed
+bun run test:integration
+```
+
+`bun run test` chỉ chạy unit test và không cần PostgreSQL hay API key. Integration test dùng provider
+AI giả để kiểm tra hậu xử lý một cách ổn định; lệnh này không gọi dịch vụ AI bên ngoài.
+
+### Chạy browser E2E
+
+Browser E2E dùng Chromium và database test riêng. Cài browser một lần, sau đó tạo schema/seed và
+chạy journey mua sắm → nhập tủ lạnh → ghi nhận đã sử dụng:
+
+```powershell
+bun x --bun playwright install chromium
+$env:TEST_DATABASE_URL = "postgresql://postgres:postgres@localhost:5432/di_cho_tien_loi_test"
+bun run db:test:push
+bun run db:test:seed
+bun run test:e2e
+```
+
+`test:e2e` khởi động Next.js ở cổng `3100`. Test dọn list và thực phẩm do nó tạo sau lượt chạy.
+Lệnh này tách khỏi `test:all` để suite unit/integration không phải khởi động browser.
+
 ## Lệnh hữu ích
 
 ```bash
@@ -68,7 +103,14 @@ bun run typecheck   # Kiểm tra TypeScript 7 strict
 bun run lint        # Kiểm tra lint, format & Tailwind class order (Biome 2)
 bun run format      # Định dạng code tự động (Biome 2)
 bun run check       # Chạy typecheck + lint
-bun test            # Chạy unit & integration test (tự skip integration nếu không có DB)
+bun run test        # Unit test offline, không cần DB hoặc API key
+bun run test:unit   # Unit test offline, không cần DB hoặc API key
+bun run test:integration # Integration test, cần TEST_DATABASE_URL riêng có tên chứa test
+bun run test:integration -- -t "Flow 3" # Chỉ chạy flow có tên khớp
+bun run test:all    # Unit + integration; cần PostgreSQL test đã push schema và seed
+bun run test:e2e    # Một journey trình duyệt Chromium; cần PostgreSQL test đã seed
+bun run db:test:push # Push schema vào DB test đã chọn
+bun run db:test:seed # Seed dữ liệu vào DB test đã chọn
 bun run build       # Build production Next.js
 ```
 

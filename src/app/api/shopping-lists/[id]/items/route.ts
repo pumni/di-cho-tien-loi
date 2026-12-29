@@ -43,27 +43,24 @@ export async function POST(req: Request, context: RouteContext<"/api/shopping-li
     }
 
     const result = await db.transaction(async (tx) => {
-      const [{ catalogIngredients, aliasIndex }, converter, unitRows, existingItems] =
-        await Promise.all([
-          loadCatalogIngredients(tx),
-          loadUnitConverter(tx),
-          tx.select().from(units),
-          tx
-            .select({
-              id: shoppingListItems.id,
-              ingredientId: shoppingListItems.ingredientId,
-              itemName: shoppingListItems.itemName,
-              quantity: shoppingListItems.quantity,
-              unitId: shoppingListItems.unitId,
-              unitCode: units.code,
-              note: shoppingListItems.note,
-            })
-            .from(shoppingListItems)
-            .innerJoin(units, eq(shoppingListItems.unitId, units.id))
-            .where(
-              and(eq(shoppingListItems.listId, validId), eq(shoppingListItems.isPurchased, false))
-            ),
-        ]);
+      const { catalogIngredients, aliasIndex } = await loadCatalogIngredients(tx);
+      const converter = await loadUnitConverter(tx);
+      const unitRows = await tx.select().from(units);
+      const existingItems = await tx
+        .select({
+          id: shoppingListItems.id,
+          ingredientId: shoppingListItems.ingredientId,
+          itemName: shoppingListItems.itemName,
+          quantity: shoppingListItems.quantity,
+          unitId: shoppingListItems.unitId,
+          unitCode: units.code,
+          note: shoppingListItems.note,
+        })
+        .from(shoppingListItems)
+        .innerJoin(units, eq(shoppingListItems.unitId, units.id))
+        .where(
+          and(eq(shoppingListItems.listId, validId), eq(shoppingListItems.isPurchased, false))
+        );
 
       const resolvedIngredientId = resolveIngredientId(
         trimmedName,

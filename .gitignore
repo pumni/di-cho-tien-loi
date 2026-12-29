@@ -5,6 +5,8 @@ node_modules/
 
 # Next.js
 .next/
+.next-e2e/
+.next-build-check/
 out/
 build/
 next-env.d.ts
@@ -26,3 +28,5 @@ yarn-error.log*
 Thumbs.db
 *.tsbuildinfo
 coverage/
+playwright-report/
+test-results/

@@ -84,7 +84,8 @@ export class FridgeService {
         .from(fridgeItems)
         .innerJoin(units, eq(fridgeItems.unitId, units.id))
         .where(and(eq(fridgeItems.id, itemId), eq(fridgeItems.householdId, householdId)))
-        .limit(1);
+        .limit(1)
+        .for("update", { of: fridgeItems });
 
       if (row?.item.status !== "active") {
         throw new AppError(404, "NOT_FOUND", "Không tìm thấy thực phẩm còn tồn trong kho.");
