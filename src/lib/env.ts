@@ -10,7 +10,7 @@ const envSchema = z.object({
     .min(16, "AUTH_SECRET nên dài tối thiểu 16 ký tự")
     .default("dev-only-insecure-secret-change-me-in-production"),
   GEMINI_API_KEY: z.string().optional().default(""),
-  GEMINI_MODEL: z.string().optional().default("gemini-2.5-flash"),
+  GEMINI_MODEL: z.string().optional().default("gemini-3.5-flash-lite"),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().default(10000),
   NEXT_PUBLIC_APP_URL: z.string().optional().default("http://localhost:3000"),
 });
