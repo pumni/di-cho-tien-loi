@@ -34,12 +34,17 @@ export async function GET(req: Request) {
     const q = url.searchParams.get("q")?.trim().toLowerCase() ?? "";
     const favoritesOnly = url.searchParams.get("favoritesOnly") === "true";
 
+    const recipesQuery =
+      auth.role === "admin"
+        ? db.select().from(recipes).orderBy(desc(recipes.cookCount))
+        : db
+            .select()
+            .from(recipes)
+            .where(eq(recipes.isApproved, true))
+            .orderBy(desc(recipes.cookCount));
+
     const [allRecipes, allIngs, favs, fridge] = await Promise.all([
-      db
-        .select()
-        .from(recipes)
-        .where(eq(recipes.isApproved, true))
-        .orderBy(desc(recipes.cookCount)),
+      recipesQuery,
       db
         .select({
           recipeId: recipeIngredients.recipeId,

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -158,11 +158,7 @@ export default function MealPlanPage() {
         </Button>
       </div>
 
-      {message && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {message}
-        </div>
-      )}
+      {message && <Alert variant="success">{message}</Alert>}
 
       <Card>
         <CardHeader>
@@ -259,7 +255,7 @@ export default function MealPlanPage() {
           </DialogHeader>
 
           {missingItems.length === 0 ? (
-            <p className="text-sm text-emerald-700 py-4 text-center">
+            <p className="text-sm text-success py-4 text-center">
               Tủ lạnh đã đủ toàn bộ nguyên liệu cho thực đơn hiện tại!
             </p>
           ) : (

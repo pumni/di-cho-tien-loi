@@ -64,16 +64,43 @@ export function Badge({
 }) {
   const styles = {
     default: "bg-secondary text-secondary-foreground",
-    success: "bg-emerald-50 text-emerald-700 border border-emerald-200",
-    warning: "bg-amber-50 text-amber-800 border border-amber-200",
-    danger: "bg-red-50 text-red-700 border border-red-200",
+    success: "bg-success-subtle text-success border border-success/25",
+    warning: "bg-warning-subtle text-warning border border-warning/25",
+    danger: "bg-destructive-subtle text-destructive border border-destructive/25",
     muted: "bg-muted text-muted-foreground",
   };
   return (
     <span
       data-slot="badge"
       className={cn(
-        "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium",
+        styles[variant],
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Alert({
+  className,
+  variant = "success",
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & {
+  variant?: "success" | "warning" | "danger" | "muted";
+}) {
+  const styles = {
+    success: "border-success/25 bg-success-subtle text-success",
+    warning: "border-warning/30 bg-warning-subtle text-warning",
+    danger: "border-destructive/25 bg-destructive-subtle text-destructive",
+    muted: "border-border bg-muted text-foreground",
+  };
+  return (
+    <div
+      data-slot="alert"
+      role={variant === "danger" ? "alert" : "status"}
+      className={cn(
+        "flex items-center gap-2 rounded-lg border px-4 py-2.5 text-sm",
         styles[variant],
         className
       )}
@@ -95,6 +122,22 @@ export function Input({ className, ...props }: InputPrimitive.Props) {
   );
 }
 
+export function Textarea({
+  className,
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      data-slot="textarea"
+      className={cn(
+        "flex min-h-20 w-full rounded-lg border border-input bg-card px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
 export function Select({
   className,
   ...props
@@ -106,6 +149,20 @@ export function Select({
         "flex h-9 w-full rounded-lg border border-input bg-card px-3 py-1.5 text-sm text-foreground transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/30 disabled:opacity-50",
         className
       )}
+      {...props}
+    />
+  );
+}
+
+export function Skeleton({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      data-slot="skeleton"
+      aria-hidden="true"
+      className={cn("animate-pulse rounded-md bg-muted", className)}
       {...props}
     />
   );

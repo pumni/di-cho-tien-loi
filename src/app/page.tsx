@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
+import { Badge, Card, CardContent } from "@/components/ui/primitives";
 
 export default async function HomePage() {
   const user = await getSessionUser();
@@ -19,13 +20,13 @@ export default async function HomePage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <header className="border-b border-border bg-white">
+      <header className="border-b border-border bg-card">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground">
               <ShoppingCart className="h-5 w-5" />
             </div>
-            <span className="font-bold text-base">Đi Chợ Tiện Lợi</span>
+            <span className="font-bold text-base text-foreground">Đi Chợ Tiện Lợi</span>
           </div>
           <div className="flex items-center gap-2">
             <Link href="/login">
@@ -42,10 +43,10 @@ export default async function HomePage() {
 
       <main className="flex-1 max-w-6xl mx-auto px-4 py-14 md:py-20">
         <div className="text-center max-w-3xl mx-auto space-y-5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-xs font-medium text-secondary-foreground">
+          <Badge className="px-3 py-1">
             <Sparkles className="h-3.5 w-3.5" />
             Tích hợp Gemini AI + Rule-based Fallback
-          </span>
+          </Badge>
           <h1 className="text-3xl md:text-5xl font-bold tracking-tight text-foreground">
             Quản lý đi chợ, tủ lạnh & thực đơn thông minh cho gia đình
           </h1>
@@ -100,16 +101,15 @@ export default async function HomePage() {
           ].map((f) => {
             const Icon = f.icon;
             return (
-              <div
-                key={f.title}
-                className="rounded-xl border border-border bg-white p-5 space-y-2 shadow-xs"
-              >
-                <div className="h-9 w-9 rounded-lg bg-secondary text-secondary-foreground flex items-center justify-center">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <h2 className="font-semibold text-sm">{f.title}</h2>
-                <p className="text-xs text-muted-foreground leading-relaxed">{f.desc}</p>
-              </div>
+              <Card key={f.title}>
+                <CardContent className="p-5 space-y-2">
+                  <div className="h-9 w-9 rounded-lg bg-secondary text-secondary-foreground flex items-center justify-center">
+                    <Icon className="h-5 w-5" />
+                  </div>
+                  <h2 className="font-semibold text-sm text-card-foreground">{f.title}</h2>
+                  <p className="text-xs text-muted-foreground leading-relaxed">{f.desc}</p>
+                </CardContent>
+              </Card>
             );
           })}
         </div>

@@ -61,10 +61,10 @@ export default async function DashboardPage() {
             <CardTitle className="text-sm font-medium text-muted-foreground">
               Sắp hết hạn (≤ 3 ngày)
             </CardTitle>
-            <AlertTriangle className="h-4 w-4 text-amber-600" />
+            <AlertTriangle className="h-4 w-4 text-warning" />
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-amber-700">{expiring.length}</p>
+            <p className="text-3xl font-bold text-warning">{expiring.length}</p>
             <p className="text-xs text-muted-foreground mt-1">cần ưu tiên sử dụng sớm</p>
           </CardContent>
         </Card>

@@ -78,7 +78,7 @@ export default function ReportsPage() {
             <CardTitle className="text-xs text-muted-foreground">Đã tiêu thụ</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-emerald-700">{data?.totals.consume ?? 0}</p>
+            <p className="text-3xl font-bold text-success">{data?.totals.consume ?? 0}</p>
           </CardContent>
         </Card>
         <Card>
@@ -86,7 +86,7 @@ export default function ReportsPage() {
             <CardTitle className="text-xs text-muted-foreground">Lãng phí (hết hạn)</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-red-600">{data?.totals.waste ?? 0}</p>
+            <p className="text-3xl font-bold text-destructive">{data?.totals.waste ?? 0}</p>
           </CardContent>
         </Card>
         <Card>
@@ -94,7 +94,7 @@ export default function ReportsPage() {
             <CardTitle className="text-xs text-muted-foreground">Tỷ lệ lãng phí</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-3xl font-bold text-amber-700">{data?.wasteRate ?? 0}%</p>
+            <p className="text-3xl font-bold text-warning">{data?.wasteRate ?? 0}%</p>
           </CardContent>
         </Card>
       </div>

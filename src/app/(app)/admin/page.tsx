@@ -1,9 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import {
+  Alert,
+  Badge,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+  Input,
+  Select,
+  Textarea,
+} from "@/components/ui/primitives";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface Metrics {
   totalUsers: number;
@@ -30,11 +47,19 @@ export default function AdminPage() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ variant: "success" | "danger"; text: string } | null>(
+    null
+  );
 
   const [catName, setCatName] = useState("");
   const [catTip, setCatTip] = useState("");
   const [catDays, setCatDays] = useState("7");
+
+  const [editCat, setEditCat] = useState<Category | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editTip, setEditTip] = useState("");
+  const [editDays, setEditDays] = useState("7");
+  const [deleteCat, setDeleteCat] = useState<Category | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -74,9 +99,15 @@ export default function AdminPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, ...payload }),
     });
+    const json = await res.json();
     if (res.ok) {
-      setMsg("Đã cập nhật tài khoản người dùng.");
+      setMsg({ variant: "success", text: "Đã cập nhật tài khoản người dùng." });
       await load();
+    } else {
+      setMsg({
+        variant: "danger",
+        text: json?.error?.message ?? "Không thể cập nhật tài khoản.",
+      });
     }
   }
 
@@ -92,21 +123,78 @@ export default function AdminPage() {
         defaultShelfLifeDays: Number(catDays),
       }),
     });
+    const json = await res.json();
     if (res.ok) {
       setCatName("");
       setCatTip("");
       setCatDays("7");
-      setMsg("Đã thêm danh mục thực phẩm mới.");
+      setMsg({ variant: "success", text: "Đã thêm danh mục thực phẩm mới." });
       await load();
+    } else {
+      setMsg({
+        variant: "danger",
+        text: json?.error?.message ?? "Không thể thêm danh mục.",
+      });
+    }
+  }
+
+  function openEditCategory(cat: Category) {
+    setEditCat(cat);
+    setEditName(cat.name);
+    setEditTip(cat.storageTip);
+    setEditDays(String(cat.defaultShelfLifeDays));
+  }
+
+  async function saveEditCategory(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editCat) return;
+    setMsg(null);
+    const res = await fetch(`/api/admin/categories/${editCat.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: editName,
+        storageTip: editTip,
+        defaultShelfLifeDays: Number(editDays),
+      }),
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setEditCat(null);
+      setMsg({ variant: "success", text: "Đã cập nhật danh mục thực phẩm." });
+      await load();
+    } else {
+      setMsg({
+        variant: "danger",
+        text: json?.error?.message ?? "Không thể cập nhật danh mục.",
+      });
+    }
+  }
+
+  async function confirmDeleteCategory() {
+    if (!deleteCat) return;
+    setMsg(null);
+    const res = await fetch(`/api/admin/categories/${deleteCat.id}`, {
+      method: "DELETE",
+    });
+    const json = await res.json();
+    if (res.ok) {
+      setDeleteCat(null);
+      setMsg({ variant: "success", text: "Đã xóa danh mục thực phẩm." });
+      await load();
+    } else {
+      setDeleteCat(null);
+      setMsg({
+        variant: "danger",
+        text:
+          json?.error?.message ??
+          "Không thể xóa danh mục (có thể đang được thực phẩm tham chiếu).",
+      });
     }
   }
 
   if (error) {
-    return (
-      <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-        {error}
-      </div>
-    );
+    return <Alert variant="danger">{error}</Alert>;
   }
 
   return (
@@ -118,11 +206,7 @@ export default function AdminPage() {
         </p>
       </div>
 
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
+      {msg && <Alert variant={msg.variant}>{msg.text}</Alert>}
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <Card>
@@ -244,17 +328,109 @@ export default function AdminPage() {
 
           <ul className="divide-y divide-border text-sm">
             {categories.map((c) => (
-              <li key={c.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                <div>
+              <li
+                key={c.id}
+                className="py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+              >
+                <div className="min-w-0">
                   <p className="font-medium">{c.name}</p>
                   <p className="text-xs text-muted-foreground">{c.storageTip}</p>
                 </div>
-                <Badge variant="muted">Mặc định {c.defaultShelfLifeDays} ngày</Badge>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Badge variant="muted">Mặc định {c.defaultShelfLifeDays} ngày</Badge>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Sửa danh mục ${c.name}`}
+                    onClick={() => openEditCategory(c)}
+                  >
+                    <Pencil className="h-4 w-4 text-muted-foreground" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Xóa danh mục ${c.name}`}
+                    onClick={() => setDeleteCat(c)}
+                  >
+                    <Trash2 className="h-4 w-4 text-muted-foreground" />
+                  </Button>
+                </div>
               </li>
             ))}
           </ul>
         </CardContent>
       </Card>
+
+      {/* Dialog: Sửa danh mục */}
+      <Dialog open={editCat !== null} onOpenChange={(open) => !open && setEditCat(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sửa danh mục thực phẩm</DialogTitle>
+            <DialogDescription>
+              Cập nhật tên, mẹo bảo quản và số ngày hạn dùng mặc định.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={saveEditCategory} className="space-y-3">
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Tên danh mục</label>
+              <Input
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Gợi ý bảo quản tối ưu</label>
+              <Textarea
+                value={editTip}
+                onChange={(e) => setEditTip(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-medium">Hạn dùng mặc định (ngày)</label>
+              <Input
+                type="number"
+                min={1}
+                max={365}
+                value={editDays}
+                onChange={(e) => setEditDays(e.target.value)}
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setEditCat(null)}>
+                Hủy
+              </Button>
+              <Button type="submit">Lưu thay đổi</Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Xác nhận xóa danh mục */}
+      <Dialog
+        open={deleteCat !== null}
+        onOpenChange={(open) => !open && setDeleteCat(null)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Xóa danh mục thực phẩm?</DialogTitle>
+            <DialogDescription>
+              Bạn chắc chắn muốn xóa danh mục &ldquo;{deleteCat?.name}&rdquo;? Thao tác có
+              thể bị từ chối nếu đang có thực phẩm sử dụng danh mục này.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setDeleteCat(null)}>
+              Hủy
+            </Button>
+            <Button variant="destructive" onClick={confirmDeleteCategory}>
+              Xóa danh mục
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

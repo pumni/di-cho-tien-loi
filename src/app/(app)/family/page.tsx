@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
 
 interface FamilyData {
   household: { id: string; name: string };
@@ -72,11 +72,7 @@ export default function FamilyPage() {
         </Button>
       </div>
 
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
+      {msg && <Alert variant="success">{msg}</Alert>}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card>

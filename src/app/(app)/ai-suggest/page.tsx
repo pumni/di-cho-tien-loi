@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, Clock, RefreshCw, Sparkles, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
 
 interface VerifiedSuggestion {
   title: string;
@@ -174,7 +174,7 @@ export default function AiSuggestPage() {
                 type="checkbox"
                 checked={prioritizeExpiring}
                 onChange={(e) => setPrioritizeExpiring(e.target.checked)}
-                className="accent-green-700 h-4 w-4"
+                className="accent-primary h-4 w-4"
               />
               Ưu tiên tận dụng thực phẩm sắp hết hạn (≤ 3 ngày)
             </label>
@@ -197,17 +197,13 @@ export default function AiSuggestPage() {
       </Card>
 
       {notice && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-center gap-2">
+        <Alert variant="warning">
           <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{notice}</span>
-        </div>
+        </Alert>
       )}
 
-      {actionMsg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {actionMsg}
-        </div>
-      )}
+      {actionMsg && <Alert variant="success">{actionMsg}</Alert>}
 
       {source && (
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -251,7 +247,7 @@ export default function AiSuggestPage() {
               )}
 
               <div className="text-xs space-y-1">
-                <p className="font-semibold text-emerald-800">Đang có trong tủ lạnh:</p>
+                <p className="font-semibold text-success">Đang có trong tủ lạnh:</p>
                 {s.availableIngredients.length === 0 ? (
                   <p className="text-muted-foreground">Không có</p>
                 ) : (
@@ -266,9 +262,9 @@ export default function AiSuggestPage() {
               </div>
 
               <div className="text-xs space-y-1">
-                <p className="font-semibold text-amber-800">Cần bổ sung:</p>
+                <p className="font-semibold text-warning">Cần bổ sung:</p>
                 {s.missingIngredients.length === 0 ? (
-                  <p className="text-emerald-700">Đủ toàn bộ nguyên liệu!</p>
+                  <p className="text-success">Đủ toàn bộ nguyên liệu!</p>
                 ) : (
                   <ul className="list-disc pl-4 space-y-0.5 text-muted-foreground">
                     {s.missingIngredients.map((m) => (

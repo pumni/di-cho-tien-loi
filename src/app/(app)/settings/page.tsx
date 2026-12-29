@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
+import { Alert, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
 
 export default function SettingsPage() {
   const [favoriteCuisines, setFavoriteCuisines] = useState("Việt Nam");
@@ -57,11 +57,7 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {msg && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {msg}
-        </div>
-      )}
+      {msg && <Alert variant="success">{msg}</Alert>}
 
       <Card>
         <CardHeader>

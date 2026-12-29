@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Plus, Search, Trash2, Utensils } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
+import { Alert, Badge, Card, CardContent, CardHeader, CardTitle, Input, Select } from "@/components/ui/primitives";
 import {
   Dialog,
   DialogContent,
@@ -164,11 +164,7 @@ export default function FridgePage() {
         </p>
       </div>
 
-      {message && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          {message}
-        </div>
-      )}
+      {message && <Alert variant="success">{message}</Alert>}
 
       <Card>
         <CardHeader>
