@@ -71,7 +71,7 @@ export function MealDailyGrid({
                         "flex items-center justify-between gap-2 rounded-xl border p-3",
                         entry.isCooked
                           ? "border-success/25 bg-success-subtle/60"
-                          : "border-border-subtle bg-surface-sunken/50"
+                          : "border-border-subtle bg-surface-sunken/50 dark:bg-muted/70"
                       )}
                     >
                       <div className="min-w-0">
@@ -239,7 +239,7 @@ export function MealWeeklyMatrix({
                             "space-y-1 rounded-lg border p-2 text-xs transition-colors",
                             entry.isCooked
                               ? "border-success/25 bg-success-subtle/60"
-                              : "border-border-subtle bg-surface-sunken/70"
+                              : "border-border-subtle bg-surface-sunken/70 dark:bg-muted/75"
                           )}
                         >
                           <p className="line-clamp-2 leading-snug font-semibold text-foreground">

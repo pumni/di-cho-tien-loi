@@ -1,22 +1,12 @@
 {
   "compilerOptions": {
     "target": "ES2025",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "esnext"
-    ],
-    "types": [
-      "node",
-      "bun"
-    ],
-    "allowJs": true,
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "types": ["node", "bun"],
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
-    "moduleResolution": "bundler",
-    "resolveJsonModule": true,
-    "isolatedModules": true,
+    "module": "preserve",
     "verbatimModuleSyntax": true,
     "noFallthroughCasesInSwitch": true,
     "jsx": "react-jsx",
@@ -27,11 +17,9 @@
       }
     ],
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     },
-    "module": "esnext",
+    "allowJs": true
   },
   "include": [
     "next-env.d.ts",
@@ -40,7 +28,5 @@
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
-  "exclude": [
-    "node_modules"
-  ]
+  "exclude": ["node_modules"]
 }

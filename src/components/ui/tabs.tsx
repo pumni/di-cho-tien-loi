@@ -25,7 +25,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
       className={cn(
         "inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-hidden transition-all sm:text-sm",
         "hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/35",
-        "data-active:bg-card data-active:text-foreground data-active:shadow-soft",
+        "data-active:bg-card data-active:text-foreground data-active:shadow-soft dark:data-active:bg-muted",
         "disabled:pointer-events-none disabled:opacity-50",
         className
       )}

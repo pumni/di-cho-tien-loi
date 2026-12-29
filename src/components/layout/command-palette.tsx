@@ -318,7 +318,7 @@ export function CommandPalette({ role }: { role: string }) {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Mở tìm kiếm nhanh"
-        className="inline-flex h-8.5 w-52 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-subtle bg-surface-sunken/70 px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:border-border hover:bg-surface-sunken hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/35 lg:w-64"
+        className="inline-flex h-8.5 w-52 cursor-pointer items-center justify-between gap-2 rounded-lg border border-border-subtle bg-card/80 px-2.5 text-xs text-muted-foreground transition-colors outline-none hover:border-border hover:bg-card hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/35 lg:w-64"
       >
         <span className="flex min-w-0 items-center gap-2">
           <Search className="size-3.5 shrink-0" />

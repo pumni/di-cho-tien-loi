@@ -393,56 +393,106 @@ export function AppShell({
             collapsed ? "md:w-16" : "md:w-60"
           )}
         >
-          {/* Brand Header */}
+          {/* Brand Header + Collapse Toggle inside Sidebar (borderless modern chrome) */}
           <div
             className={cn(
-              "flex h-15 shrink-0 items-center border-b border-border-subtle",
-              collapsed ? "justify-center px-2" : "px-3.5"
+              "flex shrink-0",
+              collapsed
+                ? "flex-col items-center gap-2 px-2 pt-3.5 pb-2"
+                : "h-15 items-center justify-between gap-2 px-3.5"
             )}
           >
             {collapsed ? (
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Link
-                      href="/dashboard"
-                      aria-label="Đi Chợ Tiện Lợi — Tổng quan"
-                      className="inline-flex items-center justify-center rounded-xl p-1 transition-opacity outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/35"
-                    />
-                  }
-                >
-                  <BrandLogo compact size="sm" />
-                </TooltipTrigger>
-                <TooltipContent side="right" sideOffset={10}>
-                  Đi Chợ Tiện Lợi
-                </TooltipContent>
-              </Tooltip>
+              <>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Link
+                        href="/dashboard"
+                        aria-label="Đi Chợ Tiện Lợi — Tổng quan"
+                        className="inline-flex items-center justify-center rounded-xl p-1 transition-opacity outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/35"
+                      />
+                    }
+                  >
+                    <BrandLogo compact size="sm" />
+                  </TooltipTrigger>
+                  <TooltipContent side="right" sideOffset={10}>
+                    Đi Chợ Tiện Lợi
+                  </TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={toggleSidebar}
+                        aria-expanded={sidebarOpen}
+                        aria-controls="app-sidebar"
+                        aria-label="Mở rộng thanh điều hướng"
+                        className="text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
+                      />
+                    }
+                  >
+                    <PanelLeftOpen className="size-4" />
+                  </TooltipTrigger>
+                  <TooltipContent side="right" sideOffset={10}>
+                    <span className="flex items-center gap-2">
+                      <span>Mở rộng menu</span>
+                      <kbd className="rounded bg-background/20 px-1 py-0.5 font-sans text-[10px] leading-none font-semibold">
+                        {shortcutHint}
+                      </kbd>
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+              </>
             ) : (
-              <Link
-                href="/dashboard"
-                className="-ml-1 min-w-0 rounded-xl p-1 transition-opacity outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/35"
-              >
-                <BrandLogo subtitle="Bếp thông minh & AI" />
-              </Link>
+              <>
+                <Link
+                  href="/dashboard"
+                  className="-ml-1 min-w-0 rounded-xl p-1 transition-opacity outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/35"
+                >
+                  <BrandLogo subtitle="Bếp thông minh & AI" />
+                </Link>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={toggleSidebar}
+                        aria-expanded={sidebarOpen}
+                        aria-controls="app-sidebar"
+                        aria-label="Thu gọn thanh điều hướng"
+                        className="shrink-0 text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
+                      />
+                    }
+                  >
+                    <PanelLeftClose className="size-4" />
+                  </TooltipTrigger>
+                  <TooltipContent side="right" sideOffset={10}>
+                    <span className="flex items-center gap-2">
+                      <span>Thu gọn menu</span>
+                      <kbd className="rounded bg-background/20 px-1 py-0.5 font-sans text-[10px] leading-none font-semibold">
+                        {shortcutHint}
+                      </kbd>
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+              </>
             )}
           </div>
 
-          {/* Navigation */}
+          {/* Navigation — grouped with clean whitespace instead of chopped lines */}
           <ScrollArea className="min-h-0 flex-1">
             <nav
               aria-label="Điều hướng chính"
-              className={cn("py-3", collapsed ? "space-y-2 px-2" : "space-y-4 px-2.5")}
+              className={cn("py-2", collapsed ? "space-y-3.5 px-2" : "space-y-5 px-2.5")}
             >
-              {navGroups.map((group, groupIdx) => (
-                <div
-                  key={group.label}
-                  className={cn(
-                    "space-y-0.5",
-                    collapsed && groupIdx > 0 && "border-t border-border-subtle pt-2"
-                  )}
-                >
+              {navGroups.map((group) => (
+                <div key={group.label} className="space-y-0.5">
                   {!collapsed && (
-                    <p className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/80">
+                    <p className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/75">
                       {group.label}
                     </p>
                   )}
@@ -459,9 +509,9 @@ export function AppShell({
               ))}
 
               {user.role === "admin" && (
-                <div className="space-y-0.5 border-t border-border-subtle pt-2">
+                <div className="space-y-0.5 pt-1">
                   {!collapsed && (
-                    <p className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/80">
+                    <p className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/75">
                       Hệ thống
                     </p>
                   )}
@@ -476,10 +526,8 @@ export function AppShell({
             </nav>
           </ScrollArea>
 
-          {/* User footer */}
-          <div
-            className={cn("shrink-0 border-t border-border-subtle", collapsed ? "p-2" : "p-2.5")}
-          >
+          {/* User footer — floats cleanly without hard top divider */}
+          <div className={cn("shrink-0", collapsed ? "p-2 pb-3" : "p-3")}>
             {collapsed ? (
               <div className="flex justify-center">
                 <DropdownMenu>
@@ -581,50 +629,14 @@ export function AppShell({
             collapsed ? "md:pl-16" : "md:pl-60"
           )}
         >
-          {/* Desktop Topbar */}
-          <header className="sticky top-0 z-30 hidden h-15 items-center justify-between gap-4 border-b border-border bg-card/95 px-4 backdrop-blur-sm md:flex lg:px-6">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      onClick={toggleSidebar}
-                      aria-expanded={sidebarOpen}
-                      aria-controls="app-sidebar"
-                      aria-label={
-                        sidebarOpen ? "Thu gọn thanh điều hướng" : "Mở rộng thanh điều hướng"
-                      }
-                      className="text-muted-foreground hover:text-foreground"
-                    />
-                  }
-                >
-                  {sidebarOpen ? (
-                    <PanelLeftClose className="size-4.5" />
-                  ) : (
-                    <PanelLeftOpen className="size-4.5" />
-                  )}
-                </TooltipTrigger>
-                <TooltipContent side="bottom" align="start">
-                  <span className="flex items-center gap-2">
-                    <span>{sidebarOpen ? "Thu gọn menu" : "Mở rộng menu"}</span>
-                    <kbd className="rounded bg-background/20 px-1 py-0.5 font-sans text-[10px] leading-none font-semibold">
-                      {shortcutHint}
-                    </kbd>
-                  </span>
-                </TooltipContent>
-              </Tooltip>
-
-              <span aria-hidden="true" className="h-4 w-px shrink-0 bg-border-subtle" />
-
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span className="text-xs font-medium text-muted-foreground">{routeMeta.group}</span>
-                <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60" />
-                <span className="truncate font-heading text-sm font-semibold text-foreground">
-                  {routeMeta.title}
-                </span>
-              </div>
+          {/* Desktop Topbar — seamless borderless header matching main canvas */}
+          <header className="sticky top-0 z-30 hidden h-15 items-center justify-between gap-4 bg-background/85 px-6 backdrop-blur-md md:flex">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="text-xs font-medium text-muted-foreground">{routeMeta.group}</span>
+              <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
+              <span className="truncate font-heading text-sm font-semibold text-foreground">
+                {routeMeta.title}
+              </span>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5">
@@ -634,8 +646,8 @@ export function AppShell({
             </div>
           </header>
 
-          {/* Mobile Header */}
-          <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card px-4 md:hidden">
+          {/* Mobile Header — seamless borderless */}
+          <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-background/90 px-4 backdrop-blur-md md:hidden">
             <Link href="/dashboard" className="min-w-0">
               <BrandLogo size="sm" subtitle="" />
             </Link>

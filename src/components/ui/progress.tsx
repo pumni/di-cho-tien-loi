@@ -39,7 +39,7 @@ export function Progress({
       <ProgressPrimitive.Track
         data-slot="progress-track"
         className={cn(
-          "relative w-full overflow-hidden rounded-full bg-surface-sunken",
+          "relative w-full overflow-hidden rounded-full bg-surface-sunken dark:bg-muted",
           size === "sm" ? "h-1.5" : "h-2.5",
           trackClassName
         )}
