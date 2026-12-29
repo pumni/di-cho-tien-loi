@@ -23,6 +23,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface Metrics {
   totalUsers: number;
@@ -409,29 +419,27 @@ export default function AdminPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Dialog: Xác nhận xóa danh mục */}
-      <Dialog
+      {/* AlertDialog: Xác nhận xóa danh mục */}
+      <AlertDialog
         open={deleteCat !== null}
         onOpenChange={(open) => !open && setDeleteCat(null)}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xóa danh mục thực phẩm?</DialogTitle>
-            <DialogDescription>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa danh mục thực phẩm?</AlertDialogTitle>
+            <AlertDialogDescription>
               Bạn chắc chắn muốn xóa danh mục &ldquo;{deleteCat?.name}&rdquo;? Thao tác có
               thể bị từ chối nếu đang có thực phẩm sử dụng danh mục này.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDeleteCat(null)}>
-              Hủy
-            </Button>
-            <Button variant="destructive" onClick={confirmDeleteCategory}>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteCategory}>
               Xóa danh mục
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

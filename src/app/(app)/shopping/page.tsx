@@ -18,6 +18,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { addDaysISO, formatDateISO, formatQuantity } from "@/lib/utils";
 
 interface Category {
@@ -580,29 +590,27 @@ export default function ShoppingPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Dialog: Xác nhận xóa danh sách */}
-      <Dialog
+      {/* AlertDialog: Xác nhận xóa danh sách */}
+      <AlertDialog
         open={deleteListTarget !== null}
         onOpenChange={(open) => !open && setDeleteListTarget(null)}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xóa danh sách mua sắm?</DialogTitle>
-            <DialogDescription>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa danh sách mua sắm?</AlertDialogTitle>
+            <AlertDialogDescription>
               Bạn chắc chắn muốn xóa &ldquo;{deleteListTarget?.title}&rdquo; và toàn bộ
               mặt hàng bên trong?
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDeleteListTarget(null)}>
-              Hủy
-            </Button>
-            <Button variant="destructive" onClick={confirmDeleteList}>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDeleteList}>
               Xóa danh sách
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

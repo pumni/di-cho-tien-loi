@@ -32,6 +32,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { formatQuantity } from "@/lib/utils";
 
 interface RecipeItem {
@@ -648,29 +658,27 @@ export default function RecipesPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Dialog: Xác nhận xóa công thức */}
-      <Dialog
+      {/* AlertDialog: Xác nhận xóa công thức */}
+      <AlertDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Xóa công thức nấu ăn?</DialogTitle>
-            <DialogDescription>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Xóa công thức nấu ăn?</AlertDialogTitle>
+            <AlertDialogDescription>
               Bạn chắc chắn muốn xóa &ldquo;{deleteTarget?.title}&rdquo;? Thao tác này
               không thể hoàn tác.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setDeleteTarget(null)}>
-              Hủy
-            </Button>
-            <Button variant="destructive" onClick={handleConfirmDelete}>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Hủy</AlertDialogCancel>
+            <AlertDialogAction onClick={handleConfirmDelete}>
               Xóa công thức
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
