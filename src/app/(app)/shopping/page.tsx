@@ -398,7 +398,7 @@ export default function ShoppingPage() {
         action={
           syncTime && activeList ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-card px-3 py-1 text-xs text-muted-foreground shadow-soft">
-              <RefreshCw className="h-3 w-3 text-primary" />
+              <RefreshCw className="size-3 text-primary" />
               Đồng bộ lúc {syncTime}
             </span>
           ) : undefined
@@ -449,7 +449,7 @@ export default function ShoppingPage() {
                   </SelectContent>
                 </Select>
                 <Button type="submit" disabled={creatingList}>
-                  <Plus className="h-4 w-4" />
+                  <Plus className="size-4" />
                   Tạo
                 </Button>
               </div>
@@ -497,7 +497,7 @@ export default function ShoppingPage() {
                             </p>
                             {l.isShared && (
                               <Share2
-                                className="h-3 w-3 shrink-0 text-success"
+                                className="size-3 shrink-0 text-success"
                                 aria-label="Đang chia sẻ"
                               />
                             )}
@@ -515,7 +515,7 @@ export default function ShoppingPage() {
                           onClick={() => setDeleteListTarget(l)}
                           className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="size-3.5" />
                         </Button>
                       </div>
                       <div className="mt-2.5 space-y-1">
@@ -553,11 +553,11 @@ export default function ShoppingPage() {
                     <Badge variant={activeList.isShared ? "success" : "muted"}>
                       {activeList.isShared ? (
                         <>
-                          <Share2 className="h-3 w-3" /> Đang chia sẻ
+                          <Share2 className="size-3" /> Đang chia sẻ
                         </>
                       ) : (
                         <>
-                          <Lock className="h-3 w-3" /> Riêng tư
+                          <Lock className="size-3" /> Riêng tư
                         </>
                       )}
                     </Badge>
@@ -575,7 +575,7 @@ export default function ShoppingPage() {
               {activeList && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <Button size="sm" variant="outline" onClick={() => toggleShare(activeList)}>
-                    <Share2 className="h-3.5 w-3.5" />
+                    <Share2 className="size-3.5" />
                     {activeList.isShared ? "Tắt chia sẻ" : "Chia sẻ nhóm"}
                   </Button>
                   <Button
@@ -584,7 +584,7 @@ export default function ShoppingPage() {
                     disabled={readyToMoveCount === 0}
                     onClick={openMoveDialog}
                   >
-                    <PackagePlus className="h-4 w-4" />
+                    <PackagePlus className="size-4" />
                     Chuyển vào tủ ({readyToMoveCount})
                   </Button>
                 </div>
@@ -677,7 +677,7 @@ export default function ShoppingPage() {
                     </SelectContent>
                   </Select>
                   <Button type="submit" className="sm:col-span-2" disabled={addingItem}>
-                    <Plus className="h-4 w-4" />
+                    <Plus className="size-4" />
                     Thêm
                   </Button>
                 </form>
@@ -728,9 +728,9 @@ export default function ShoppingPage() {
                                 }
                               >
                                 {item.isPurchased ? (
-                                  <CheckCircle2 className="h-5 w-5 shrink-0 text-success" />
+                                  <CheckCircle2 className="size-5 shrink-0 text-success" />
                                 ) : (
-                                  <Circle className="h-5 w-5 shrink-0 text-muted-foreground/70" />
+                                  <Circle className="size-5 shrink-0 text-muted-foreground/70" />
                                 )}
                                 <div className="min-w-0">
                                   <p
@@ -789,7 +789,7 @@ export default function ShoppingPage() {
                                   onClick={() => deleteItem(item)}
                                   className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  <Trash2 className="size-4" />
                                 </Button>
                               </div>
                             </li>

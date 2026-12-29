@@ -105,7 +105,7 @@ export default async function HomePage() {
             <Link href="/register">
               <Button size="sm">
                 Bắt đầu ngay
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="size-3.5" />
               </Button>
             </Link>
           </div>
@@ -118,7 +118,7 @@ export default async function HomePage() {
           <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 py-12 sm:px-6 md:py-20 lg:grid-cols-12 lg:gap-12">
             <div className="space-y-6 text-center lg:col-span-7 lg:text-left">
               <Badge variant="default" className="mx-auto px-3 py-1 lg:mx-0">
-                <Sparkles className="h-3.5 w-3.5" />
+                <Sparkles className="size-3.5" />
                 Tích hợp Gemini AI + Rule-based Fallback
               </Badge>
 
@@ -136,7 +136,7 @@ export default async function HomePage() {
                 <Link href="/register" className="w-full sm:w-auto">
                   <Button size="lg" className="w-full sm:w-auto">
                     Tạo tài khoản miễn phí
-                    <ArrowRight className="h-4 w-4" />
+                    <ArrowRight className="size-4" />
                   </Button>
                 </Link>
                 <Link href="/login" className="w-full sm:w-auto">
@@ -148,15 +148,15 @@ export default async function HomePage() {
 
               <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 pt-2 text-xs text-muted-foreground lg:justify-start">
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-primary" />
+                  <ShieldCheck className="size-4 text-primary" />
                   Lọc dị ứng cứng an toàn
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 text-warm" />
+                  <Clock className="size-4 text-warm" />
                   Nhắc hạn dùng trước 3 ngày
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4 text-ai" />
+                  <CheckCircle2 className="size-4 text-ai" />
                   Đối chiếu kho thực tế
                 </span>
               </div>
@@ -169,8 +169,8 @@ export default async function HomePage() {
                 <Card className="gap-3 p-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-secondary text-primary">
-                        <ShoppingCart className="h-4.5 w-4.5" />
+                      <span className="flex size-9 items-center justify-center rounded-xl bg-secondary text-primary">
+                        <ShoppingCart className="size-4.5" />
                       </span>
                       <div>
                         <p className="text-sm leading-tight font-semibold text-foreground">
@@ -223,7 +223,7 @@ export default async function HomePage() {
                 <Card className="gap-2 p-4">
                   <div className="flex items-center justify-between">
                     <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
-                      <Sparkles className="h-3.5 w-3.5" />
+                      <Sparkles className="size-3.5" />
                       Gợi ý Gemini AI hôm nay
                     </span>
                     <span className="text-[11px] text-muted-foreground">25 phút</span>
@@ -280,9 +280,9 @@ export default async function HomePage() {
                 <Card key={f.title} className="transition-shadow hover:shadow-elevated">
                   <CardContent className="space-y-3 p-6">
                     <div
-                      className={`flex h-11 w-11 items-center justify-center rounded-2xl ${toneStyles[f.tone]}`}
+                      className={`flex size-11 items-center justify-center rounded-2xl ${toneStyles[f.tone]}`}
                     >
-                      <Icon className="h-5 w-5" />
+                      <Icon className="size-5" />
                     </div>
                     <h3 className="text-base font-bold text-card-foreground">{f.title}</h3>
                     <p className="text-sm leading-relaxed text-muted-foreground">{f.desc}</p>

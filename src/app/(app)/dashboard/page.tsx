@@ -61,13 +61,13 @@ export default async function DashboardPage() {
           <div className="flex flex-wrap items-center gap-2">
             <Link href="/fridge">
               <Button variant="outline" size="sm">
-                <Plus className="h-4 w-4" />
+                <Plus className="size-4" />
                 Thêm thực phẩm
               </Button>
             </Link>
             <Link href="/ai-suggest">
               <Button size="sm">
-                <Sparkles className="h-4 w-4" />
+                <Sparkles className="size-4" />
                 Gợi ý món ăn AI
               </Button>
             </Link>
@@ -82,11 +82,11 @@ export default async function DashboardPage() {
           className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/35"
         >
           <Card variant="interactive" className="h-full">
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardHeader className="flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Trong tủ lạnh
               </CardTitle>
-              <Refrigerator className="h-4 w-4 text-muted-foreground" />
+              <Refrigerator className="size-4 text-muted-foreground" />
             </CardHeader>
             <CardContent className="space-y-2">
               <KpiValue>{fridge.length}</KpiValue>
@@ -94,7 +94,7 @@ export default async function DashboardPage() {
                 <span>
                   {coolerCount} mát · {freezerCount} đông · {pantryCount} khô
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
+                <ArrowRight className="size-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
               </div>
             </CardContent>
           </Card>
@@ -105,12 +105,12 @@ export default async function DashboardPage() {
           className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/35"
         >
           <Card variant="interactive" className="h-full">
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardHeader className="flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">
                 Sắp hết hạn (≤ 3 ngày)
               </CardTitle>
               <AlertTriangle
-                className={`h-4 w-4 ${
+                className={`size-4 ${
                   expiring.length > 0 ? "text-warning" : "text-muted-foreground"
                 }`}
               />
@@ -127,7 +127,7 @@ export default async function DashboardPage() {
                       ? "cần ưu tiên sử dụng"
                       : "tất cả đều còn hạn tốt"}
                 </span>
-                <ArrowRight className="h-3.5 w-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
+                <ArrowRight className="size-3.5 opacity-60 group-hover:text-primary group-hover:opacity-100" />
               </div>
             </CardContent>
           </Card>
@@ -138,9 +138,9 @@ export default async function DashboardPage() {
           className="group rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/35"
         >
           <Card variant="interactive" className="h-full">
-            <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+            <CardHeader className="flex-row items-center justify-between pb-2">
               <CardTitle className="text-sm font-medium text-muted-foreground">Cần mua</CardTitle>
-              <ShoppingCart className="h-4 w-4 text-muted-foreground" />
+              <ShoppingCart className="size-4 text-muted-foreground" />
             </CardHeader>
             <CardContent className="space-y-2.5">
               <div className="flex items-baseline justify-between gap-2">
@@ -164,7 +164,7 @@ export default async function DashboardPage() {
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         {/* Expiring Alerts — clean hairline rows with subtle status dot */}
         <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>Sắp hết hạn</CardTitle>
               <CardDescription>Ưu tiên chế biến trước để tránh lãng phí.</CardDescription>
@@ -193,7 +193,7 @@ export default async function DashboardPage() {
                       <div className="flex min-w-0 items-start gap-2.5">
                         <span
                           aria-hidden="true"
-                          className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                          className={`mt-1.5 size-2 shrink-0 rounded-full ${
                             isExpired ? "bg-destructive" : "bg-warning"
                           }`}
                         />
@@ -228,7 +228,7 @@ export default async function DashboardPage() {
 
         {/* Recent Shopping Lists */}
         <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
+          <CardHeader className="flex-row items-center justify-between">
             <div>
               <CardTitle>Danh sách mua sắm</CardTitle>
               <CardDescription>Tiến độ mua sắm gần đây của gia đình.</CardDescription>
@@ -250,7 +250,7 @@ export default async function DashboardPage() {
                 action={
                   <Link href="/shopping">
                     <Button size="sm">
-                      <Plus className="h-4 w-4" />
+                      <Plus className="size-4" />
                       Tạo danh sách
                     </Button>
                   </Link>
@@ -314,14 +314,14 @@ export default async function DashboardPage() {
         <div className="flex shrink-0 items-center gap-2">
           <Link href="/meal-plan">
             <Button variant="outline" size="sm">
-              <CalendarDays className="h-4 w-4" />
+              <CalendarDays className="size-4" />
               Thực đơn tuần
             </Button>
           </Link>
           <Link href="/ai-suggest">
             <Button variant="secondary" size="sm">
               Gợi ý AI
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="size-3.5" />
             </Button>
           </Link>
         </div>

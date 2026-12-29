@@ -8,9 +8,9 @@ interface BrandLogoProps {
 }
 
 const iconSizeMap = {
-  sm: "h-8 w-8 rounded-xl",
-  md: "h-9 w-9 rounded-xl",
-  lg: "h-12 w-12 rounded-2xl",
+  sm: "size-8 rounded-xl",
+  md: "size-9 rounded-xl",
+  lg: "size-12 rounded-2xl",
 };
 
 export function BrandMark({
@@ -33,7 +33,7 @@ export function BrandMark({
         viewBox="0 0 64 64"
         fill="none"
         aria-hidden="true"
-        className={cn(size === "lg" ? "h-8 w-8" : size === "sm" ? "h-5 w-5" : "h-6 w-6")}
+        className={cn(size === "lg" ? "size-8" : size === "sm" ? "size-5" : "size-6")}
       >
         <path
           d="M35.5 22.5C38.5 15 45.5 12.5 50 13.5C49 18.5 45.5 24 38.5 25.5C36.8 25.9 35 24.4 35.5 22.5Z"

@@ -76,7 +76,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
             }
           >
             <span className="flex items-center gap-2">
-              <Bell className="h-4 w-4 text-foreground" />
+              <Bell className="size-4 text-foreground" />
               {!compact && <span>Thông báo</span>}
             </span>
             {unreadCount > 0 && (
@@ -154,7 +154,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
                     onClick={() => markRead(n.id)}
                     className="shrink-0 text-primary hover:bg-secondary"
                   >
-                    <Check className="h-4 w-4" />
+                    <Check className="size-4" />
                   </Button>
                 )}
               </li>

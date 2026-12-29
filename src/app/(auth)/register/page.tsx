@@ -69,20 +69,20 @@ export default function RegisterPage() {
 
           <ul className="space-y-3 text-sm text-foreground">
             <li className="flex items-center gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
-                <Users className="h-4 w-4" />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-secondary text-primary">
+                <Users className="size-4" />
               </span>
               Mời người thân bằng mã mời bảo mật
             </li>
             <li className="flex items-center gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-warm-subtle text-warm">
-                <ShoppingCart className="h-4 w-4" />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-warm-subtle text-warm">
+                <ShoppingCart className="size-4" />
               </span>
               Chuyển thẳng đồ đã mua vào tủ lạnh
             </li>
             <li className="flex items-center gap-3">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-ai-subtle text-ai">
-                <CalendarDays className="h-4 w-4" />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-ai-subtle text-ai">
+                <CalendarDays className="size-4" />
               </span>
               Tự sinh danh sách mua từ thực đơn tuần
             </li>
@@ -166,7 +166,7 @@ export default function RegisterPage() {
                       aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                       className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-lg p-1 text-muted-foreground hover:text-foreground"
                     >
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                     </button>
                   </div>
                 </div>
@@ -175,7 +175,7 @@ export default function RegisterPage() {
 
                 <Button type="submit" className="w-full" size="lg" disabled={loading}>
                   {loading ? "Đang tạo tài khoản..." : "Đăng ký miễn phí"}
-                  {!loading && <ArrowRight className="h-4 w-4" />}
+                  {!loading && <ArrowRight className="size-4" />}
                 </Button>
               </form>
 

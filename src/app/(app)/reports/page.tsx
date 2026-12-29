@@ -86,10 +86,10 @@ export default function ReportsPage() {
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+          <CardHeader className="flex-row items-start justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">Đã mua</CardTitle>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-secondary text-primary">
-              <ShoppingCart className="h-4 w-4" />
+            <span className="flex size-8 items-center justify-center rounded-xl bg-secondary text-primary">
+              <ShoppingCart className="size-4" />
             </span>
           </CardHeader>
           <CardContent>
@@ -102,10 +102,10 @@ export default function ReportsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+          <CardHeader className="flex-row items-start justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">Đã tiêu thụ</CardTitle>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-storage-cooler-subtle text-storage-cooler">
-              <Utensils className="h-4 w-4" />
+            <span className="flex size-8 items-center justify-center rounded-xl bg-storage-cooler-subtle text-storage-cooler">
+              <Utensils className="size-4" />
             </span>
           </CardHeader>
           <CardContent>
@@ -118,12 +118,12 @@ export default function ReportsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+          <CardHeader className="flex-row items-start justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Lãng phí (hết hạn)
             </CardTitle>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
-              <Trash2 className="h-4 w-4" />
+            <span className="flex size-8 items-center justify-center rounded-xl bg-destructive-subtle text-destructive">
+              <Trash2 className="size-4" />
             </span>
           </CardHeader>
           <CardContent>
@@ -136,12 +136,12 @@ export default function ReportsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+          <CardHeader className="flex-row items-start justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Tỷ lệ lãng phí
             </CardTitle>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-warning-subtle text-warning">
-              <Flame className="h-4 w-4" />
+            <span className="flex size-8 items-center justify-center rounded-xl bg-warning-subtle text-warning">
+              <Flame className="size-4" />
             </span>
           </CardHeader>
           <CardContent>

@@ -297,11 +297,11 @@ export default function MealPlanPage() {
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="outline" size="sm" onClick={openMissingPreview}>
-              <ShoppingCart className="h-4 w-4" />
+              <ShoppingCart className="size-4" />
               Mua nguyên liệu thiếu
             </Button>
             <Button size="sm" onClick={() => openAddDialog()}>
-              <Plus className="h-4 w-4" />
+              <Plus className="size-4" />
               Thêm món
             </Button>
           </div>
@@ -312,8 +312,8 @@ export default function MealPlanPage() {
       <Card className="p-4">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-card text-primary shadow-soft">
-              <CalendarDays className="h-5 w-5" />
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-card text-primary shadow-soft">
+              <CalendarDays className="size-5" />
             </span>
             <div>
               <p className="text-sm font-bold text-foreground">Tiến độ thực đơn tuần này</p>
@@ -340,11 +340,11 @@ export default function MealPlanPage() {
         <div className="flex items-center justify-between gap-2">
           <TabsList>
             <TabsTrigger value="calendar">
-              <CalendarDays className="h-4 w-4" />
+              <CalendarDays className="size-4" />
               Lịch tuần
             </TabsTrigger>
             <TabsTrigger value="list">
-              <List className="h-4 w-4" />
+              <List className="size-4" />
               Theo danh sách
             </TabsTrigger>
           </TabsList>
@@ -416,11 +416,11 @@ export default function MealPlanPage() {
                         <div className="flex items-center gap-2 bg-card p-3">
                           <span
                             className={cn(
-                              "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                              "flex size-7 shrink-0 items-center justify-center rounded-lg",
                               slot.tone
                             )}
                           >
-                            <SlotIcon className="h-3.5 w-3.5" />
+                            <SlotIcon className="size-3.5" />
                           </span>
                           <span className="text-xs font-semibold text-foreground">
                             {slot.label}
@@ -454,13 +454,13 @@ export default function MealPlanPage() {
                                   </p>
                                   <div className="flex items-center justify-between gap-1 text-[10px] text-muted-foreground">
                                     <span className="inline-flex items-center gap-0.5 tabular-nums">
-                                      <Clock className="h-2.5 w-2.5" />
+                                      <Clock className="size-2.5" />
                                       {entry.prepMinutes}p
                                     </span>
                                     <div className="flex items-center gap-0.5">
                                       {entry.isCooked ? (
                                         <CheckCircle2
-                                          className="h-3.5 w-3.5 text-success"
+                                          className="size-3.5 text-success"
                                           aria-label="Đã nấu"
                                         />
                                       ) : (
@@ -471,7 +471,7 @@ export default function MealPlanPage() {
                                           aria-label={`Đánh dấu đã nấu ${entry.recipeTitle}`}
                                           className="cursor-pointer rounded p-0.5 text-primary hover:bg-secondary"
                                         >
-                                          <Check className="h-3.5 w-3.5" />
+                                          <Check className="size-3.5" />
                                         </button>
                                       )}
                                       <button
@@ -481,7 +481,7 @@ export default function MealPlanPage() {
                                         aria-label={`Xóa ${entry.recipeTitle}`}
                                         className="cursor-pointer rounded p-0.5 text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                                       >
-                                        <Trash2 className="h-3 w-3" />
+                                        <Trash2 className="size-3" />
                                       </button>
                                     </div>
                                   </div>
@@ -499,7 +499,7 @@ export default function MealPlanPage() {
                                     : "opacity-0 group-hover:opacity-100 hover:border-primary/35 hover:bg-secondary/40 hover:text-primary"
                                 )}
                               >
-                                <Plus className="h-3.5 w-3.5" />
+                                <Plus className="size-3.5" />
                               </button>
                             </div>
                           );
@@ -540,7 +540,7 @@ export default function MealPlanPage() {
                   description="Bấm “Thêm món” để bắt đầu lên lịch nấu ăn cho cả nhà."
                   action={
                     <Button size="sm" onClick={() => openAddDialog()}>
-                      <Plus className="h-4 w-4" />
+                      <Plus className="size-4" />
                       Thêm món đầu tiên
                     </Button>
                   }
@@ -565,7 +565,7 @@ export default function MealPlanPage() {
                           <Badge variant="success">Đã nấu xong</Badge>
                         ) : (
                           <Button size="sm" variant="outline" onClick={() => markCooked(entry.id)}>
-                            <Check className="h-4 w-4" />
+                            <Check className="size-4" />
                             Đánh dấu đã nấu
                           </Button>
                         )}
@@ -577,7 +577,7 @@ export default function MealPlanPage() {
                           onClick={() => deleteEntry(entry.id)}
                           className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="size-4" />
                         </Button>
                       </div>
                     </li>

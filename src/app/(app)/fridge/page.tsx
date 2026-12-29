@@ -266,7 +266,7 @@ export default function FridgePage() {
         description="Theo dõi số lượng còn lại, hạn sử dụng và xử lý nhanh thực phẩm sắp hết hạn."
         action={
           <Button onClick={() => setAddOpen(true)}>
-            <Plus className="h-4 w-4" />
+            <Plus className="size-4" />
             Thêm thực phẩm
           </Button>
         }
@@ -276,7 +276,7 @@ export default function FridgePage() {
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-2.5 sm:flex-row">
           <div className="relative flex-1">
-            <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               className="pl-9"
               aria-label="Tìm thực phẩm theo tên"
@@ -371,7 +371,7 @@ export default function FridgePage() {
               </Button>
             ) : (
               <Button size="sm" onClick={() => setAddOpen(true)}>
-                <Plus className="h-4 w-4" />
+                <Plus className="size-4" />
                 Thêm thực phẩm đầu tiên
               </Button>
             )
@@ -395,7 +395,7 @@ export default function FridgePage() {
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "h-2 w-2 shrink-0 rounded-full",
+                          "size-2 shrink-0 rounded-full",
                           isExpired ? "bg-destructive" : isExpiring ? "bg-warning" : "bg-success/60"
                         )}
                       />
@@ -434,7 +434,7 @@ export default function FridgePage() {
                         title={item.storageTip}
                         aria-label={`Xem mẹo bảo quản ${item.itemName}`}
                       >
-                        <Info className="h-3.5 w-3.5" />
+                        <Info className="size-3.5" />
                         <span className="hidden underline decoration-border underline-offset-2 md:inline">
                           Bảo quản
                         </span>
@@ -449,7 +449,7 @@ export default function FridgePage() {
                     </span>
                     <div className="flex items-center gap-1.5">
                       <Button size="sm" variant="outline" onClick={() => openConsumeDialog(item)}>
-                        <Utensils className="h-3.5 w-3.5" />
+                        <Utensils className="size-3.5" />
                         Đã dùng
                       </Button>
                       <Button
@@ -460,7 +460,7 @@ export default function FridgePage() {
                         title="Đánh dấu lãng phí / bỏ đi"
                         className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="size-4" />
                       </Button>
                     </div>
                   </div>

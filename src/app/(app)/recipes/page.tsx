@@ -328,7 +328,7 @@ export default function RecipesPage() {
         description="Tìm món khớp với nguyên liệu trong tủ lạnh, lưu công thức yêu thích và đóng góp món ngon gia đình."
         action={
           <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="h-4 w-4" />
+            <Plus className="size-4" />
             Thêm công thức
           </Button>
         }
@@ -337,7 +337,7 @@ export default function RecipesPage() {
       {/* Search & Favorites bar */}
       <div className="flex flex-col gap-2.5 sm:flex-row">
         <div className="relative flex-1">
-          <Search className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="pl-9"
             aria-label="Tìm công thức"
@@ -350,7 +350,7 @@ export default function RecipesPage() {
           variant={favoritesOnly ? "warm" : "outline"}
           onClick={() => setFavoritesOnly((v) => !v)}
         >
-          <Heart className={`h-4 w-4 ${favoritesOnly ? "fill-current" : ""}`} />
+          <Heart className={`size-4 ${favoritesOnly ? "fill-current" : ""}`} />
           Yêu thích
         </Button>
       </div>
@@ -396,7 +396,7 @@ export default function RecipesPage() {
               </Button>
             ) : (
               <Button size="sm" onClick={() => setCreateOpen(true)}>
-                <Plus className="h-4 w-4" />
+                <Plus className="size-4" />
                 Thêm công thức
               </Button>
             )
@@ -428,7 +428,7 @@ export default function RecipesPage() {
                       className="shrink-0"
                     >
                       <Heart
-                        className={`h-4 w-4 ${
+                        className={`size-4 ${
                           r.isFavorite ? "fill-warm text-warm" : "text-muted-foreground"
                         }`}
                       />
@@ -469,10 +469,10 @@ export default function RecipesPage() {
                   {/* Metadata */}
                   <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5" /> {r.prepMinutes}p
+                      <Clock className="size-3.5" /> {r.prepMinutes}p
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5" /> {r.servings} người
+                      <Users className="size-3.5" /> {r.servings} người
                     </span>
                     <span>{r.cookCount} lượt nấu</span>
                   </div>
@@ -484,7 +484,7 @@ export default function RecipesPage() {
                       className="flex-1"
                       onClick={() => setDetailTarget(r)}
                     >
-                      <ChefHat className="h-3.5 w-3.5" />
+                      <ChefHat className="size-3.5" />
                       Xem chi tiết
                     </Button>
                     {canManage(r) && (
@@ -496,7 +496,7 @@ export default function RecipesPage() {
                           title="Sửa công thức"
                           onClick={() => openEdit(r)}
                         >
-                          <Pencil className="h-3.5 w-3.5" />
+                          <Pencil className="size-3.5" />
                         </Button>
                         <Button
                           variant="outline"
@@ -506,7 +506,7 @@ export default function RecipesPage() {
                           onClick={() => setDeleteTarget(r)}
                           className="hover:border-destructive/30 hover:bg-destructive-subtle hover:text-destructive"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="size-3.5" />
                         </Button>
                       </>
                     )}
@@ -530,10 +530,10 @@ export default function RecipesPage() {
                   </Badge>
                   {!detailTarget.isApproved && <Badge variant="warning">Chờ duyệt</Badge>}
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                    <Clock className="h-3.5 w-3.5" /> {detailTarget.prepMinutes} phút
+                    <Clock className="size-3.5" /> {detailTarget.prepMinutes} phút
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                    <Users className="h-3.5 w-3.5" /> {detailTarget.servings} người
+                    <Users className="size-3.5" /> {detailTarget.servings} người
                   </span>
                 </div>
                 <SheetTitle className="text-xl">{detailTarget.title}</SheetTitle>
@@ -547,7 +547,7 @@ export default function RecipesPage() {
                     variant={detailTarget.isFavorite ? "warm" : "outline"}
                     onClick={() => toggleFavorite(detailTarget.id)}
                   >
-                    <Heart className={`h-4 w-4 ${detailTarget.isFavorite ? "fill-current" : ""}`} />
+                    <Heart className={`size-4 ${detailTarget.isFavorite ? "fill-current" : ""}`} />
                     {detailTarget.isFavorite ? "Đã yêu thích" : "Yêu thích"}
                   </Button>
                   {currentUser?.role === "admin" && (
@@ -556,13 +556,13 @@ export default function RecipesPage() {
                       variant="outline"
                       onClick={() => toggleApproval(detailTarget)}
                     >
-                      <CheckCircle2 className="h-4 w-4" />
+                      <CheckCircle2 className="size-4" />
                       {detailTarget.isApproved ? "Bỏ duyệt" : "Duyệt công thức"}
                     </Button>
                   )}
                   {canManage(detailTarget) && (
                     <Button size="sm" variant="outline" onClick={() => openEdit(detailTarget)}>
-                      <Pencil className="h-4 w-4" />
+                      <Pencil className="size-4" />
                       Chỉnh sửa
                     </Button>
                   )}
@@ -679,7 +679,7 @@ export default function RecipesPage() {
                     ])
                   }
                 >
-                  <Plus className="h-3.5 w-3.5" /> Thêm dòng
+                  <Plus className="size-3.5" /> Thêm dòng
                 </Button>
               </div>
               {ingDrafts.map((draft, idx) => (
@@ -745,7 +745,7 @@ export default function RecipesPage() {
                     aria-label="Xóa dòng nguyên liệu"
                     onClick={() => setIngDrafts((prev) => prev.filter((_, i) => i !== idx))}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="size-3.5" />
                   </Button>
                 </div>
               ))}

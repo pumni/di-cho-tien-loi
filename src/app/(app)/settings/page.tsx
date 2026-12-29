@@ -240,7 +240,7 @@ export default function SettingsPage() {
 
               <div className="pt-1">
                 <Button type="submit" disabled={saving}>
-                  <Save className="h-4 w-4" />
+                  <Save className="size-4" />
                   {saving ? "Đang lưu..." : "Lưu cài đặt"}
                 </Button>
               </div>

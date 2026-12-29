@@ -117,7 +117,7 @@ export default function FamilyPage() {
         }
         action={
           <Button onClick={createInvite} disabled={creatingInvite}>
-            <UserPlus className="h-4 w-4" />
+            <UserPlus className="size-4" />
             {creatingInvite ? "Đang tạo..." : "Tạo mã mời"}
           </Button>
         }
@@ -216,12 +216,12 @@ export default function FamilyPage() {
                         >
                           {isCopied ? (
                             <>
-                              <Check className="h-3.5 w-3.5 text-success" />
+                              <Check className="size-3.5 text-success" />
                               Đã copy
                             </>
                           ) : (
                             <>
-                              <Copy className="h-3.5 w-3.5" />
+                              <Copy className="size-3.5" />
                               Sao chép
                             </>
                           )}

@@ -27,11 +27,11 @@ export default function AppError({
       </CardHeader>
       <CardContent className="space-y-4">
         <Alert variant="danger">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <AlertTriangle className="size-4 shrink-0" />
           <span>{error.message || "Không thể hiển thị nội dung lúc này. Vui lòng thử lại."}</span>
         </Alert>
         <Button onClick={reset}>
-          <RotateCcw className="h-4 w-4" />
+          <RotateCcw className="size-4" />
           Thử tải lại
         </Button>
       </CardContent>

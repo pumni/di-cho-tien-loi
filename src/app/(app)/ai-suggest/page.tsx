@@ -278,11 +278,11 @@ export default function AiSuggestPage() {
                 disabled={loading}
                 onClick={() => fetchSuggestions(true)}
               >
-                <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
+                <RefreshCw className={cn("size-4", loading && "animate-spin")} />
                 Gợi ý mới (bỏ cache)
               </Button>
               <Button size="sm" disabled={loading} onClick={() => fetchSuggestions(false)}>
-                <Sparkles className="h-4 w-4" />
+                <Sparkles className="size-4" />
                 {loading ? "Đang phân tích tủ lạnh..." : "Gợi ý món ăn"}
               </Button>
             </div>
@@ -292,7 +292,7 @@ export default function AiSuggestPage() {
 
       {notice && (
         <Alert variant="warning">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
+          <AlertTriangle className="size-4 shrink-0" />
           <span>{notice}</span>
         </Alert>
       )}
@@ -301,7 +301,7 @@ export default function AiSuggestPage() {
       {loading ? (
         <div className="space-y-3">
           <p className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-            <Sparkles className="h-3.5 w-3.5 animate-pulse text-primary" />
+            <Sparkles className="size-3.5 animate-pulse text-primary" />
             Đang đối chiếu tủ lạnh thực tế và lọc an toàn dị ứng...
           </p>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -310,7 +310,7 @@ export default function AiSuggestPage() {
                 <CardHeader className="space-y-2">
                   <Skeleton className="h-5 w-48" />
                   <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-3 w-3/4" />
+                  <Skeleton className="size-3/4" />
                 </CardHeader>
                 <CardContent className="space-y-2.5">
                   <Skeleton className="h-8 w-full rounded-xl" />
@@ -346,10 +346,10 @@ export default function AiSuggestPage() {
                   <CardTitle className="text-lg leading-snug">{s.title}</CardTitle>
                   <div className="flex shrink-0 items-center gap-2.5 pt-0.5 text-xs text-muted-foreground tabular-nums">
                     <span className="inline-flex items-center gap-1">
-                      <Clock className="h-3.5 w-3.5" /> {s.prepMinutes}p
+                      <Clock className="size-3.5" /> {s.prepMinutes}p
                     </span>
                     <span className="inline-flex items-center gap-1">
-                      <Users className="h-3.5 w-3.5" /> {s.servings}
+                      <Users className="size-3.5" /> {s.servings}
                     </span>
                   </div>
                 </div>
@@ -392,7 +392,7 @@ export default function AiSuggestPage() {
                     className="flex-1"
                     onClick={() => setActiveSuggestion(s)}
                   >
-                    <ChefHat className="h-4 w-4" />
+                    <ChefHat className="size-4" />
                     Xem cách làm
                   </Button>
                   <Button
@@ -401,7 +401,7 @@ export default function AiSuggestPage() {
                     disabled={addingTitle === s.title || s.missingIngredients.length === 0}
                     onClick={() => addMissingToShopping(s)}
                   >
-                    <ShoppingCart className="h-4 w-4" />
+                    <ShoppingCart className="size-4" />
                     {addingTitle === s.title
                       ? "Đang thêm..."
                       : s.missingIngredients.length > 0
@@ -428,13 +428,13 @@ export default function AiSuggestPage() {
               <SheetHeader className="border-b border-border-subtle pr-12">
                 <div className="flex flex-wrap items-center gap-2 pb-1">
                   <Badge variant="default">
-                    <Sparkles className="h-3 w-3" /> Gợi ý AI
+                    <Sparkles className="size-3" /> Gợi ý AI
                   </Badge>
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                    <Clock className="h-3.5 w-3.5" /> {activeSuggestion.prepMinutes} phút
+                    <Clock className="size-3.5" /> {activeSuggestion.prepMinutes} phút
                   </span>
                   <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
-                    <Users className="h-3.5 w-3.5" /> {activeSuggestion.servings} khẩu phần
+                    <Users className="size-3.5" /> {activeSuggestion.servings} khẩu phần
                   </span>
                 </div>
                 <SheetTitle className="text-xl">{activeSuggestion.title}</SheetTitle>
@@ -481,7 +481,7 @@ export default function AiSuggestPage() {
                   </h4>
                   {activeSuggestion.missingIngredients.length === 0 ? (
                     <Alert variant="success">
-                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <CheckCircle2 className="size-4 shrink-0" />
                       <span>Tủ lạnh đã đủ toàn bộ nguyên liệu cho món này!</span>
                     </Alert>
                   ) : (
@@ -508,7 +508,7 @@ export default function AiSuggestPage() {
                   <ol className="space-y-2.5">
                     {activeSuggestion.steps.map((step, idx) => (
                       <li key={step} className="flex gap-3 text-sm leading-relaxed">
-                        <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary tabular-nums">
+                        <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-bold text-primary tabular-nums">
                           {idx + 1}
                         </span>
                         <span className="text-foreground/90">{step}</span>
@@ -523,7 +523,7 @@ export default function AiSuggestPage() {
                     disabled={addingTitle === activeSuggestion.title}
                     onClick={() => addMissingToShopping(activeSuggestion)}
                   >
-                    <ShoppingCart className="h-4 w-4" />
+                    <ShoppingCart className="size-4" />
                     {addingTitle === activeSuggestion.title
                       ? "Đang thêm..."
                       : `Thêm ${activeSuggestion.missingIngredients.length} nguyên liệu thiếu vào danh sách mua`}

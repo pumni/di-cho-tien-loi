@@ -225,12 +225,12 @@ export default function AdminPage() {
       {/* Metrics */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+          <CardHeader className="flex-row items-start justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Tổng người dùng
             </CardTitle>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-secondary text-primary">
-              <Users className="h-4 w-4" />
+            <span className="flex size-8 items-center justify-center rounded-xl bg-secondary text-primary">
+              <Users className="size-4" />
             </span>
           </CardHeader>
           <CardContent>
@@ -243,12 +243,12 @@ export default function AdminPage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+          <CardHeader className="flex-row items-start justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Lô thực phẩm
             </CardTitle>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-warm-subtle text-warm">
-              <Refrigerator className="h-4 w-4" />
+            <span className="flex size-8 items-center justify-center rounded-xl bg-warm-subtle text-warm">
+              <Refrigerator className="size-4" />
             </span>
           </CardHeader>
           <CardContent>
@@ -261,12 +261,12 @@ export default function AdminPage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-start justify-between space-y-0 pb-2">
+          <CardHeader className="flex-row items-start justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Công thức nền
             </CardTitle>
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
-              <BookOpen className="h-4 w-4" />
+            <span className="flex size-8 items-center justify-center rounded-xl bg-secondary text-secondary-foreground">
+              <BookOpen className="size-4" />
             </span>
           </CardHeader>
           <CardContent>
@@ -279,11 +279,11 @@ export default function AdminPage() {
         </Card>
 
         <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0 pb-2">
+          <CardHeader className="flex-row items-center justify-between pb-2">
             <CardTitle className="text-xs font-medium text-muted-foreground">
               Lượt gọi AI (G / C / FB)
             </CardTitle>
-            <Sparkles className="h-4 w-4 text-muted-foreground" />
+            <Sparkles className="size-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
             {loading ? (
@@ -432,7 +432,7 @@ export default function AdminPage() {
               title="Hạn dùng mặc định (ngày)"
             />
             <Button type="submit" className="sm:col-span-2" disabled={creatingCat}>
-              <Plus className="h-4 w-4" />
+              <Plus className="size-4" />
               Thêm
             </Button>
           </form>
@@ -471,7 +471,7 @@ export default function AdminPage() {
                       aria-label={`Sửa danh mục ${c.name}`}
                       onClick={() => openEditCategory(c)}
                     >
-                      <Pencil className="h-4 w-4 text-muted-foreground" />
+                      <Pencil className="size-4 text-muted-foreground" />
                     </Button>
                     <Button
                       variant="ghost"
@@ -480,7 +480,7 @@ export default function AdminPage() {
                       onClick={() => setDeleteCat(c)}
                       className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="size-4" />
                     </Button>
                   </div>
                 </li>

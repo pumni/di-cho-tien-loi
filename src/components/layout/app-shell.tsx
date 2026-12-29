@@ -167,7 +167,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
                         : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
                     )}
                   >
-                    <Icon className={cn("h-4.5 w-4.5 shrink-0", active && "text-primary")} />
+                    <Icon className={cn("size-4.5 shrink-0", active && "text-primary")} />
                     <span className="flex-1 truncate">{item.label}</span>
                   </Link>
                 );
@@ -192,7 +192,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
               >
                 <Shield
                   className={cn(
-                    "h-4.5 w-4.5 shrink-0",
+                    "size-4.5 shrink-0",
                     isRouteActive(pathname, "/admin") && "text-primary"
                   )}
                 />
@@ -224,7 +224,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
               title="Đăng xuất"
               className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="size-4" />
             </Button>
           </div>
         </div>
@@ -236,7 +236,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
         <header className="sticky top-0 z-30 hidden h-16 items-center justify-between gap-4 border-b border-border bg-card px-6 md:flex">
           <div className="flex min-w-0 items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">{routeMeta.group}</span>
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60" />
             <span className="truncate font-heading text-sm font-semibold text-foreground">
               {routeMeta.title}
             </span>
@@ -298,7 +298,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
                   active && "bg-secondary"
                 )}
               >
-                <Icon className="h-4.5 w-4.5" />
+                <Icon className="size-4.5" />
               </span>
               <span className="max-w-full truncate px-0.5">{item.label}</span>
             </Link>
@@ -322,7 +322,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
               (isMoreRouteActive || moreOpen) && "bg-secondary"
             )}
           >
-            <LayoutGrid className="h-4.5 w-4.5" />
+            <LayoutGrid className="size-4.5" />
           </span>
           <span>Thêm</span>
         </button>
@@ -374,7 +374,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
                         : "border-border bg-card text-foreground hover:bg-surface-sunken"
                     )}
                   >
-                    <Icon className={cn("h-4.5 w-4.5 shrink-0", active && "text-primary")} />
+                    <Icon className={cn("size-4.5 shrink-0", active && "text-primary")} />
                     <span className="truncate">{item.label}</span>
                   </Link>
                 );
@@ -391,7 +391,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
                       : "border-border bg-card text-foreground hover:bg-surface-sunken"
                   )}
                 >
-                  <Shield className="h-4.5 w-4.5 shrink-0 text-muted-foreground" />
+                  <Shield className="size-4.5 shrink-0 text-muted-foreground" />
                   <span>Quản trị</span>
                 </Link>
               )}
@@ -402,7 +402,7 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
               className="w-full justify-center border-destructive/25 text-destructive hover:bg-destructive-subtle"
               onClick={handleLogout}
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="size-4" />
               Đăng xuất
             </Button>
           </SheetBody>
