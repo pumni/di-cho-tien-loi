@@ -4,6 +4,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import type * as React from "react";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
 const Dialog = DialogPrimitive.Root;
@@ -67,9 +68,17 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("mb-4 flex flex-col gap-1.5", className)}
+      className={cn("mb-4 flex shrink-0 flex-col gap-1.5", className)}
       {...props}
     />
+  );
+}
+
+function DialogBody({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <ScrollArea className="-mr-3 min-h-0 flex-1">
+      <div data-slot="dialog-body" className={cn("pr-3", className)} {...props} />
+    </ScrollArea>
   );
 }
 
@@ -106,6 +115,7 @@ function DialogDescription({ className, ...props }: DialogPrimitive.Description.
 export {
   Dialog,
   DialogBackdrop,
+  DialogBody,
   DialogClose,
   DialogContent,
   DialogDescription,

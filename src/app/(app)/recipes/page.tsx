@@ -30,6 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -715,7 +716,7 @@ export default function RecipesPage() {
 
       {/* Dialog: Thêm công thức mới */}
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+        <DialogContent className="flex max-h-[85dvh] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Thêm công thức mới</DialogTitle>
             <DialogDescription>
@@ -724,395 +725,405 @@ export default function RecipesPage() {
                 : "Công thức mới sẽ được quản trị viên xem xét duyệt trước khi hiển thị chung."}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreate} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="rec-title">Tên món ăn</Label>
-              <Input
-                id="rec-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-                placeholder="Vd: Canh chua cá lóc"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="rec-desc">Mô tả ngắn</Label>
-              <Input
-                id="rec-desc"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                required
-                placeholder="Món canh chua thanh mát cho bữa cơm gia đình..."
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          <DialogBody>
+            <form onSubmit={handleCreate} className="space-y-3.5">
               <div className="space-y-1.5">
-                <Label htmlFor="rec-prep">Thời gian nấu (phút)</Label>
+                <Label htmlFor="rec-title">Tên món ăn</Label>
                 <Input
-                  id="rec-prep"
-                  type="number"
-                  min={5}
-                  max={480}
-                  value={prepMinutes}
-                  onChange={(e) => setPrepMinutes(e.target.value)}
+                  id="rec-title"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
                   required
+                  placeholder="Vd: Canh chua cá lóc"
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="rec-servings">Khẩu phần</Label>
+                <Label htmlFor="rec-desc">Mô tả ngắn</Label>
                 <Input
-                  id="rec-servings"
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={servings}
-                  onChange={(e) => setServings(e.target.value)}
+                  id="rec-desc"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
                   required
+                  placeholder="Món canh chua thanh mát cho bữa cơm gia đình..."
                 />
               </div>
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label>Nguyên liệu</Label>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() =>
-                    setIngDrafts((prev) => [
-                      ...prev,
-                      {
-                        id: crypto.randomUUID(),
-                        displayName: "",
-                        quantity: "1",
-                        unitId: units[0]?.id ?? "",
-                      },
-                    ])
-                  }
-                >
-                  <Plus className="size-3.5" /> Thêm dòng
-                </Button>
-              </div>
-              {ingDrafts.map((draft, idx) => (
-                <div key={draft.id} className="grid grid-cols-12 items-center gap-1.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="rec-prep">Thời gian nấu (phút)</Label>
                   <Input
-                    className="col-span-5"
-                    placeholder="Tên nguyên liệu"
-                    aria-label={`Tên nguyên liệu ${idx + 1}`}
-                    value={draft.displayName}
-                    required
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setIngDrafts((prev) =>
-                        prev.map((d, i) => (i === idx ? { ...d, displayName: val } : d))
-                      );
-                    }}
-                  />
-                  <Input
-                    className="col-span-3"
+                    id="rec-prep"
                     type="number"
-                    step="any"
-                    min="0.01"
-                    aria-label={`Số lượng nguyên liệu ${idx + 1}`}
-                    value={draft.quantity}
+                    min={5}
+                    max={480}
+                    value={prepMinutes}
+                    onChange={(e) => setPrepMinutes(e.target.value)}
                     required
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setIngDrafts((prev) =>
-                        prev.map((d, i) => (i === idx ? { ...d, quantity: val } : d))
-                      );
-                    }}
                   />
-                  <Select
-                    value={draft.unitId}
-                    items={units.map((u) => ({ value: u.id, label: u.label }))}
-                    onValueChange={(val) => {
-                      if (!val) return;
-                      setIngDrafts((prev) =>
-                        prev.map((d, i) => (i === idx ? { ...d, unitId: val } : d))
-                      );
-                    }}
-                  >
-                    <SelectTrigger
-                      className="col-span-3"
-                      aria-label={`Đơn vị nguyên liệu ${idx + 1}`}
-                    >
-                      <SelectValue placeholder="Đơn vị" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {units.map((u) => (
-                        <SelectItem key={u.id} value={u.id}>
-                          {u.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="rec-servings">Khẩu phần</Label>
+                  <Input
+                    id="rec-servings"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={servings}
+                    onChange={(e) => setServings(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label>Nguyên liệu</Label>
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="col-span-1"
-                    disabled={ingDrafts.length <= 1}
-                    aria-label="Xóa dòng nguyên liệu"
-                    onClick={() => setIngDrafts((prev) => prev.filter((_, i) => i !== idx))}
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      setIngDrafts((prev) => [
+                        ...prev,
+                        {
+                          id: crypto.randomUUID(),
+                          displayName: "",
+                          quantity: "1",
+                          unitId: units[0]?.id ?? "",
+                        },
+                      ])
+                    }
                   >
-                    <X className="size-3.5" />
+                    <Plus className="size-3.5" /> Thêm dòng
                   </Button>
                 </div>
-              ))}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="rec-allergens">Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)</Label>
-              <Input
-                id="rec-allergens"
-                value={allergenTagsInput}
-                onChange={(e) => setAllergenTagsInput(e.target.value)}
-                placeholder="tôm, hải sản, đậu phộng..."
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {ALLERGY_PRESETS.map((preset) => {
-                  const active = parseList(allergenTagsInput).some(
-                    (t) => t.toLowerCase() === preset.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setAllergenTagsInput((prev) => toggleListToken(prev, preset))}
-                      className={cn(
-                        "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
-                        active
-                          ? "border-destructive/30 bg-destructive-subtle text-destructive"
-                          : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
-                      )}
+                {ingDrafts.map((draft, idx) => (
+                  <div key={draft.id} className="grid grid-cols-12 items-center gap-1.5">
+                    <Input
+                      className="col-span-5"
+                      placeholder="Tên nguyên liệu"
+                      aria-label={`Tên nguyên liệu ${idx + 1}`}
+                      value={draft.displayName}
+                      required
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setIngDrafts((prev) =>
+                          prev.map((d, i) => (i === idx ? { ...d, displayName: val } : d))
+                        );
+                      }}
+                    />
+                    <Input
+                      className="col-span-3"
+                      type="number"
+                      step="any"
+                      min="0.01"
+                      aria-label={`Số lượng nguyên liệu ${idx + 1}`}
+                      value={draft.quantity}
+                      required
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setIngDrafts((prev) =>
+                          prev.map((d, i) => (i === idx ? { ...d, quantity: val } : d))
+                        );
+                      }}
+                    />
+                    <Select
+                      value={draft.unitId}
+                      items={units.map((u) => ({ value: u.id, label: u.label }))}
+                      onValueChange={(val) => {
+                        if (!val) return;
+                        setIngDrafts((prev) =>
+                          prev.map((d, i) => (i === idx ? { ...d, unitId: val } : d))
+                        );
+                      }}
                     >
-                      {preset}
-                    </button>
-                  );
-                })}
+                      <SelectTrigger
+                        className="col-span-3"
+                        aria-label={`Đơn vị nguyên liệu ${idx + 1}`}
+                      >
+                        <SelectValue placeholder="Đơn vị" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {units.map((u) => (
+                          <SelectItem key={u.id} value={u.id}>
+                            {u.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="col-span-1"
+                      disabled={ingDrafts.length <= 1}
+                      aria-label="Xóa dòng nguyên liệu"
+                      onClick={() => setIngDrafts((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="rec-instructions">Hướng dẫn chế biến</Label>
-              <Textarea
-                id="rec-instructions"
-                rows={4}
-                value={instructions}
-                onChange={(e) => setInstructions(e.target.value)}
-                required
-                placeholder="1. Sơ chế nguyên liệu...&#10;2. Nấu chín và nêm gia vị..."
-              />
-            </div>
+              <div className="space-y-2">
+                <Label htmlFor="rec-allergens">Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)</Label>
+                <Input
+                  id="rec-allergens"
+                  value={allergenTagsInput}
+                  onChange={(e) => setAllergenTagsInput(e.target.value)}
+                  placeholder="tôm, hải sản, đậu phộng..."
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {ALLERGY_PRESETS.map((preset) => {
+                    const active = parseList(allergenTagsInput).some(
+                      (t) => t.toLowerCase() === preset.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() =>
+                          setAllergenTagsInput((prev) => toggleListToken(prev, preset))
+                        }
+                        className={cn(
+                          "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
+                          active
+                            ? "border-destructive/30 bg-destructive-subtle text-destructive"
+                            : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={creating}>
-                {creating ? "Đang lưu..." : "Lưu công thức"}
-              </Button>
-            </div>
-          </form>
+              <div className="space-y-1.5">
+                <Label htmlFor="rec-instructions">Hướng dẫn chế biến</Label>
+                <Textarea
+                  id="rec-instructions"
+                  rows={4}
+                  value={instructions}
+                  onChange={(e) => setInstructions(e.target.value)}
+                  required
+                  placeholder="1. Sơ chế nguyên liệu...&#10;2. Nấu chín và nêm gia vị..."
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={creating}>
+                  {creating ? "Đang lưu..." : "Lưu công thức"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
       {/* Dialog: Sửa công thức */}
       <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
+        <DialogContent className="flex max-h-[85dvh] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Sửa công thức</DialogTitle>
             <DialogDescription>
               Cập nhật thông tin và hướng dẫn chế biến cho món ăn.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleSaveEdit} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-rec-title">Tên món ăn</Label>
-              <Input
-                id="edit-rec-title"
-                value={editTitle}
-                onChange={(e) => setEditTitle(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-rec-desc">Mô tả ngắn</Label>
-              <Input
-                id="edit-rec-desc"
-                value={editDesc}
-                onChange={(e) => setEditDesc(e.target.value)}
-                required
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          <DialogBody>
+            <form onSubmit={handleSaveEdit} className="space-y-3.5">
               <div className="space-y-1.5">
-                <Label htmlFor="edit-rec-prep">Thời gian nấu (phút)</Label>
+                <Label htmlFor="edit-rec-title">Tên món ăn</Label>
                 <Input
-                  id="edit-rec-prep"
-                  type="number"
-                  min={5}
-                  max={480}
-                  value={editPrep}
-                  onChange={(e) => setEditPrep(e.target.value)}
+                  id="edit-rec-title"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="edit-rec-servings">Khẩu phần</Label>
+                <Label htmlFor="edit-rec-desc">Mô tả ngắn</Label>
                 <Input
-                  id="edit-rec-servings"
-                  type="number"
-                  min={1}
-                  max={20}
-                  value={editServings}
-                  onChange={(e) => setEditServings(e.target.value)}
+                  id="edit-rec-desc"
+                  value={editDesc}
+                  onChange={(e) => setEditDesc(e.target.value)}
                   required
                 />
               </div>
-            </div>
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label>Nguyên liệu</Label>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="outline"
-                  onClick={() =>
-                    setEditIngDrafts((prev) => [
-                      ...prev,
-                      {
-                        id: crypto.randomUUID(),
-                        displayName: "",
-                        quantity: "1",
-                        unitId: units[0]?.id ?? "",
-                      },
-                    ])
-                  }
-                >
-                  <Plus className="size-3.5" /> Thêm dòng
-                </Button>
-              </div>
-              {editIngDrafts.map((draft, idx) => (
-                <div key={draft.id} className="grid grid-cols-12 items-center gap-1.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-rec-prep">Thời gian nấu (phút)</Label>
                   <Input
-                    className="col-span-5"
-                    placeholder="Tên nguyên liệu"
-                    aria-label={`Tên nguyên liệu sửa ${idx + 1}`}
-                    value={draft.displayName}
-                    required
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setEditIngDrafts((prev) =>
-                        prev.map((d, i) => (i === idx ? { ...d, displayName: val } : d))
-                      );
-                    }}
-                  />
-                  <Input
-                    className="col-span-3"
+                    id="edit-rec-prep"
                     type="number"
-                    step="any"
-                    min="0.01"
-                    aria-label={`Số lượng nguyên liệu sửa ${idx + 1}`}
-                    value={draft.quantity}
+                    min={5}
+                    max={480}
+                    value={editPrep}
+                    onChange={(e) => setEditPrep(e.target.value)}
                     required
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setEditIngDrafts((prev) =>
-                        prev.map((d, i) => (i === idx ? { ...d, quantity: val } : d))
-                      );
-                    }}
                   />
-                  <Select
-                    value={draft.unitId}
-                    items={units.map((u) => ({ value: u.id, label: u.label }))}
-                    onValueChange={(val) => {
-                      if (!val) return;
-                      setEditIngDrafts((prev) =>
-                        prev.map((d, i) => (i === idx ? { ...d, unitId: val } : d))
-                      );
-                    }}
-                  >
-                    <SelectTrigger
-                      className="col-span-3"
-                      aria-label={`Đơn vị nguyên liệu sửa ${idx + 1}`}
-                    >
-                      <SelectValue placeholder="Đơn vị" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {units.map((u) => (
-                        <SelectItem key={u.id} value={u.id}>
-                          {u.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-rec-servings">Khẩu phần</Label>
+                  <Input
+                    id="edit-rec-servings"
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={editServings}
+                    onChange={(e) => setEditServings(e.target.value)}
+                    required
+                  />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <Label>Nguyên liệu</Label>
                   <Button
                     type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="col-span-1"
-                    disabled={editIngDrafts.length <= 1}
-                    aria-label="Xóa dòng nguyên liệu"
-                    onClick={() => setEditIngDrafts((prev) => prev.filter((_, i) => i !== idx))}
+                    size="xs"
+                    variant="outline"
+                    onClick={() =>
+                      setEditIngDrafts((prev) => [
+                        ...prev,
+                        {
+                          id: crypto.randomUUID(),
+                          displayName: "",
+                          quantity: "1",
+                          unitId: units[0]?.id ?? "",
+                        },
+                      ])
+                    }
                   >
-                    <X className="size-3.5" />
+                    <Plus className="size-3.5" /> Thêm dòng
                   </Button>
                 </div>
-              ))}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-rec-allergens">Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)</Label>
-              <Input
-                id="edit-rec-allergens"
-                value={editAllergensInput}
-                onChange={(e) => setEditAllergensInput(e.target.value)}
-                placeholder="tôm, hải sản, đậu phộng..."
-              />
-              <div className="flex flex-wrap gap-1.5">
-                {ALLERGY_PRESETS.map((preset) => {
-                  const active = parseList(editAllergensInput).some(
-                    (t) => t.toLowerCase() === preset.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setEditAllergensInput((prev) => toggleListToken(prev, preset))}
-                      className={cn(
-                        "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
-                        active
-                          ? "border-destructive/30 bg-destructive-subtle text-destructive"
-                          : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
-                      )}
+                {editIngDrafts.map((draft, idx) => (
+                  <div key={draft.id} className="grid grid-cols-12 items-center gap-1.5">
+                    <Input
+                      className="col-span-5"
+                      placeholder="Tên nguyên liệu"
+                      aria-label={`Tên nguyên liệu sửa ${idx + 1}`}
+                      value={draft.displayName}
+                      required
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEditIngDrafts((prev) =>
+                          prev.map((d, i) => (i === idx ? { ...d, displayName: val } : d))
+                        );
+                      }}
+                    />
+                    <Input
+                      className="col-span-3"
+                      type="number"
+                      step="any"
+                      min="0.01"
+                      aria-label={`Số lượng nguyên liệu sửa ${idx + 1}`}
+                      value={draft.quantity}
+                      required
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEditIngDrafts((prev) =>
+                          prev.map((d, i) => (i === idx ? { ...d, quantity: val } : d))
+                        );
+                      }}
+                    />
+                    <Select
+                      value={draft.unitId}
+                      items={units.map((u) => ({ value: u.id, label: u.label }))}
+                      onValueChange={(val) => {
+                        if (!val) return;
+                        setEditIngDrafts((prev) =>
+                          prev.map((d, i) => (i === idx ? { ...d, unitId: val } : d))
+                        );
+                      }}
                     >
-                      {preset}
-                    </button>
-                  );
-                })}
+                      <SelectTrigger
+                        className="col-span-3"
+                        aria-label={`Đơn vị nguyên liệu sửa ${idx + 1}`}
+                      >
+                        <SelectValue placeholder="Đơn vị" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {units.map((u) => (
+                          <SelectItem key={u.id} value={u.id}>
+                            {u.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      className="col-span-1"
+                      disabled={editIngDrafts.length <= 1}
+                      aria-label="Xóa dòng nguyên liệu"
+                      onClick={() => setEditIngDrafts((prev) => prev.filter((_, i) => i !== idx))}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-rec-instructions">Hướng dẫn chế biến</Label>
-              <Textarea
-                id="edit-rec-instructions"
-                rows={4}
-                value={editInstructions}
-                onChange={(e) => setEditInstructions(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingEdit}>
-                {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+              <div className="space-y-2">
+                <Label htmlFor="edit-rec-allergens">
+                  Nhãn dị ứng (tùy chọn, cách nhau dấu phẩy)
+                </Label>
+                <Input
+                  id="edit-rec-allergens"
+                  value={editAllergensInput}
+                  onChange={(e) => setEditAllergensInput(e.target.value)}
+                  placeholder="tôm, hải sản, đậu phộng..."
+                />
+                <div className="flex flex-wrap gap-1.5">
+                  {ALLERGY_PRESETS.map((preset) => {
+                    const active = parseList(editAllergensInput).some(
+                      (t) => t.toLowerCase() === preset.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() =>
+                          setEditAllergensInput((prev) => toggleListToken(prev, preset))
+                        }
+                        className={cn(
+                          "cursor-pointer rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize transition-colors",
+                          active
+                            ? "border-destructive/30 bg-destructive-subtle text-destructive"
+                            : "border-border-subtle bg-surface-sunken/70 text-muted-foreground hover:text-foreground"
+                        )}
+                      >
+                        {preset}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-rec-instructions">Hướng dẫn chế biến</Label>
+                <Textarea
+                  id="edit-rec-instructions"
+                  rows={4}
+                  value={editInstructions}
+                  onChange={(e) => setEditInstructions(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingEdit}>
+                  {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 

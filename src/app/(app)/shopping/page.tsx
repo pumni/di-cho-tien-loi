@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -946,67 +947,69 @@ export default function ShoppingPage() {
 
       {/* Dialog: Xác nhận chuyển vào tủ lạnh kèm hạn dùng & vị trí */}
       <Dialog open={moveOpen} onOpenChange={setMoveOpen}>
-        <DialogContent className="max-h-[82vh] max-w-lg overflow-y-auto">
+        <DialogContent className="flex max-h-[82dvh] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Chuyển thực phẩm vào tủ lạnh</DialogTitle>
             <DialogDescription>
               Kiểm tra nhanh ngày hết hạn và vị trí lưu trữ trước khi nhập kho.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={confirmMoveToFridge} className="space-y-3">
-            {moveDrafts.map((draft, idx) => (
-              <div
-                key={draft.itemId}
-                className="grid grid-cols-1 items-center gap-2 rounded-xl border border-border-subtle bg-surface-sunken/70 p-2.5 sm:grid-cols-3"
-              >
-                <span className="truncate px-1 text-sm font-semibold">{draft.itemName}</span>
-                <Input
-                  type="date"
-                  aria-label={`Hạn sử dụng cho ${draft.itemName}`}
-                  value={draft.expiryDate}
-                  required
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setMoveDrafts((prev) =>
-                      prev.map((d, i) => (i === idx ? { ...d, expiryDate: val } : d))
-                    );
-                  }}
-                />
-                <Select
-                  value={draft.storageLocation}
-                  items={{
-                    cooler: "Ngăn mát",
-                    freezer: "Ngăn đông",
-                    pantry: "Kệ khô",
-                  }}
-                  onValueChange={(val) => {
-                    if (!val) return;
-                    const loc = val as "cooler" | "freezer" | "pantry";
-                    setMoveDrafts((prev) =>
-                      prev.map((d, i) => (i === idx ? { ...d, storageLocation: loc } : d))
-                    );
-                  }}
+          <DialogBody>
+            <form onSubmit={confirmMoveToFridge} className="space-y-3">
+              {moveDrafts.map((draft, idx) => (
+                <div
+                  key={draft.itemId}
+                  className="grid grid-cols-1 items-center gap-2 rounded-xl border border-border-subtle bg-surface-sunken/70 p-2.5 sm:grid-cols-3"
                 >
-                  <SelectTrigger aria-label={`Vị trí lưu trữ cho ${draft.itemName}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="cooler">Ngăn mát</SelectItem>
-                    <SelectItem value="freezer">Ngăn đông</SelectItem>
-                    <SelectItem value="pantry">Kệ khô</SelectItem>
-                  </SelectContent>
-                </Select>
+                  <span className="truncate px-1 text-sm font-semibold">{draft.itemName}</span>
+                  <Input
+                    type="date"
+                    aria-label={`Hạn sử dụng cho ${draft.itemName}`}
+                    value={draft.expiryDate}
+                    required
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setMoveDrafts((prev) =>
+                        prev.map((d, i) => (i === idx ? { ...d, expiryDate: val } : d))
+                      );
+                    }}
+                  />
+                  <Select
+                    value={draft.storageLocation}
+                    items={{
+                      cooler: "Ngăn mát",
+                      freezer: "Ngăn đông",
+                      pantry: "Kệ khô",
+                    }}
+                    onValueChange={(val) => {
+                      if (!val) return;
+                      const loc = val as "cooler" | "freezer" | "pantry";
+                      setMoveDrafts((prev) =>
+                        prev.map((d, i) => (i === idx ? { ...d, storageLocation: loc } : d))
+                      );
+                    }}
+                  >
+                    <SelectTrigger aria-label={`Vị trí lưu trữ cho ${draft.itemName}`}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cooler">Ngăn mát</SelectItem>
+                      <SelectItem value="freezer">Ngăn đông</SelectItem>
+                      <SelectItem value="pantry">Kệ khô</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              ))}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setMoveOpen(false)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={moving}>
+                  {moving ? "Đang nhập kho..." : "Xác nhận nhập kho"}
+                </Button>
               </div>
-            ))}
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setMoveOpen(false)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={moving}>
-                {moving ? "Đang nhập kho..." : "Xác nhận nhập kho"}
-              </Button>
-            </div>
-          </form>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
@@ -1015,51 +1018,53 @@ export default function ShoppingPage() {
         open={editListTarget !== null}
         onOpenChange={(open) => !open && setEditListTarget(null)}
       >
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Sửa danh sách mua sắm</DialogTitle>
             <DialogDescription>Cập nhật tên hoặc chu kỳ mua sắm.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveEditList} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-list-title">Tên danh sách</Label>
-              <Input
-                id="edit-list-title"
-                value={editListTitle}
-                onChange={(e) => setEditListTitle(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-list-period">Chu kỳ</Label>
-              <Select
-                value={editListPeriod}
-                items={{
-                  daily: "Theo ngày",
-                  weekly: "Theo tuần",
-                }}
-                onValueChange={(val) => {
-                  if (val) setEditListPeriod(val as "daily" | "weekly");
-                }}
-              >
-                <SelectTrigger id="edit-list-period">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="daily">Theo ngày</SelectItem>
-                  <SelectItem value="weekly">Theo tuần</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditListTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingList}>
-                {savingList ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+          <DialogBody>
+            <form onSubmit={saveEditList} className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-list-title">Tên danh sách</Label>
+                <Input
+                  id="edit-list-title"
+                  value={editListTitle}
+                  onChange={(e) => setEditListTitle(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-list-period">Chu kỳ</Label>
+                <Select
+                  value={editListPeriod}
+                  items={{
+                    daily: "Theo ngày",
+                    weekly: "Theo tuần",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setEditListPeriod(val as "daily" | "weekly");
+                  }}
+                >
+                  <SelectTrigger id="edit-list-period">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="daily">Theo ngày</SelectItem>
+                    <SelectItem value="weekly">Theo tuần</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditListTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingList}>
+                  {savingList ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
@@ -1068,51 +1073,53 @@ export default function ShoppingPage() {
         open={editItemTarget !== null}
         onOpenChange={(open) => !open && setEditItemTarget(null)}
       >
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Sửa mặt hàng</DialogTitle>
             <DialogDescription>Chỉnh sửa tên, số lượng hoặc ghi chú khi đi chợ.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveEditItem} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-item-name">Tên thực phẩm</Label>
-              <Input
-                id="edit-item-name"
-                value={editItemName}
-                onChange={(e) => setEditItemName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-item-qty">Số lượng ({editItemTarget?.unitLabel ?? ""})</Label>
-              <Input
-                id="edit-item-qty"
-                type="number"
-                step="any"
-                min="0.01"
-                value={editItemQty}
-                onChange={(e) => setEditItemQty(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-item-note">Ghi chú (tùy chọn)</Label>
-              <Input
-                id="edit-item-note"
-                value={editItemNote}
-                onChange={(e) => setEditItemNote(e.target.value)}
-                placeholder="Vd: Chọn quả chín vừa, ít mỡ..."
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditItemTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingItem}>
-                {savingItem ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+          <DialogBody>
+            <form onSubmit={saveEditItem} className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-item-name">Tên thực phẩm</Label>
+                <Input
+                  id="edit-item-name"
+                  value={editItemName}
+                  onChange={(e) => setEditItemName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-item-qty">Số lượng ({editItemTarget?.unitLabel ?? ""})</Label>
+                <Input
+                  id="edit-item-qty"
+                  type="number"
+                  step="any"
+                  min="0.01"
+                  value={editItemQty}
+                  onChange={(e) => setEditItemQty(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-item-note">Ghi chú (tùy chọn)</Label>
+                <Input
+                  id="edit-item-note"
+                  value={editItemNote}
+                  onChange={(e) => setEditItemNote(e.target.value)}
+                  placeholder="Vd: Chọn quả chín vừa, ít mỡ..."
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditItemTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingItem}>
+                  {savingItem ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 

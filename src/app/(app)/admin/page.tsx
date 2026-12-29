@@ -38,6 +38,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -47,6 +48,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { KpiValue, PageHeader } from "@/components/ui/page-header";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -988,38 +990,42 @@ export default function AdminPage() {
       )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList>
-          <TabsTrigger value="users">
-            <Users className="size-4" />
-            Tài khoản
-          </TabsTrigger>
-          <TabsTrigger value="categories">
-            <FolderOpen className="size-4" />
-            Danh mục
-          </TabsTrigger>
-          <TabsTrigger value="units">
-            <Ruler className="size-4" />
-            Đơn vị tính
-          </TabsTrigger>
-          <TabsTrigger value="ingredients">
-            <Carrot className="size-4" />
-            Nguyên liệu
-            {pendingIngredientsCount > 0 && (
-              <Badge variant="warning" className="ml-1 px-1.5 py-0 text-[10px] tabular-nums">
-                {pendingIngredientsCount}
-              </Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="recipes">
-            <BookOpen className="size-4" />
-            Công thức
-            {pendingRecipesCount > 0 && (
-              <Badge variant="warning" className="ml-1 px-1.5 py-0 text-[10px] tabular-nums">
-                {pendingRecipesCount}
-              </Badge>
-            )}
-          </TabsTrigger>
-        </TabsList>
+        <ScrollArea orientation="horizontal" className="-mx-1 -mb-2">
+          <div className="w-max min-w-full px-1 pb-2">
+            <TabsList>
+              <TabsTrigger value="users">
+                <Users className="size-4" />
+                Tài khoản
+              </TabsTrigger>
+              <TabsTrigger value="categories">
+                <FolderOpen className="size-4" />
+                Danh mục
+              </TabsTrigger>
+              <TabsTrigger value="units">
+                <Ruler className="size-4" />
+                Đơn vị tính
+              </TabsTrigger>
+              <TabsTrigger value="ingredients">
+                <Carrot className="size-4" />
+                Nguyên liệu
+                {pendingIngredientsCount > 0 && (
+                  <Badge variant="warning" className="ml-1 px-1.5 py-0 text-[10px] tabular-nums">
+                    {pendingIngredientsCount}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="recipes">
+                <BookOpen className="size-4" />
+                Công thức
+                {pendingRecipesCount > 0 && (
+                  <Badge variant="warning" className="ml-1 px-1.5 py-0 text-[10px] tabular-nums">
+                    {pendingRecipesCount}
+                  </Badge>
+                )}
+              </TabsTrigger>
+            </TabsList>
+          </div>
+        </ScrollArea>
 
         {/* Tab: Users */}
         <TabsContent value="users" className="mt-4">
@@ -1036,7 +1042,7 @@ export default function AdminPage() {
                 Tạo tài khoản
               </Button>
             </CardHeader>
-            <CardContent className="overflow-x-auto">
+            <CardContent>
               {loading ? (
                 <div className="space-y-2.5">
                   {[1, 2, 3].map((i) => (
@@ -1044,101 +1050,103 @@ export default function AdminPage() {
                   ))}
                 </div>
               ) : (
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-border-subtle text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
-                      <th className="py-2.5 pr-4">Người dùng</th>
-                      <th className="py-2.5 pr-4">Email</th>
-                      <th className="py-2.5 pr-4">Vai trò</th>
-                      <th className="py-2.5 pr-4">Trạng thái</th>
-                      <th className="py-2.5 text-right">Thao tác</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border-subtle">
-                    {users.map((u) => (
-                      <tr key={u.id} className="transition-colors hover:bg-surface-sunken/35">
-                        <td className="py-3 pr-4">
-                          <div className="flex items-center gap-2.5">
-                            <Avatar
-                              name={u.fullName}
-                              size="sm"
-                              tone={u.role === "admin" ? "warm" : "primary"}
-                            />
-                            <span className="font-semibold whitespace-nowrap text-foreground">
-                              {u.fullName}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-3 pr-4 text-muted-foreground">{u.email}</td>
-                        <td className="py-3 pr-4">
-                          <Select
-                            value={u.role}
-                            items={{
-                              owner: "Chủ hộ",
-                              member: "Thành viên",
-                              admin: "Quản trị viên",
-                            }}
-                            onValueChange={(val) => {
-                              if (!val) return;
-                              updateUser(u.id, {
-                                role: val as "owner" | "member" | "admin",
-                              });
-                            }}
-                          >
-                            <SelectTrigger
-                              uiSize="sm"
-                              className="w-36"
-                              aria-label={`Vai trò của ${u.fullName}`}
+                <ScrollArea orientation="horizontal">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-border-subtle text-left text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
+                        <th className="py-2.5 pr-4">Người dùng</th>
+                        <th className="py-2.5 pr-4">Email</th>
+                        <th className="py-2.5 pr-4">Vai trò</th>
+                        <th className="py-2.5 pr-4">Trạng thái</th>
+                        <th className="py-2.5 text-right">Thao tác</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border-subtle">
+                      {users.map((u) => (
+                        <tr key={u.id} className="transition-colors hover:bg-surface-sunken/35">
+                          <td className="py-3 pr-4">
+                            <div className="flex items-center gap-2.5">
+                              <Avatar
+                                name={u.fullName}
+                                size="sm"
+                                tone={u.role === "admin" ? "warm" : "primary"}
+                              />
+                              <span className="font-semibold whitespace-nowrap text-foreground">
+                                {u.fullName}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-3 pr-4 text-muted-foreground">{u.email}</td>
+                          <td className="py-3 pr-4">
+                            <Select
+                              value={u.role}
+                              items={{
+                                owner: "Chủ hộ",
+                                member: "Thành viên",
+                                admin: "Quản trị viên",
+                              }}
+                              onValueChange={(val) => {
+                                if (!val) return;
+                                updateUser(u.id, {
+                                  role: val as "owner" | "member" | "admin",
+                                });
+                              }}
                             >
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="owner">Chủ hộ</SelectItem>
-                              <SelectItem value="member">Thành viên</SelectItem>
-                              <SelectItem value="admin">Quản trị viên</SelectItem>
-                            </SelectContent>
-                          </Select>
-                        </td>
-                        <td className="py-3 pr-4">
-                          <Badge variant={u.isActive ? "success" : "danger"}>
-                            {u.isActive ? "Hoạt động" : "Đã khóa"}
-                          </Badge>
-                        </td>
-                        <td className="py-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <Button
-                              size="icon-sm"
-                              variant="ghost"
-                              aria-label={`Sửa tài khoản ${u.email}`}
-                              title="Sửa họ tên / đặt lại mật khẩu"
-                              onClick={() => openEditUser(u)}
-                            >
-                              <Pencil className="size-4 text-muted-foreground" />
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant={u.isActive ? "outline" : "secondary"}
-                              onClick={() => updateUser(u.id, { isActive: !u.isActive })}
-                            >
-                              {u.isActive ? "Khóa" : "Mở khóa"}
-                            </Button>
-                            {u.id !== currentUserId && (
+                              <SelectTrigger
+                                uiSize="sm"
+                                className="w-36"
+                                aria-label={`Vai trò của ${u.fullName}`}
+                              >
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="owner">Chủ hộ</SelectItem>
+                                <SelectItem value="member">Thành viên</SelectItem>
+                                <SelectItem value="admin">Quản trị viên</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </td>
+                          <td className="py-3 pr-4">
+                            <Badge variant={u.isActive ? "success" : "danger"}>
+                              {u.isActive ? "Hoạt động" : "Đã khóa"}
+                            </Badge>
+                          </td>
+                          <td className="py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
                               <Button
                                 size="icon-sm"
                                 variant="ghost"
-                                aria-label={`Xóa tài khoản ${u.email}`}
-                                onClick={() => setDeleteUserTarget(u)}
-                                className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                                aria-label={`Sửa tài khoản ${u.email}`}
+                                title="Sửa họ tên / đặt lại mật khẩu"
+                                onClick={() => openEditUser(u)}
                               >
-                                <Trash2 className="size-4" />
+                                <Pencil className="size-4 text-muted-foreground" />
                               </Button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                              <Button
+                                size="sm"
+                                variant={u.isActive ? "outline" : "secondary"}
+                                onClick={() => updateUser(u.id, { isActive: !u.isActive })}
+                              >
+                                {u.isActive ? "Khóa" : "Mở khóa"}
+                              </Button>
+                              {u.id !== currentUserId && (
+                                <Button
+                                  size="icon-sm"
+                                  variant="ghost"
+                                  aria-label={`Xóa tài khoản ${u.email}`}
+                                  onClick={() => setDeleteUserTarget(u)}
+                                  className="text-muted-foreground hover:bg-destructive-subtle hover:text-destructive"
+                                >
+                                  <Trash2 className="size-4" />
+                                </Button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ScrollArea>
               )}
             </CardContent>
           </Card>
@@ -1818,130 +1826,134 @@ export default function AdminPage() {
 
       {/* Dialog: Tạo tài khoản */}
       <Dialog open={createUserOpen} onOpenChange={setCreateUserOpen}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Tạo tài khoản mới</DialogTitle>
             <DialogDescription>
               Mật khẩu sẽ được băm bằng bcrypt trước khi lưu vào cơ sở dữ liệu.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={createUser} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="admin-user-name">Họ và tên</Label>
-              <Input
-                id="admin-user-name"
-                value={newUserName}
-                onChange={(e) => setNewUserName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="admin-user-email">Email</Label>
-              <Input
-                id="admin-user-email"
-                type="email"
-                value={newUserEmail}
-                onChange={(e) => setNewUserEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          <DialogBody>
+            <form onSubmit={createUser} className="space-y-3.5">
               <div className="space-y-1.5">
-                <Label htmlFor="admin-user-pw">Mật khẩu (≥ 8 ký tự)</Label>
+                <Label htmlFor="admin-user-name">Họ và tên</Label>
                 <Input
-                  id="admin-user-pw"
-                  type="password"
-                  minLength={8}
-                  value={newUserPassword}
-                  onChange={(e) => setNewUserPassword(e.target.value)}
+                  id="admin-user-name"
+                  value={newUserName}
+                  onChange={(e) => setNewUserName(e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="admin-user-role">Vai trò</Label>
-                <Select
-                  value={newUserRole}
-                  items={{
-                    owner: "Chủ hộ",
-                    member: "Thành viên",
-                    admin: "Quản trị viên",
-                  }}
-                  onValueChange={(val) => {
-                    if (val) setNewUserRole(val as "owner" | "member" | "admin");
-                  }}
-                >
-                  <SelectTrigger id="admin-user-role">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="owner">Chủ hộ</SelectItem>
-                    <SelectItem value="member">Thành viên</SelectItem>
-                    <SelectItem value="admin">Quản trị viên</SelectItem>
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="admin-user-email">Email</Label>
+                <Input
+                  id="admin-user-email"
+                  type="email"
+                  value={newUserEmail}
+                  onChange={(e) => setNewUserEmail(e.target.value)}
+                  required
+                />
               </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setCreateUserOpen(false)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={creatingUser}>
-                {creatingUser ? "Đang tạo..." : "Tạo tài khoản"}
-              </Button>
-            </div>
-          </form>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-user-pw">Mật khẩu (≥ 8 ký tự)</Label>
+                  <Input
+                    id="admin-user-pw"
+                    type="password"
+                    minLength={8}
+                    value={newUserPassword}
+                    onChange={(e) => setNewUserPassword(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="admin-user-role">Vai trò</Label>
+                  <Select
+                    value={newUserRole}
+                    items={{
+                      owner: "Chủ hộ",
+                      member: "Thành viên",
+                      admin: "Quản trị viên",
+                    }}
+                    onValueChange={(val) => {
+                      if (val) setNewUserRole(val as "owner" | "member" | "admin");
+                    }}
+                  >
+                    <SelectTrigger id="admin-user-role">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="owner">Chủ hộ</SelectItem>
+                      <SelectItem value="member">Thành viên</SelectItem>
+                      <SelectItem value="admin">Quản trị viên</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setCreateUserOpen(false)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={creatingUser}>
+                  {creatingUser ? "Đang tạo..." : "Tạo tài khoản"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
       {/* Dialog: Sửa danh mục */}
       <Dialog open={editCat !== null} onOpenChange={(open) => !open && setEditCat(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Sửa danh mục thực phẩm</DialogTitle>
             <DialogDescription>
               Cập nhật tên, mẹo bảo quản và số ngày hạn dùng mặc định.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveEditCategory} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-cat-name">Tên danh mục</Label>
-              <Input
-                id="edit-cat-name"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-cat-tip">Gợi ý bảo quản tối ưu</Label>
-              <Textarea
-                id="edit-cat-tip"
-                value={editTip}
-                onChange={(e) => setEditTip(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-cat-days">Hạn dùng mặc định (ngày)</Label>
-              <Input
-                id="edit-cat-days"
-                type="number"
-                min={1}
-                max={365}
-                value={editDays}
-                onChange={(e) => setEditDays(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditCat(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingCat}>
-                {savingCat ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+          <DialogBody>
+            <form onSubmit={saveEditCategory} className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-cat-name">Tên danh mục</Label>
+                <Input
+                  id="edit-cat-name"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-cat-tip">Gợi ý bảo quản tối ưu</Label>
+                <Textarea
+                  id="edit-cat-tip"
+                  value={editTip}
+                  onChange={(e) => setEditTip(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-cat-days">Hạn dùng mặc định (ngày)</Label>
+                <Input
+                  id="edit-cat-days"
+                  type="number"
+                  min={1}
+                  max={365}
+                  value={editDays}
+                  onChange={(e) => setEditDays(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditCat(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingCat}>
+                  {savingCat ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
@@ -1950,7 +1962,7 @@ export default function AdminPage() {
         open={editUserTarget !== null}
         onOpenChange={(open) => !open && setEditUserTarget(null)}
       >
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Sửa tài khoản người dùng</DialogTitle>
             <DialogDescription>
@@ -1959,36 +1971,38 @@ export default function AdminPage() {
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveEditUser} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-user-name">Họ và tên</Label>
-              <Input
-                id="edit-user-name"
-                value={editUserName}
-                onChange={(e) => setEditUserName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-user-pw">Mật khẩu mới (tùy chọn, ≥ 8 ký tự)</Label>
-              <Input
-                id="edit-user-pw"
-                type="password"
-                minLength={8}
-                placeholder="Để trống nếu giữ nguyên mật khẩu"
-                value={editUserPassword}
-                onChange={(e) => setEditUserPassword(e.target.value)}
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditUserTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingUser}>
-                {savingUser ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+          <DialogBody>
+            <form onSubmit={saveEditUser} className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-user-name">Họ và tên</Label>
+                <Input
+                  id="edit-user-name"
+                  value={editUserName}
+                  onChange={(e) => setEditUserName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-user-pw">Mật khẩu mới (tùy chọn, ≥ 8 ký tự)</Label>
+                <Input
+                  id="edit-user-pw"
+                  type="password"
+                  minLength={8}
+                  placeholder="Để trống nếu giữ nguyên mật khẩu"
+                  value={editUserPassword}
+                  onChange={(e) => setEditUserPassword(e.target.value)}
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditUserTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingUser}>
+                  {savingUser ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
@@ -1997,82 +2011,84 @@ export default function AdminPage() {
         open={editIngTarget !== null}
         onOpenChange={(open) => !open && setEditIngTarget(null)}
       >
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Sửa nguyên liệu chuẩn</DialogTitle>
             <DialogDescription>Cập nhật tên, danh mục, đơn vị mặc định và alias.</DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveEditIngredient} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-ing-name">Tên nguyên liệu</Label>
-              <Input
-                id="edit-ing-name"
-                value={editIngName}
-                onChange={(e) => setEditIngName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          <DialogBody>
+            <form onSubmit={saveEditIngredient} className="space-y-3.5">
               <div className="space-y-1.5">
-                <Label htmlFor="edit-ing-cat">Danh mục</Label>
-                <Select
-                  value={editIngCatId}
-                  items={categories.map((c) => ({ value: c.id, label: c.name }))}
-                  onValueChange={(val) => {
-                    if (val) setEditIngCatId(val);
-                  }}
-                >
-                  <SelectTrigger id="edit-ing-cat">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="edit-ing-name">Tên nguyên liệu</Label>
+                <Input
+                  id="edit-ing-name"
+                  value={editIngName}
+                  onChange={(e) => setEditIngName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-ing-cat">Danh mục</Label>
+                  <Select
+                    value={editIngCatId}
+                    items={categories.map((c) => ({ value: c.id, label: c.name }))}
+                    onValueChange={(val) => {
+                      if (val) setEditIngCatId(val);
+                    }}
+                  >
+                    <SelectTrigger id="edit-ing-cat">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-ing-unit">Đơn vị chuẩn</Label>
+                  <Select
+                    value={editIngUnitId}
+                    items={units.map((u) => ({ value: u.id, label: u.label }))}
+                    onValueChange={(val) => {
+                      if (val) setEditIngUnitId(val);
+                    }}
+                  >
+                    <SelectTrigger id="edit-ing-unit">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="edit-ing-unit">Đơn vị chuẩn</Label>
-                <Select
-                  value={editIngUnitId}
-                  items={units.map((u) => ({ value: u.id, label: u.label }))}
-                  onValueChange={(val) => {
-                    if (val) setEditIngUnitId(val);
-                  }}
-                >
-                  <SelectTrigger id="edit-ing-unit">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {units.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {u.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Label htmlFor="edit-ing-aliases">Tên gọi khác (cách nhau dấu phẩy)</Label>
+                <Input
+                  id="edit-ing-aliases"
+                  value={editIngAliases}
+                  onChange={(e) => setEditIngAliases(e.target.value)}
+                />
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-ing-aliases">Tên gọi khác (cách nhau dấu phẩy)</Label>
-              <Input
-                id="edit-ing-aliases"
-                value={editIngAliases}
-                onChange={(e) => setEditIngAliases(e.target.value)}
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditIngTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingIng}>
-                {savingIng ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditIngTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingIng}>
+                  {savingIng ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
@@ -2138,55 +2154,57 @@ export default function AdminPage() {
         open={editUnitTarget !== null}
         onOpenChange={(open) => !open && setEditUnitTarget(null)}
       >
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Sửa đơn vị tính</DialogTitle>
             <DialogDescription>
               {editUnitTarget ? `Mã đơn vị: ${editUnitTarget.code}` : ""}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveEditUnit} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-unit-label">Nhãn hiển thị</Label>
-              <Input
-                id="edit-unit-label"
-                value={editUnitLabel}
-                onChange={(e) => setEditUnitLabel(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-unit-dim">Nhóm đo lường</Label>
-              <Select
-                value={editUnitDimension}
-                items={{
-                  mass: "Khối lượng",
-                  volume: "Thể tích",
-                  count: "Đếm",
-                }}
-                onValueChange={(val) => {
-                  if (val) setEditUnitDimension(val as "mass" | "volume" | "count");
-                }}
-              >
-                <SelectTrigger id="edit-unit-dim">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="mass">Khối lượng</SelectItem>
-                  <SelectItem value="volume">Thể tích</SelectItem>
-                  <SelectItem value="count">Đếm</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditUnitTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingUnit}>
-                {savingUnit ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+          <DialogBody>
+            <form onSubmit={saveEditUnit} className="space-y-3.5">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-unit-label">Nhãn hiển thị</Label>
+                <Input
+                  id="edit-unit-label"
+                  value={editUnitLabel}
+                  onChange={(e) => setEditUnitLabel(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-unit-dim">Nhóm đo lường</Label>
+                <Select
+                  value={editUnitDimension}
+                  items={{
+                    mass: "Khối lượng",
+                    volume: "Thể tích",
+                    count: "Đếm",
+                  }}
+                  onValueChange={(val) => {
+                    if (val) setEditUnitDimension(val as "mass" | "volume" | "count");
+                  }}
+                >
+                  <SelectTrigger id="edit-unit-dim">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mass">Khối lượng</SelectItem>
+                    <SelectItem value="volume">Thể tích</SelectItem>
+                    <SelectItem value="count">Đếm</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditUnitTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingUnit}>
+                  {savingUnit ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 

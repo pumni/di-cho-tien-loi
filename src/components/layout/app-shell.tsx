@@ -24,6 +24,7 @@ import { NotificationBell } from "@/components/layout/notification-bell";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sheet,
   SheetBody,
@@ -145,62 +146,64 @@ export function AppShell({ user, children }: { user: NavUser; children: React.Re
           </Link>
         </div>
 
-        <nav aria-label="Điều hướng chính" className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {navGroups.map((group) => (
-            <div key={group.label} className="space-y-1">
-              <p className="px-3 pb-1 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
-                {group.label}
-              </p>
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const active = isRouteActive(pathname, item.href);
+        <ScrollArea className="min-h-0 flex-1">
+          <nav aria-label="Điều hướng chính" className="space-y-5 px-3 py-4">
+            {navGroups.map((group) => (
+              <div key={group.label} className="space-y-1">
+                <p className="px-3 pb-1 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
+                  {group.label}
+                </p>
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const active = isRouteActive(pathname, item.href);
 
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150",
-                      active
-                        ? "bg-secondary text-secondary-foreground"
-                        : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
-                    )}
-                  >
-                    <Icon className={cn("size-4.5 shrink-0", active && "text-primary")} />
-                    <span className="flex-1 truncate">{item.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-          ))}
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150",
+                        active
+                          ? "bg-secondary text-secondary-foreground"
+                          : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
+                      )}
+                    >
+                      <Icon className={cn("size-4.5 shrink-0", active && "text-primary")} />
+                      <span className="flex-1 truncate">{item.label}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            ))}
 
-          {user.role === "admin" && (
-            <div className="space-y-1 border-t border-border-subtle pt-2">
-              <p className="px-3 pb-1 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
-                Hệ thống
-              </p>
-              <Link
-                href="/admin"
-                aria-current={isRouteActive(pathname, "/admin") ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
-                  isRouteActive(pathname, "/admin")
-                    ? "bg-secondary text-secondary-foreground shadow-soft ring-1 ring-primary/10"
-                    : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
-                )}
-              >
-                <Shield
+            {user.role === "admin" && (
+              <div className="space-y-1 border-t border-border-subtle pt-2">
+                <p className="px-3 pb-1 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground/80 uppercase">
+                  Hệ thống
+                </p>
+                <Link
+                  href="/admin"
+                  aria-current={isRouteActive(pathname, "/admin") ? "page" : undefined}
                   className={cn(
-                    "size-4.5 shrink-0",
-                    isRouteActive(pathname, "/admin") && "text-primary"
+                    "flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all duration-150",
+                    isRouteActive(pathname, "/admin")
+                      ? "bg-secondary text-secondary-foreground shadow-soft ring-1 ring-primary/10"
+                      : "text-muted-foreground hover:bg-surface-sunken hover:text-foreground"
                   )}
-                />
-                <span>Quản trị</span>
-              </Link>
-            </div>
-          )}
-        </nav>
+                >
+                  <Shield
+                    className={cn(
+                      "size-4.5 shrink-0",
+                      isRouteActive(pathname, "/admin") && "text-primary"
+                    )}
+                  />
+                  <span>Quản trị</span>
+                </Link>
+              </div>
+            )}
+          </nav>
+        </ScrollArea>
 
         {/* User footer card */}
         <div className="shrink-0 border-t border-border-subtle p-3">

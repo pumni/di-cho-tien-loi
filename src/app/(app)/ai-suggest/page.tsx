@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -746,7 +747,7 @@ export default function AiSuggestPage() {
 
       {/* Dialog: Thêm món gợi ý AI vào thực đơn */}
       <Dialog open={mealTarget !== null} onOpenChange={(open) => !open && setMealTarget(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Thêm món vào thực đơn tuần</DialogTitle>
             <DialogDescription>
@@ -755,53 +756,55 @@ export default function AiSuggestPage() {
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={confirmAddToMealPlan} className="space-y-3.5">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="ai-plan-date">Ngày</Label>
-                <Input
-                  id="ai-plan-date"
-                  type="date"
-                  value={planDate}
-                  onChange={(e) => setPlanDate(e.target.value)}
-                  required
-                />
+          <DialogBody>
+            <form onSubmit={confirmAddToMealPlan} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="ai-plan-date">Ngày</Label>
+                  <Input
+                    id="ai-plan-date"
+                    type="date"
+                    value={planDate}
+                    onChange={(e) => setPlanDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="ai-plan-slot">Buổi ăn</Label>
+                  <Select
+                    value={planSlot}
+                    items={{
+                      breakfast: "Bữa sáng",
+                      lunch: "Bữa trưa",
+                      dinner: "Bữa tối",
+                      snack: "Bữa phụ",
+                    }}
+                    onValueChange={(val) => {
+                      if (val) setPlanSlot(val);
+                    }}
+                  >
+                    <SelectTrigger id="ai-plan-slot">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="breakfast">Bữa sáng</SelectItem>
+                      <SelectItem value="lunch">Bữa trưa</SelectItem>
+                      <SelectItem value="dinner">Bữa tối</SelectItem>
+                      <SelectItem value="snack">Bữa phụ</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="ai-plan-slot">Buổi ăn</Label>
-                <Select
-                  value={planSlot}
-                  items={{
-                    breakfast: "Bữa sáng",
-                    lunch: "Bữa trưa",
-                    dinner: "Bữa tối",
-                    snack: "Bữa phụ",
-                  }}
-                  onValueChange={(val) => {
-                    if (val) setPlanSlot(val);
-                  }}
-                >
-                  <SelectTrigger id="ai-plan-slot">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="breakfast">Bữa sáng</SelectItem>
-                    <SelectItem value="lunch">Bữa trưa</SelectItem>
-                    <SelectItem value="dinner">Bữa tối</SelectItem>
-                    <SelectItem value="snack">Bữa phụ</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setMealTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingMeal}>
+                  {savingMeal ? "Đang lưu..." : "Xác nhận thêm"}
+                </Button>
               </div>
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setMealTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingMeal}>
-                {savingMeal ? "Đang lưu..." : "Xác nhận thêm"}
-              </Button>
-            </div>
-          </form>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </div>

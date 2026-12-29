@@ -2,6 +2,7 @@
 
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { Check, ChevronDown } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
 const Select = SelectPrimitive.Root;
@@ -54,12 +55,16 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           className={cn(
-            "max-h-72 min-w-(--anchor-width) overflow-y-auto rounded-xl border border-border-subtle bg-popover p-1 text-popover-foreground shadow-elevated outline-hidden transition-all duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
+            "max-h-72 min-w-(--anchor-width) overflow-hidden rounded-xl border border-border-subtle bg-popover text-popover-foreground shadow-elevated outline-hidden transition-all duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0",
             className
           )}
           {...props}
         >
-          <SelectPrimitive.List>{children}</SelectPrimitive.List>
+          <ScrollArea className="max-h-[inherit]" orientation="vertical">
+            <div className="p-1 pr-2.5">
+              <SelectPrimitive.List>{children}</SelectPrimitive.List>
+            </div>
+          </ScrollArea>
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -93,7 +94,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
           </Button>
         }
       />
-      <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
+      <DialogContent className="flex max-h-[80dvh] max-w-lg flex-col overflow-hidden">
         <DialogHeader>
           <div className="flex items-center gap-2">
             <DialogTitle>Thông báo hạn sử dụng</DialogTitle>
@@ -108,59 +109,61 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
           </DialogDescription>
         </DialogHeader>
 
-        {items.length === 0 ? (
-          <EmptyState
-            compact
-            icon={BellOff}
-            title="Chưa có thông báo nào"
-            description="Tủ lạnh của bạn đang ở trạng thái tốt, chưa có món nào sắp hết hạn."
-          />
-        ) : (
-          <ul className="divide-y divide-border-subtle">
-            {items.map((n) => (
-              <li
-                key={n.id}
-                className={`flex items-start justify-between gap-3 py-3 transition-opacity ${
-                  n.isRead ? "opacity-60" : ""
-                }`}
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-semibold text-foreground">{n.title}</p>
-                    <Badge
-                      variant={
-                        n.type === "expired"
-                          ? "danger"
+        <DialogBody>
+          {items.length === 0 ? (
+            <EmptyState
+              compact
+              icon={BellOff}
+              title="Chưa có thông báo nào"
+              description="Tủ lạnh của bạn đang ở trạng thái tốt, chưa có món nào sắp hết hạn."
+            />
+          ) : (
+            <ul className="divide-y divide-border-subtle">
+              {items.map((n) => (
+                <li
+                  key={n.id}
+                  className={`flex items-start justify-between gap-3 py-3 transition-opacity ${
+                    n.isRead ? "opacity-60" : ""
+                  }`}
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-sm font-semibold text-foreground">{n.title}</p>
+                      <Badge
+                        variant={
+                          n.type === "expired"
+                            ? "danger"
+                            : n.type === "expiring_soon"
+                              ? "warning"
+                              : "default"
+                        }
+                      >
+                        {n.type === "expired"
+                          ? "Quá hạn"
                           : n.type === "expiring_soon"
-                            ? "warning"
-                            : "default"
-                      }
-                    >
-                      {n.type === "expired"
-                        ? "Quá hạn"
-                        : n.type === "expiring_soon"
-                          ? "≤ 3 ngày"
-                          : "Hệ thống"}
-                    </Badge>
+                            ? "≤ 3 ngày"
+                            : "Hệ thống"}
+                      </Badge>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground">{n.message}</p>
                   </div>
-                  <p className="text-xs leading-relaxed text-muted-foreground">{n.message}</p>
-                </div>
-                {!n.isRead && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="Đánh dấu đã đọc"
-                    title="Đánh dấu đã đọc"
-                    onClick={() => markRead(n.id)}
-                    className="shrink-0 text-primary hover:bg-secondary"
-                  >
-                    <Check className="size-4" />
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+                  {!n.isRead && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Đánh dấu đã đọc"
+                      title="Đánh dấu đã đọc"
+                      onClick={() => markRead(n.id)}
+                      className="shrink-0 text-primary hover:bg-secondary"
+                    >
+                      <Check className="size-4" />
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </DialogBody>
       </DialogContent>
     </Dialog>
   );

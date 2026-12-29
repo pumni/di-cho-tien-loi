@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -34,6 +35,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/ui/page-header";
 import { Progress } from "@/components/ui/progress";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
@@ -616,7 +618,7 @@ export default function MealPlanPage() {
               <Skeleton className="h-96 w-full rounded-2xl" />
             ) : (
               <Card className="overflow-hidden">
-                <div className="overflow-x-auto">
+                <ScrollArea orientation="horizontal">
                   <div className="min-w-[860px]">
                     {/* Day headers */}
                     <div
@@ -779,7 +781,7 @@ export default function MealPlanPage() {
                       );
                     })}
                   </div>
-                </div>
+                </ScrollArea>
               </Card>
             )}
           </TabsContent>
@@ -880,52 +882,56 @@ export default function MealPlanPage() {
 
       {/* Dialog: Đề xuất bữa ăn từ thực phẩm trong tủ lạnh */}
       <Dialog open={suggestOpen} onOpenChange={setSuggestOpen}>
-        <DialogContent className="max-h-[82vh] max-w-lg overflow-y-auto">
+        <DialogContent className="flex max-h-[82dvh] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Đề xuất bữa ăn từ tủ lạnh</DialogTitle>
             <DialogDescription>
               Xếp hạng các công thức theo tỷ lệ nguyên liệu đang sẵn có trong tủ lạnh gia đình bạn.
             </DialogDescription>
           </DialogHeader>
-          {fridgeSuggestedRecipes.length === 0 ? (
-            <EmptyState
-              compact
-              icon={UtensilsCrossed}
-              title="Chưa có công thức khả dụng"
-              description="Thêm công thức hoặc dùng trang Gợi ý AI để tìm món phù hợp."
-            />
-          ) : (
-            <ul className="divide-y divide-border-subtle">
-              {fridgeSuggestedRecipes.slice(0, 6).map((r) => {
-                const pct = Math.round((r.matchRatio ?? 0) * 100);
-                return (
-                  <li key={r.id} className="flex items-center justify-between gap-3 py-3">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <p className="truncate text-sm font-semibold text-foreground">{r.title}</p>
-                      <p className="line-clamp-1 text-xs text-muted-foreground">{r.description}</p>
-                      <div className="flex items-center gap-2 text-[11px] tabular-nums">
-                        <Badge variant={pct >= 70 ? "success" : pct >= 40 ? "warning" : "muted"}>
-                          Khớp {pct}% ({r.matchedCount}/{r.ingredients?.length ?? 0})
-                        </Badge>
-                        <span className="text-muted-foreground">{r.prepMinutes} phút</span>
+          <DialogBody>
+            {fridgeSuggestedRecipes.length === 0 ? (
+              <EmptyState
+                compact
+                icon={UtensilsCrossed}
+                title="Chưa có công thức khả dụng"
+                description="Thêm công thức hoặc dùng trang Gợi ý AI để tìm món phù hợp."
+              />
+            ) : (
+              <ul className="divide-y divide-border-subtle">
+                {fridgeSuggestedRecipes.slice(0, 6).map((r) => {
+                  const pct = Math.round((r.matchRatio ?? 0) * 100);
+                  return (
+                    <li key={r.id} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="truncate text-sm font-semibold text-foreground">{r.title}</p>
+                        <p className="line-clamp-1 text-xs text-muted-foreground">
+                          {r.description}
+                        </p>
+                        <div className="flex items-center gap-2 text-[11px] tabular-nums">
+                          <Badge variant={pct >= 70 ? "success" : pct >= 40 ? "warning" : "muted"}>
+                            Khớp {pct}% ({r.matchedCount}/{r.ingredients?.length ?? 0})
+                          </Badge>
+                          <span className="text-muted-foreground">{r.prepMinutes} phút</span>
+                        </div>
                       </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => {
-                        setSuggestOpen(false);
-                        openAddDialog(undefined, undefined, r.id);
-                      }}
-                    >
-                      <Plus className="size-3.5" />
-                      Chọn
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setSuggestOpen(false);
+                          openAddDialog(undefined, undefined, r.id);
+                        }}
+                      >
+                        <Plus className="size-3.5" />
+                        Chọn
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </DialogBody>
           <div className="flex items-center justify-between gap-2 border-t border-border-subtle pt-3">
             <Link href="/ai-suggest" className="text-xs font-medium text-primary hover:underline">
               Mở Gợi ý món ăn AI nâng cao →
@@ -939,191 +945,195 @@ export default function MealPlanPage() {
 
       {/* Dialog: Chỉnh sửa bữa ăn trong thực đơn */}
       <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Chỉnh sửa bữa ăn</DialogTitle>
             <DialogDescription>
               Đổi ngày, buổi ăn, công thức hoặc khẩu phần cho bữa ăn này.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={saveEditEntry} className="space-y-3.5">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-meal-date">Ngày</Label>
-                <Input
-                  id="edit-meal-date"
-                  type="date"
-                  value={editDate}
-                  onChange={(e) => setEditDate(e.target.value)}
-                  required
-                />
+          <DialogBody>
+            <form onSubmit={saveEditEntry} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-meal-date">Ngày</Label>
+                  <Input
+                    id="edit-meal-date"
+                    type="date"
+                    value={editDate}
+                    onChange={(e) => setEditDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-meal-slot">Buổi ăn</Label>
+                  <Select
+                    value={editSlot}
+                    items={{
+                      breakfast: "Bữa sáng",
+                      lunch: "Bữa trưa",
+                      dinner: "Bữa tối",
+                      snack: "Bữa phụ",
+                    }}
+                    onValueChange={(val) => {
+                      if (val) setEditSlot(val);
+                    }}
+                  >
+                    <SelectTrigger id="edit-meal-slot">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="breakfast">Bữa sáng</SelectItem>
+                      <SelectItem value="lunch">Bữa trưa</SelectItem>
+                      <SelectItem value="dinner">Bữa tối</SelectItem>
+                      <SelectItem value="snack">Bữa phụ</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="edit-meal-slot">Buổi ăn</Label>
+                <Label htmlFor="edit-meal-recipe">Công thức món ăn</Label>
                 <Select
-                  value={editSlot}
-                  items={{
-                    breakfast: "Bữa sáng",
-                    lunch: "Bữa trưa",
-                    dinner: "Bữa tối",
-                    snack: "Bữa phụ",
-                  }}
+                  value={editRecipeId}
+                  items={recipes.map((r) => ({ value: r.id, label: r.title }))}
                   onValueChange={(val) => {
-                    if (val) setEditSlot(val);
+                    if (val) setEditRecipeId(val);
                   }}
                 >
-                  <SelectTrigger id="edit-meal-slot">
-                    <SelectValue />
+                  <SelectTrigger id="edit-meal-recipe">
+                    <SelectValue placeholder="Chọn công thức" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="breakfast">Bữa sáng</SelectItem>
-                    <SelectItem value="lunch">Bữa trưa</SelectItem>
-                    <SelectItem value="dinner">Bữa tối</SelectItem>
-                    <SelectItem value="snack">Bữa phụ</SelectItem>
+                    {recipes.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.title}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-meal-recipe">Công thức món ăn</Label>
-              <Select
-                value={editRecipeId}
-                items={recipes.map((r) => ({ value: r.id, label: r.title }))}
-                onValueChange={(val) => {
-                  if (val) setEditRecipeId(val);
-                }}
-              >
-                <SelectTrigger id="edit-meal-recipe">
-                  <SelectValue placeholder="Chọn công thức" />
-                </SelectTrigger>
-                <SelectContent>
-                  {recipes.map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
-                      {r.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-meal-servings">Khẩu phần</Label>
-              <Input
-                id="edit-meal-servings"
-                type="number"
-                min={1}
-                max={20}
-                value={editServings}
-                onChange={(e) => setEditServings(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingEdit || !editRecipeId}>
-                {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-meal-servings">Khẩu phần</Label>
+                <Input
+                  id="edit-meal-servings"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={editServings}
+                  onChange={(e) => setEditServings(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingEdit || !editRecipeId}>
+                  {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
       {/* Dialog: Thêm món vào thực đơn */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Thêm món vào thực đơn</DialogTitle>
             <DialogDescription>
               Chọn ngày, buổi ăn và công thức phù hợp cho gia đình.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={addEntry} className="space-y-3.5">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="meal-date">Ngày</Label>
-                <Input
-                  id="meal-date"
-                  type="date"
-                  value={mealDate}
-                  onChange={(e) => setMealDate(e.target.value)}
-                  required
-                />
+          <DialogBody>
+            <form onSubmit={addEntry} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="meal-date">Ngày</Label>
+                  <Input
+                    id="meal-date"
+                    type="date"
+                    value={mealDate}
+                    onChange={(e) => setMealDate(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="meal-slot">Buổi ăn</Label>
+                  <Select
+                    value={mealSlot}
+                    items={{
+                      breakfast: "Bữa sáng",
+                      lunch: "Bữa trưa",
+                      dinner: "Bữa tối",
+                      snack: "Bữa phụ",
+                    }}
+                    onValueChange={(val) => {
+                      if (val) setMealSlot(val);
+                    }}
+                  >
+                    <SelectTrigger id="meal-slot">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="breakfast">Bữa sáng</SelectItem>
+                      <SelectItem value="lunch">Bữa trưa</SelectItem>
+                      <SelectItem value="dinner">Bữa tối</SelectItem>
+                      <SelectItem value="snack">Bữa phụ</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="meal-slot">Buổi ăn</Label>
+                <Label htmlFor="meal-recipe">Công thức món ăn</Label>
                 <Select
-                  value={mealSlot}
-                  items={{
-                    breakfast: "Bữa sáng",
-                    lunch: "Bữa trưa",
-                    dinner: "Bữa tối",
-                    snack: "Bữa phụ",
-                  }}
+                  value={recipeId}
+                  items={recipes.map((r) => ({ value: r.id, label: r.title }))}
                   onValueChange={(val) => {
-                    if (val) setMealSlot(val);
+                    if (val) setRecipeId(val);
                   }}
                 >
-                  <SelectTrigger id="meal-slot">
-                    <SelectValue />
+                  <SelectTrigger id="meal-recipe">
+                    <SelectValue placeholder="Chọn công thức" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="breakfast">Bữa sáng</SelectItem>
-                    <SelectItem value="lunch">Bữa trưa</SelectItem>
-                    <SelectItem value="dinner">Bữa tối</SelectItem>
-                    <SelectItem value="snack">Bữa phụ</SelectItem>
+                    {recipes.map((r) => (
+                      <SelectItem key={r.id} value={r.id}>
+                        {r.title}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="meal-recipe">Công thức món ăn</Label>
-              <Select
-                value={recipeId}
-                items={recipes.map((r) => ({ value: r.id, label: r.title }))}
-                onValueChange={(val) => {
-                  if (val) setRecipeId(val);
-                }}
-              >
-                <SelectTrigger id="meal-recipe">
-                  <SelectValue placeholder="Chọn công thức" />
-                </SelectTrigger>
-                <SelectContent>
-                  {recipes.map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
-                      {r.title}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="meal-servings">Khẩu phần</Label>
-              <Input
-                id="meal-servings"
-                type="number"
-                min={1}
-                max={20}
-                value={servings}
-                onChange={(e) => setServings(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={adding || !recipeId}>
-                {adding ? "Đang thêm..." : "Thêm vào thực đơn"}
-              </Button>
-            </div>
-          </form>
+              <div className="space-y-1.5">
+                <Label htmlFor="meal-servings">Khẩu phần</Label>
+                <Input
+                  id="meal-servings"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={servings}
+                  onChange={(e) => setServings(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={adding || !recipeId}>
+                  {adding ? "Đang thêm..." : "Thêm vào thực đơn"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
       {/* Dialog: Xem trước nguyên liệu còn thiếu */}
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
+        <DialogContent className="flex max-h-[80dvh] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Nguyên liệu còn thiếu so với tủ lạnh</DialogTitle>
             <DialogDescription>
@@ -1131,40 +1141,42 @@ export default function MealPlanPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {loadingMissing ? (
-            <div className="space-y-2 py-2">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-12 w-full rounded-xl" />
-              ))}
-            </div>
-          ) : missingItems.length === 0 ? (
-            <EmptyState
-              compact
-              icon={CheckCircle2}
-              title="Đủ nguyên liệu rồi!"
-              description="Tủ lạnh hiện đã có đủ toàn bộ nguyên liệu cho thực đơn tuần này."
-            />
-          ) : (
-            <ul className="divide-y divide-border-subtle text-sm">
-              {missingItems.map((m) => (
-                <li
-                  key={`${m.name}-${m.unitLabel}`}
-                  className="flex items-center justify-between gap-2 py-2.5"
-                >
-                  <div>
-                    <p className="font-semibold text-foreground">{m.name}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      Cần {formatQuantity(m.requiredQty)} {m.unitLabel} · Đang có{" "}
-                      {formatQuantity(m.inFridgeQty)} {m.unitLabel}
-                    </p>
-                  </div>
-                  <Badge variant="warning" className="tabular-nums">
-                    Thiếu {formatQuantity(m.missingQty)} {m.unitLabel}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
+          <DialogBody>
+            {loadingMissing ? (
+              <div className="space-y-2 py-2">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-12 w-full rounded-xl" />
+                ))}
+              </div>
+            ) : missingItems.length === 0 ? (
+              <EmptyState
+                compact
+                icon={CheckCircle2}
+                title="Đủ nguyên liệu rồi!"
+                description="Tủ lạnh hiện đã có đủ toàn bộ nguyên liệu cho thực đơn tuần này."
+              />
+            ) : (
+              <ul className="divide-y divide-border-subtle text-sm">
+                {missingItems.map((m) => (
+                  <li
+                    key={`${m.name}-${m.unitLabel}`}
+                    className="flex items-center justify-between gap-2 py-2.5"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">{m.name}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        Cần {formatQuantity(m.requiredQty)} {m.unitLabel} · Đang có{" "}
+                        {formatQuantity(m.inFridgeQty)} {m.unitLabel}
+                      </p>
+                    </div>
+                    <Badge variant="warning" className="tabular-nums">
+                      Thiếu {formatQuantity(m.missingQty)} {m.unitLabel}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </DialogBody>
 
           <div className="flex justify-end gap-2 pt-3">
             <Button variant="outline" onClick={() => setPreviewOpen(false)}>
@@ -1181,7 +1193,7 @@ export default function MealPlanPage() {
 
       {/* Dialog: Xem trước nguyên liệu sẽ trừ khi đánh dấu Đã nấu */}
       <Dialog open={cookOpen} onOpenChange={setCookOpen}>
-        <DialogContent className="max-h-[80vh] max-w-lg overflow-y-auto">
+        <DialogContent className="flex max-h-[80dvh] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Xác nhận đã nấu & trừ kho</DialogTitle>
             <DialogDescription>
@@ -1191,37 +1203,42 @@ export default function MealPlanPage() {
             </DialogDescription>
           </DialogHeader>
 
-          {loadingCook ? (
-            <div className="space-y-2 py-2">
-              {[1, 2, 3].map((i) => (
-                <Skeleton key={i} className="h-12 w-full rounded-xl" />
-              ))}
-            </div>
-          ) : !cookPreview || cookPreview.deductions.length === 0 ? (
-            <EmptyState
-              compact
-              icon={UtensilsCrossed}
-              title="Không có lô nguyên liệu khớp để trừ"
-              description="Bạn vẫn có thể xác nhận đã nấu để cập nhật tiến độ thực đơn."
-            />
-          ) : (
-            <ul className="divide-y divide-border-subtle text-sm">
-              {cookPreview.deductions.map((d) => (
-                <li key={d.fridgeItemId} className="flex items-center justify-between gap-2 py-2.5">
-                  <div>
-                    <p className="font-semibold text-foreground">{d.itemName}</p>
-                    <p className="text-xs text-muted-foreground tabular-nums">
-                      HSD {formatDateVN(d.expiryDate)} · Hiện có {formatQuantity(d.currentQty)}{" "}
-                      {d.unitLabel}
-                    </p>
-                  </div>
-                  <Badge variant="default" className="tabular-nums">
-                    Trừ {formatQuantity(d.deductQty)} {d.unitLabel}
-                  </Badge>
-                </li>
-              ))}
-            </ul>
-          )}
+          <DialogBody>
+            {loadingCook ? (
+              <div className="space-y-2 py-2">
+                {[1, 2, 3].map((i) => (
+                  <Skeleton key={i} className="h-12 w-full rounded-xl" />
+                ))}
+              </div>
+            ) : !cookPreview || cookPreview.deductions.length === 0 ? (
+              <EmptyState
+                compact
+                icon={UtensilsCrossed}
+                title="Không có lô nguyên liệu khớp để trừ"
+                description="Bạn vẫn có thể xác nhận đã nấu để cập nhật tiến độ thực đơn."
+              />
+            ) : (
+              <ul className="divide-y divide-border-subtle text-sm">
+                {cookPreview.deductions.map((d) => (
+                  <li
+                    key={d.fridgeItemId}
+                    className="flex items-center justify-between gap-2 py-2.5"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground">{d.itemName}</p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        HSD {formatDateVN(d.expiryDate)} · Hiện có {formatQuantity(d.currentQty)}{" "}
+                        {d.unitLabel}
+                      </p>
+                    </div>
+                    <Badge variant="default" className="tabular-nums">
+                      Trừ {formatQuantity(d.deductQty)} {d.unitLabel}
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </DialogBody>
 
           <div className="flex justify-end gap-2 pt-3">
             <Button type="button" variant="outline" onClick={() => setCookOpen(false)}>

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogHeader,
@@ -608,7 +609,7 @@ export default function FridgePage() {
 
       {/* Dialog: Mẹo bảo quản */}
       <Dialog open={tipTarget !== null} onOpenChange={(open) => !open && setTipTarget(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Mẹo bảo quản · {tipTarget?.itemName}</DialogTitle>
             <DialogDescription>
@@ -619,139 +620,143 @@ export default function FridgePage() {
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          <p className="text-sm leading-relaxed text-foreground">{tipTarget?.storageTip}</p>
-          <div className="flex justify-end pt-2">
-            <Button variant="outline" onClick={() => setTipTarget(null)}>
-              Đóng
-            </Button>
-          </div>
+          <DialogBody className="space-y-4">
+            <p className="text-sm leading-relaxed text-foreground">{tipTarget?.storageTip}</p>
+            <div className="flex justify-end">
+              <Button variant="outline" onClick={() => setTipTarget(null)}>
+                Đóng
+              </Button>
+            </div>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
       {/* Dialog: Thêm thực phẩm mới */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="flex max-h-[85dvh] max-w-lg flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Thêm thực phẩm vào tủ lạnh</DialogTitle>
             <DialogDescription>
               Nhập thông tin lô thực phẩm để hệ thống tự động theo dõi hạn sử dụng.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleAdd} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="fridge-add-name">Tên thực phẩm</Label>
-              <Input
-                id="fridge-add-name"
-                placeholder="Vd: Thịt bò thăn, Cà chua bi..."
-                value={itemName}
-                onChange={(e) => setItemName(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
+          <DialogBody>
+            <form onSubmit={handleAdd} className="space-y-3.5">
               <div className="space-y-1.5">
-                <Label htmlFor="fridge-add-qty">Số lượng</Label>
+                <Label htmlFor="fridge-add-name">Tên thực phẩm</Label>
                 <Input
-                  id="fridge-add-qty"
-                  type="number"
-                  step="any"
-                  min="0.01"
-                  value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+                  id="fridge-add-name"
+                  placeholder="Vd: Thịt bò thăn, Cà chua bi..."
+                  value={itemName}
+                  onChange={(e) => setItemName(e.target.value)}
                   required
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="fridge-add-unit">Đơn vị</Label>
-                <Select
-                  value={unitId}
-                  items={units.map((u) => ({ value: u.id, label: u.label }))}
-                  onValueChange={(val) => {
-                    if (val) setUnitId(val);
-                  }}
-                >
-                  <SelectTrigger id="fridge-add-unit">
-                    <SelectValue placeholder="Chọn đơn vị" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {units.map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {u.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="fridge-add-cat">Danh mục</Label>
-                <Select
-                  value={categoryId}
-                  items={categories.map((c) => ({ value: c.id, label: c.name }))}
-                  onValueChange={(val) => {
-                    if (val) setCategoryId(val);
-                  }}
-                >
-                  <SelectTrigger id="fridge-add-cat">
-                    <SelectValue placeholder="Chọn danh mục" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="fridge-add-qty">Số lượng</Label>
+                  <Input
+                    id="fridge-add-qty"
+                    type="number"
+                    step="any"
+                    min="0.01"
+                    value={quantity}
+                    onChange={(e) => setQuantity(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="fridge-add-unit">Đơn vị</Label>
+                  <Select
+                    value={unitId}
+                    items={units.map((u) => ({ value: u.id, label: u.label }))}
+                    onValueChange={(val) => {
+                      if (val) setUnitId(val);
+                    }}
+                  >
+                    <SelectTrigger id="fridge-add-unit">
+                      <SelectValue placeholder="Chọn đơn vị" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {units.map((u) => (
+                        <SelectItem key={u.id} value={u.id}>
+                          {u.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="fridge-add-loc">Vị trí bảo quản</Label>
-                <Select
-                  value={storageLocation}
-                  items={{
-                    cooler: "Ngăn mát",
-                    freezer: "Ngăn đông",
-                    pantry: "Kệ khô",
-                  }}
-                  onValueChange={(val) => {
-                    if (val) setStorageLocation(val);
-                  }}
-                >
-                  <SelectTrigger id="fridge-add-loc">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="cooler">Ngăn mát</SelectItem>
-                    <SelectItem value="freezer">Ngăn đông</SelectItem>
-                    <SelectItem value="pantry">Kệ khô</SelectItem>
-                  </SelectContent>
-                </Select>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="fridge-add-cat">Danh mục</Label>
+                  <Select
+                    value={categoryId}
+                    items={categories.map((c) => ({ value: c.id, label: c.name }))}
+                    onValueChange={(val) => {
+                      if (val) setCategoryId(val);
+                    }}
+                  >
+                    <SelectTrigger id="fridge-add-cat">
+                      <SelectValue placeholder="Chọn danh mục" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {categories.map((c) => (
+                        <SelectItem key={c.id} value={c.id}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="fridge-add-loc">Vị trí bảo quản</Label>
+                  <Select
+                    value={storageLocation}
+                    items={{
+                      cooler: "Ngăn mát",
+                      freezer: "Ngăn đông",
+                      pantry: "Kệ khô",
+                    }}
+                    onValueChange={(val) => {
+                      if (val) setStorageLocation(val);
+                    }}
+                  >
+                    <SelectTrigger id="fridge-add-loc">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cooler">Ngăn mát</SelectItem>
+                      <SelectItem value="freezer">Ngăn đông</SelectItem>
+                      <SelectItem value="pantry">Kệ khô</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-            </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="fridge-add-expiry">Hạn sử dụng</Label>
-              <Input
-                id="fridge-add-expiry"
-                type="date"
-                value={expiryDate}
-                onChange={(e) => setExpiryDate(e.target.value)}
-                required
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="fridge-add-expiry">Hạn sử dụng</Label>
+                <Input
+                  id="fridge-add-expiry"
+                  type="date"
+                  value={expiryDate}
+                  onChange={(e) => setExpiryDate(e.target.value)}
+                  required
+                />
+              </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={adding}>
-                {adding ? "Đang thêm..." : "Thêm vào tủ lạnh"}
-              </Button>
-            </div>
-          </form>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setAddOpen(false)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={adding}>
+                  {adding ? "Đang thêm..." : "Thêm vào tủ lạnh"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
@@ -760,7 +765,7 @@ export default function FridgePage() {
         open={consumeTarget !== null}
         onOpenChange={(open) => !open && setConsumeTarget(null)}
       >
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Ghi nhận đã sử dụng</DialogTitle>
             <DialogDescription>
@@ -769,65 +774,67 @@ export default function FridgePage() {
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={confirmConsume} className="space-y-4">
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="col-span-2 space-y-1.5">
-                <Label htmlFor="consume-qty">Số lượng sử dụng</Label>
-                <Input
-                  id="consume-qty"
-                  type="number"
-                  step="any"
-                  min="0.001"
-                  required
-                  value={consumeQty}
-                  onChange={(e) => setConsumeQty(e.target.value)}
-                />
+          <DialogBody>
+            <form onSubmit={confirmConsume} className="space-y-4">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-2 space-y-1.5">
+                  <Label htmlFor="consume-qty">Số lượng sử dụng</Label>
+                  <Input
+                    id="consume-qty"
+                    type="number"
+                    step="any"
+                    min="0.001"
+                    required
+                    value={consumeQty}
+                    onChange={(e) => setConsumeQty(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="consume-unit">Đơn vị</Label>
+                  <Select
+                    value={consumeUnitCode}
+                    items={
+                      consumeTarget
+                        ? getCompatibleUnits(consumeTarget.unitCode).map((u) => ({
+                            value: u.code,
+                            label: u.label,
+                          }))
+                        : []
+                    }
+                    onValueChange={(val) => {
+                      if (val) setConsumeUnitCode(val);
+                    }}
+                  >
+                    <SelectTrigger id="consume-unit">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {consumeTarget &&
+                        getCompatibleUnits(consumeTarget.unitCode).map((u) => (
+                          <SelectItem key={u.code} value={u.code}>
+                            {u.label}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="consume-unit">Đơn vị</Label>
-                <Select
-                  value={consumeUnitCode}
-                  items={
-                    consumeTarget
-                      ? getCompatibleUnits(consumeTarget.unitCode).map((u) => ({
-                          value: u.code,
-                          label: u.label,
-                        }))
-                      : []
-                  }
-                  onValueChange={(val) => {
-                    if (val) setConsumeUnitCode(val);
-                  }}
-                >
-                  <SelectTrigger id="consume-unit">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {consumeTarget &&
-                      getCompatibleUnits(consumeTarget.unitCode).map((u) => (
-                        <SelectItem key={u.code} value={u.code}>
-                          {u.label}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setConsumeTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={consuming}>
+                  {consuming ? "Đang cập nhật..." : "Xác nhận trừ kho"}
+                </Button>
               </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setConsumeTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={consuming}>
-                {consuming ? "Đang cập nhật..." : "Xác nhận trừ kho"}
-              </Button>
-            </div>
-          </form>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
       {/* Dialog: Đánh dấu lãng phí */}
       <Dialog open={wasteTarget !== null} onOpenChange={(open) => !open && setWasteTarget(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Đánh dấu thực phẩm lãng phí</DialogTitle>
             <DialogDescription>
@@ -836,103 +843,107 @@ export default function FridgePage() {
                 : ""}
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={confirmWaste} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="waste-reason">Lý do</Label>
-              <Input
-                id="waste-reason"
-                value={wasteReason}
-                onChange={(e) => setWasteReason(e.target.value)}
-                placeholder="Hết hạn sử dụng, hỏng..."
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setWasteTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" variant="destructive" disabled={wasting}>
-                {wasting ? "Đang lưu..." : "Xác nhận bỏ đi"}
-              </Button>
-            </div>
-          </form>
+          <DialogBody>
+            <form onSubmit={confirmWaste} className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="waste-reason">Lý do</Label>
+                <Input
+                  id="waste-reason"
+                  value={wasteReason}
+                  onChange={(e) => setWasteReason(e.target.value)}
+                  placeholder="Hết hạn sử dụng, hỏng..."
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setWasteTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" variant="destructive" disabled={wasting}>
+                  {wasting ? "Đang lưu..." : "Xác nhận bỏ đi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
       {/* Dialog: Chỉnh sửa lô thực phẩm */}
       <Dialog open={editTarget !== null} onOpenChange={(open) => !open && setEditTarget(null)}>
-        <DialogContent>
+        <DialogContent className="flex max-h-[85dvh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Chỉnh sửa lô thực phẩm</DialogTitle>
             <DialogDescription>
               Cập nhật tên, số lượng (tự ghi lịch sử điều chỉnh), ngăn lưu trữ hoặc hạn dùng.
             </DialogDescription>
           </DialogHeader>
-          <form onSubmit={confirmEdit} className="space-y-3.5">
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-fridge-name">Tên thực phẩm</Label>
-              <Input
-                id="edit-fridge-name"
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          <DialogBody>
+            <form onSubmit={confirmEdit} className="space-y-3.5">
               <div className="space-y-1.5">
-                <Label htmlFor="edit-fridge-qty">Số lượng ({editTarget?.unitLabel})</Label>
+                <Label htmlFor="edit-fridge-name">Tên thực phẩm</Label>
                 <Input
-                  id="edit-fridge-qty"
-                  type="number"
-                  step="any"
-                  min="0"
-                  value={editQty}
-                  onChange={(e) => setEditQty(e.target.value)}
+                  id="edit-fridge-name"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
                   required
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="edit-fridge-loc">Ngăn lưu trữ</Label>
-                <Select
-                  value={editLocation}
-                  items={{
-                    cooler: "Ngăn mát",
-                    freezer: "Ngăn đông",
-                    pantry: "Kệ khô",
-                  }}
-                  onValueChange={(val) => {
-                    if (val) setEditLocation(val);
-                  }}
-                >
-                  <SelectTrigger id="edit-fridge-loc">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="cooler">Ngăn mát</SelectItem>
-                    <SelectItem value="freezer">Ngăn đông</SelectItem>
-                    <SelectItem value="pantry">Kệ khô</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-fridge-qty">Số lượng ({editTarget?.unitLabel})</Label>
+                  <Input
+                    id="edit-fridge-qty"
+                    type="number"
+                    step="any"
+                    min="0"
+                    value={editQty}
+                    onChange={(e) => setEditQty(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="edit-fridge-loc">Ngăn lưu trữ</Label>
+                  <Select
+                    value={editLocation}
+                    items={{
+                      cooler: "Ngăn mát",
+                      freezer: "Ngăn đông",
+                      pantry: "Kệ khô",
+                    }}
+                    onValueChange={(val) => {
+                      if (val) setEditLocation(val);
+                    }}
+                  >
+                    <SelectTrigger id="edit-fridge-loc">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="cooler">Ngăn mát</SelectItem>
+                      <SelectItem value="freezer">Ngăn đông</SelectItem>
+                      <SelectItem value="pantry">Kệ khô</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="edit-fridge-expiry">Hạn sử dụng</Label>
-              <Input
-                id="edit-fridge-expiry"
-                type="date"
-                value={editExpiry}
-                onChange={(e) => setEditExpiry(e.target.value)}
-                required
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
-                Hủy
-              </Button>
-              <Button type="submit" disabled={savingEdit}>
-                {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
-              </Button>
-            </div>
-          </form>
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-fridge-expiry">Hạn sử dụng</Label>
+                <Input
+                  id="edit-fridge-expiry"
+                  type="date"
+                  value={editExpiry}
+                  onChange={(e) => setEditExpiry(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+                  Hủy
+                </Button>
+                <Button type="submit" disabled={savingEdit}>
+                  {savingEdit ? "Đang lưu..." : "Lưu thay đổi"}
+                </Button>
+              </div>
+            </form>
+          </DialogBody>
         </DialogContent>
       </Dialog>
 
