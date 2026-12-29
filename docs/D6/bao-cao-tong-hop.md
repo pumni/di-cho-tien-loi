@@ -1,0 +1,46 @@
+# D6 — Báo cáo tổng hợp cuối kỳ: Hệ thống Đi Chợ Tiện Lợi
+
+## 1. Tóm tắt điều hành
+**Đi Chợ Tiện Lợi** là ứng dụng web fullstack hỗ trợ gia đình lập danh sách mua sắm, quản lý hạn dùng thực phẩm trong tủ lạnh (cảnh báo ≤ 3 ngày), lên kế hoạch bữa ăn tuần, thống kê mua sắm/tiêu thụ/lãng phí và **gợi ý món ăn thông minh bằng Gemini AI** (`gemini-3.5-flash-lite`) kèm cơ chế hậu xử lý an toàn & fallback rule-based.
+
+## 2. Tổng hợp Deliverables (D1–D5)
+- **D1 — Đặc tả yêu cầu & phân tích:**
+  - [Tổng quan dự án](../D1/00-tong-quan-du-an.md)
+  - [Khảo sát hệ thống tương tự](../D1/01-khao-sat-he-thong-tuong-tu.md)
+  - [Đặc tả yêu cầu (SRS)](../D1/02-dac-ta-yeu-cau-srs.md)
+  - [Mô hình Use Case](../D1/03-mo-hinh-use-case.md)
+  - [Product Backlog](../D1/04-product-backlog.md)
+- **D2 — Thiết kế hệ thống:**
+  - [Kiến trúc phần mềm](../D2/01-kien-truc-phan-mem.md)
+  - [Thiết kế CSDL 3NF](../D2/02-thiet-ke-co-so-du-lieu.md)
+  - [Thiết kế chi tiết UML](../D2/03-thiet-ke-chi-tiet-uml.md)
+  - [Đặc tả API](../D2/04-dac-ta-api.md)
+  - [Mẫu thiết kế & SOLID](../D2/05-mau-thiet-ke-va-solid.md)
+  - [Thiết kế giao diện & luồng](../D2/06-thiet-ke-giao-dien-va-luong.md)
+- **D3 — Xây dựng phần mềm:**
+  - Tech stack: Next.js 16 (App Router, Turbopack), React 19, TypeScript strict, Tailwind CSS v4, `@base-ui/react`, Drizzle ORM 0.45 + PostgreSQL 16, Zod v4, `@google/genai` v3, Recharts 3.
+  - Đầy đủ luồng cốt lõi: Đăng nhập/RBAC, Nhóm gia đình (`activeHouseholdId`), Mua sắm (riêng tư/chia sẻ, phân công `assignedTo`, chuyển vào tủ lạnh), Tủ lạnh (cảnh báo ≤ 3 ngày, `consume`/`waste`/`adjust`), Công thức (CRUD + yêu thích), Thực đơn tuần (tính nguyên liệu thiếu, nấu xong tự trừ kho), Gợi ý AI, Báo cáo (theo danh mục + xu hướng thời gian), Quản trị.
+- **D4 — Kiểm thử:** Xem [test-plan-va-ket-qua.md](../D4/test-plan-va-ket-qua.md) (gồm bộ test case, unit test, E2E integration test và bug log `BUG-01`–`BUG-06`).
+- **D5 — Tài liệu vận hành:** Xem [README.md](../../README.md), [.env.example](../../.env.example), và [huong-dan-su-dung.md](../D5/huong-dan-su-dung.md).
+
+## 3. Tính năng AI (AI Feature Report)
+Xem chi tiết đầy đủ tại [bao-cao-ai-feature.md](./bao-cao-ai-feature.md):
+- Kiến trúc Hybrid: `MealRecommendationFacade` + `GeminiStrategy` (`gemini-3.5-flash-lite`, `responseJsonSchema`, `abortSignal`) + `RecommendationPostProcessor` (Zod v4, đối chiếu kho thực tế, quy đổi đơn vị, lọc dị ứng cứng) + `RuleBasedFallbackStrategy`.
+- Caching SHA-256 (TTL 20 phút) và logging `ai_call_logs` không chứa PII.
+- Human-in-the-loop: mọi thay đổi tồn kho/thực đơn/danh sách mua đều cần người dùng xác nhận.
+
+## 4. Đánh giá kết quả & Bài học kinh nghiệm
+- **Điểm đạt được:** Kiến trúc phân lớp rõ ràng, giữ invariant tồn kho bằng transaction, AI chịu lỗi tốt khi mất API key/timeout, dùng API hiện đại của Next.js 16 / Zod v4 / `@google/genai` v3 / Tailwind v4.
+- **Hạn chế & hướng phát triển:**
+  - Cập nhật trạng thái mua sắm đang dùng polling 15 giây (có thể nâng lên SSE/WebSocket).
+  - Báo cáo hiện thống kê theo số lượt giao dịch (có thể mở rộng quy đổi tổng khối lượng).
+  - Phần bonus chưa triển khai: OCR/vision hóa đơn và dự đoán mức tiêu thụ.
+
+## 5. Báo cáo đóng góp cá nhân (mẫu đối chiếu Git)
+> Cập nhật theo dữ liệu `git shortlog -sn` và bảng công việc thực tế của nhóm trước khi nộp.
+
+| Thành viên | Vai trò | Hạng mục phụ trách | Số commit / PR | Tự đánh giá |
+|---|---|---|:---:|---|
+| Thành viên 1 | *(điền)* | *(D1/D2, Backend, ...)* | *(điền)* | *(điền)* |
+| Thành viên 2 | *(điền)* | *(Frontend, AI, ...)* | *(điền)* | *(điền)* |
+| Thành viên 3 | *(điền)* | *(Testing, Docs, ...)* | *(điền)* | *(điền)* |

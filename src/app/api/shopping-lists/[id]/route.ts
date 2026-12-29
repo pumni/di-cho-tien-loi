@@ -19,7 +19,7 @@ export async function GET(
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
-    const detail = await shoppingService.getListDetail(id, auth.householdId);
+    const detail = await shoppingService.getListDetail(id, auth.householdId, auth.userId);
     return jsonOk(detail);
   } catch (err) {
     return handleApiError(err);
@@ -34,6 +34,12 @@ export async function PATCH(
     const auth = await requireHousehold();
     const { id } = await context.params;
     const body = patchSchema.parse(await req.json());
+
+    if (Object.keys(body).length === 0) {
+      throw new AppError(400, "EMPTY_UPDATE", "Không có thông tin nào để cập nhật.");
+    }
+
+    await shoppingService.getListDetail(id, auth.householdId, auth.userId);
 
     const [updated] = await db
       .update(shoppingLists)
@@ -57,6 +63,8 @@ export async function DELETE(
   try {
     const auth = await requireHousehold();
     const { id } = await context.params;
+
+    await shoppingService.getListDetail(id, auth.householdId, auth.userId);
 
     const [deleted] = await db
       .delete(shoppingLists)

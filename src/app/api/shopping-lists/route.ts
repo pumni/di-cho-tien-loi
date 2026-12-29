@@ -16,7 +16,7 @@ const createListSchema = z.object({
 export async function GET() {
   try {
     const auth = await requireHousehold();
-    const lists = await shoppingService.listByHousehold(auth.householdId);
+    const lists = await shoppingService.listByHousehold(auth.householdId, auth.userId);
     return jsonOk(lists);
   } catch (err) {
     return handleApiError(err);

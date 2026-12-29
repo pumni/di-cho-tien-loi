@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { householdMembers, users } from "@/db/schema";
 import { env } from "@/lib/env";
@@ -12,6 +12,7 @@ export type UserRole = "owner" | "member" | "admin";
 export interface SessionPayload {
   userId: string;
   role: UserRole;
+  activeHouseholdId?: string | null;
   exp: number; // unix seconds
 }
 
@@ -42,10 +43,15 @@ function sign(data: string): string {
     .digest("base64url");
 }
 
-export function createSessionToken(userId: string, role: UserRole): string {
+export function createSessionToken(
+  userId: string,
+  role: UserRole,
+  activeHouseholdId?: string | null
+): string {
   const payload: SessionPayload = {
     userId,
     role,
+    ...(activeHouseholdId ? { activeHouseholdId } : {}),
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -77,8 +83,12 @@ export function verifySessionToken(token: string | undefined): SessionPayload | 
   }
 }
 
-export async function setSessionCookie(userId: string, role: UserRole): Promise<void> {
-  const token = createSessionToken(userId, role);
+export async function setSessionCookie(
+  userId: string,
+  role: UserRole,
+  activeHouseholdId?: string | null
+): Promise<void> {
+  const token = createSessionToken(userId, role, activeHouseholdId);
   const store = await cookies();
   store.set(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
@@ -114,14 +124,37 @@ export async function getSessionUser(): Promise<AuthContext | null> {
 
   if (!user || !user.isActive) return null;
 
-  const [membership] = await db
-    .select({
-      householdId: householdMembers.householdId,
-      role: householdMembers.role,
-    })
-    .from(householdMembers)
-    .where(eq(householdMembers.userId, user.id))
-    .limit(1);
+  let membership: { householdId: string; role: string } | undefined;
+
+  if (payload.activeHouseholdId) {
+    const [active] = await db
+      .select({
+        householdId: householdMembers.householdId,
+        role: householdMembers.role,
+      })
+      .from(householdMembers)
+      .where(
+        and(
+          eq(householdMembers.userId, user.id),
+          eq(householdMembers.householdId, payload.activeHouseholdId)
+        )
+      )
+      .limit(1);
+    membership = active;
+  }
+
+  if (!membership) {
+    const [latest] = await db
+      .select({
+        householdId: householdMembers.householdId,
+        role: householdMembers.role,
+      })
+      .from(householdMembers)
+      .where(eq(householdMembers.userId, user.id))
+      .orderBy(desc(householdMembers.joinedAt))
+      .limit(1);
+    membership = latest;
+  }
 
   return {
     userId: user.id,

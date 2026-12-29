@@ -27,6 +27,17 @@
 | `TC-AUTH-01` | RBAC Admin | Tài khoản `member` gọi `/api/admin/metrics` | Ngoại lệ | HTTP `403 Forbidden` | Đã kiểm mã nguồn |
 
 ## 3. Kết quả kiểm thử
-- Lệnh: `bun test` (unit + integration trên PostgreSQL 16 Docker)
-- Kết quả: **PASS toàn bộ** (sẽ cập nhật log chi tiết sau mỗi lần chạy lại).
-- TypeScript strict check (`bun run typecheck`): **0 lỗi**.
+- Lệnh unit test: `bun test tests/core.test.ts` → **9 pass, 0 fail** (22 `expect()` assertions, ~127 ms).
+- Lệnh tích hợp (khi Docker PostgreSQL 16 đang chạy): `bun test` (bao gồm `tests/integration.test.ts`).
+- Kiểm tra TypeScript strict (`bun run typecheck`): **0 lỗi**.
+- Build production (`bun run build`): xem trạng thái lần chạy mới nhất.
+
+## 4. Ghi nhận lỗi & Cách khắc phục (Bug Log)
+| Mã lỗi | Mô tả | Nguyên nhân | Cách khắc phục |
+|---|---|---|---|
+| `BUG-01` | Tham gia nhóm gia đình (`/api/family/join`) nhưng vẫn thấy dữ liệu household cá nhân cũ | `getSessionUser()` chỉ query `.limit(1)` không `orderBy`, chưa có `activeHouseholdId` | Bổ sung `activeHouseholdId` đã ký HMAC trong session cookie, xác thực quyền thành viên trước khi áp dụng, fallback theo `joinedAt DESC` |
+| `BUG-02` | `PATCH /api/fridge/[id]` sửa `quantity` làm lệch báo cáo tồn kho | Không ghi `inventory_transactions` khi điều chỉnh thủ công | Bọc `db.transaction`, tự ghi `txType: "adjust"` với `quantityDelta` và đồng bộ `status` |
+| `BUG-03` | `PATCH /api/admin/users` có thể nhận body rỗng hoặc admin tự khóa chính mình | Thiếu guard `EMPTY_UPDATE`, `404`, và kiểm tra `body.id === auth.userId` | Bổ sung guard `EMPTY_UPDATE`, `NOT_FOUND`, `CANNOT_DISABLE_SELF`, `CANNOT_DEMOTE_SELF` |
+| `BUG-04` | Danh sách mua sắm riêng tư (`isShared = false`) chưa được chặn ở backend | `ShoppingService` chỉ lọc theo `householdId` | Bổ sung kiểm tra `or(isShared = true, createdBy = userId)` và trả `403 FORBIDDEN` khi truy cập trái phép |
+| `BUG-05` | Timeout ở `GeminiStrategy` vẫn để request HTTP chạy ngầm | `Promise.race` không hủy request bằng `AbortController` | Bổ sung `AbortController` + `abortSignal` + `clearTimeout` trong `finally`, tái sử dụng client và thêm `responseJsonSchema` |
+| `BUG-06` | Sử dụng API Zod v3 cũ (`z.string().uuid()` / `.email()`) trên Zod v4 | Chưa nâng cấp syntax | Migrate toàn bộ 9 vị trí sang `z.uuid()` / `z.email()` |

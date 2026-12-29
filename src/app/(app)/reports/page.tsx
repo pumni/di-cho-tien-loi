@@ -6,6 +6,8 @@ import {
   BarChart,
   CartesianGrid,
   Legend,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -27,10 +29,12 @@ export default function ReportsPage() {
   const [data, setData] = useState<SummaryData | null>(null);
 
   useEffect(() => {
-    fetch(`/api/reports/summary?range=${range}`)
+    const controller = new AbortController();
+    fetch(`/api/reports/summary?range=${range}`, { signal: controller.signal })
       .then((r) => r.json())
       .then((j) => setData(j.data))
       .catch(() => {});
+    return () => controller.abort();
   }, [range]);
 
   return (
@@ -112,6 +116,32 @@ export default function ReportsPage() {
               <Bar dataKey="waste" name="Lãng phí" fill="#dc2626" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Xu hướng mua sắm, tiêu thụ & lãng phí theo thời gian</CardTitle>
+        </CardHeader>
+        <CardContent className="h-72">
+          {(data?.timeline ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground py-20 text-center">
+              Chưa có dữ liệu giao dịch trong khoảng thời gian này.
+            </p>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={data?.timeline ?? []}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+                <YAxis allowDecimals={false} />
+                <Tooltip />
+                <Legend />
+                <Line type="monotone" dataKey="purchase" name="Đã mua" stroke="#15803d" strokeWidth={2} />
+                <Line type="monotone" dataKey="consume" name="Đã dùng" stroke="#0ea5e9" strokeWidth={2} />
+                <Line type="monotone" dataKey="waste" name="Lãng phí" stroke="#dc2626" strokeWidth={2} />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </CardContent>
       </Card>
     </div>

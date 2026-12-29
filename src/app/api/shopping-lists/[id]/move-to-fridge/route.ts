@@ -7,7 +7,7 @@ const moveSchema = z.object({
   items: z
     .array(
       z.object({
-        itemId: z.string().uuid(),
+        itemId: z.uuid(),
         expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
         storageLocation: z.enum(["cooler", "freezer", "pantry"]).optional(),
       })

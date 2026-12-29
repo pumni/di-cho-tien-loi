@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { fridgeItems } from "@/db/schema";
+import { fridgeItems, inventoryTransactions } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 
@@ -10,6 +10,7 @@ const patchFridgeSchema = z.object({
   quantity: z.coerce.number().min(0).optional(),
   storageLocation: z.enum(["cooler", "freezer", "pantry"]).optional(),
   expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  reason: z.string().max(255).optional(),
 });
 
 export async function PATCH(
@@ -27,13 +28,56 @@ export async function PATCH(
     if (body.storageLocation !== undefined) updates.storageLocation = body.storageLocation;
     if (body.expiryDate !== undefined) updates.expiryDate = body.expiryDate;
 
-    const [updated] = await db
-      .update(fridgeItems)
-      .set(updates)
-      .where(and(eq(fridgeItems.id, id), eq(fridgeItems.householdId, auth.householdId)))
-      .returning();
+    if (Object.keys(updates).length === 0) {
+      throw new AppError(400, "EMPTY_UPDATE", "Không có thông tin nào để cập nhật.");
+    }
 
-    if (!updated) throw new AppError(404, "NOT_FOUND", "Không tìm thấy thực phẩm.");
+    const updated = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(fridgeItems)
+        .where(and(eq(fridgeItems.id, id), eq(fridgeItems.householdId, auth.householdId)))
+        .limit(1);
+
+      if (!existing) {
+        throw new AppError(404, "NOT_FOUND", "Không tìm thấy thực phẩm.");
+      }
+
+      if (body.quantity !== undefined) {
+        const prevQty = Number(existing.quantity);
+        const newQty = Number(body.quantity);
+        const delta = Number((newQty - prevQty).toFixed(3));
+        if (newQty === 0) {
+          updates.status = "consumed";
+        } else if (existing.status === "consumed" && newQty > 0) {
+          updates.status = "active";
+        }
+
+        if (delta !== 0) {
+          await tx.insert(inventoryTransactions).values({
+            householdId: auth.householdId,
+            fridgeItemId: existing.id,
+            ingredientId: existing.ingredientId,
+            categoryId: existing.categoryId,
+            itemName: (updates.itemName as string | undefined) ?? existing.itemName,
+            txType: "adjust",
+            quantityDelta: String(delta),
+            unitId: existing.unitId,
+            actorId: auth.userId,
+            reason: body.reason?.trim() || "Điều chỉnh số lượng tồn kho",
+          });
+        }
+      }
+
+      const [row] = await tx
+        .update(fridgeItems)
+        .set(updates)
+        .where(and(eq(fridgeItems.id, id), eq(fridgeItems.householdId, auth.householdId)))
+        .returning();
+
+      return row;
+    });
+
     return jsonOk(updated);
   } catch (err) {
     return handleApiError(err);

@@ -2,7 +2,7 @@ import { eq, gt, and } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { householdInvites, householdMembers } from "@/db/schema";
-import { requireAuth } from "@/lib/auth";
+import { requireAuth, setSessionCookie } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 
 const joinSchema = z.object({
@@ -38,6 +38,8 @@ export async function POST(req: Request) {
         role: "member",
       })
       .onConflictDoNothing();
+
+    await setSessionCookie(auth.userId, auth.role, invite.householdId);
 
     return jsonOk({ joinedHouseholdId: invite.householdId });
   } catch (err) {

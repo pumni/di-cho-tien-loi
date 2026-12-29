@@ -8,9 +8,9 @@ import { fridgeService } from "@/modules/fridge/service";
 
 const createFridgeSchema = z.object({
   itemName: z.string().min(1).max(140),
-  categoryId: z.string().uuid(),
+  categoryId: z.uuid(),
   quantity: z.coerce.number().positive(),
-  unitId: z.string().uuid(),
+  unitId: z.uuid(),
   storageLocation: z.enum(["cooler", "freezer", "pantry"]).default("cooler"),
   purchasedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   expiryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

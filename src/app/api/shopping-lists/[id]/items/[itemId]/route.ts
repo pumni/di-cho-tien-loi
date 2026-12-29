@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { shoppingListItems, shoppingLists } from "@/db/schema";
+import { householdMembers, shoppingListItems, shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 
@@ -9,16 +9,32 @@ const patchItemSchema = z.object({
   isPurchased: z.boolean().optional(),
   quantity: z.coerce.number().positive().optional(),
   itemName: z.string().min(1).max(140).optional(),
+  assignedTo: z.uuid().nullable().optional(),
   note: z.string().max(255).nullable().optional(),
 });
 
-async function assertListOwnership(listId: string, householdId: string) {
+async function assertListOwnership(
+  listId: string,
+  householdId: string,
+  userId: string
+) {
   const [list] = await db
-    .select({ id: shoppingLists.id })
+    .select({
+      id: shoppingLists.id,
+      isShared: shoppingLists.isShared,
+      createdBy: shoppingLists.createdBy,
+    })
     .from(shoppingLists)
     .where(and(eq(shoppingLists.id, listId), eq(shoppingLists.householdId, householdId)))
     .limit(1);
   if (!list) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
+  if (!list.isShared && list.createdBy !== userId) {
+    throw new AppError(
+      403,
+      "FORBIDDEN",
+      "Danh sách mua sắm này đang ở chế độ riêng tư."
+    );
+  }
 }
 
 export async function PATCH(
@@ -28,7 +44,7 @@ export async function PATCH(
   try {
     const auth = await requireHousehold();
     const { id, itemId } = await context.params;
-    await assertListOwnership(id, auth.householdId);
+    await assertListOwnership(id, auth.householdId, auth.userId);
     const body = patchItemSchema.parse(await req.json());
 
     const updates: Record<string, unknown> = {};
@@ -38,6 +54,32 @@ export async function PATCH(
     if (body.isPurchased !== undefined) {
       updates.isPurchased = body.isPurchased;
       updates.purchasedAt = body.isPurchased ? new Date() : null;
+    }
+    if (body.assignedTo !== undefined) {
+      if (body.assignedTo !== null) {
+        const [member] = await db
+          .select({ userId: householdMembers.userId })
+          .from(householdMembers)
+          .where(
+            and(
+              eq(householdMembers.householdId, auth.householdId),
+              eq(householdMembers.userId, body.assignedTo)
+            )
+          )
+          .limit(1);
+        if (!member) {
+          throw new AppError(
+            400,
+            "INVALID_ASSIGNEE",
+            "Người được phân công không thuộc nhóm gia đình này."
+          );
+        }
+      }
+      updates.assignedTo = body.assignedTo;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      throw new AppError(400, "EMPTY_UPDATE", "Không có thông tin nào để cập nhật.");
     }
 
     const [updated] = await db
@@ -60,7 +102,7 @@ export async function DELETE(
   try {
     const auth = await requireHousehold();
     const { id, itemId } = await context.params;
-    await assertListOwnership(id, auth.householdId);
+    await assertListOwnership(id, auth.householdId, auth.userId);
 
     const [deleted] = await db
       .delete(shoppingListItems)

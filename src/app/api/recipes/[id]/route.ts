@@ -1,0 +1,96 @@
+import { eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/db";
+import { recipes } from "@/db/schema";
+import { requireAuth } from "@/lib/auth";
+import { AppError, handleApiError, jsonOk } from "@/lib/errors";
+
+const patchRecipeSchema = z.object({
+  title: z.string().min(2).max(160).optional(),
+  description: z.string().min(4).max(600).optional(),
+  instructions: z.string().min(5).max(5000).optional(),
+  prepMinutes: z.coerce.number().int().min(5).max(480).optional(),
+  servings: z.coerce.number().int().min(1).max(20).optional(),
+  isApproved: z.boolean().optional(),
+});
+
+export async function PATCH(
+  req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireAuth();
+    const { id } = await context.params;
+    const body = patchRecipeSchema.parse(await req.json());
+
+    const [existing] = await db
+      .select()
+      .from(recipes)
+      .where(eq(recipes.id, id))
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError(404, "NOT_FOUND", "Không tìm thấy công thức.");
+    }
+
+    if (auth.role !== "admin" && existing.createdBy !== auth.userId) {
+      throw new AppError(403, "FORBIDDEN", "Bạn không có quyền sửa công thức này.");
+    }
+
+    const updates: Record<string, unknown> = {};
+    if (body.title !== undefined) updates.title = body.title.trim();
+    if (body.description !== undefined) updates.description = body.description.trim();
+    if (body.instructions !== undefined) updates.instructions = body.instructions.trim();
+    if (body.prepMinutes !== undefined) updates.prepMinutes = body.prepMinutes;
+    if (body.servings !== undefined) updates.servings = body.servings;
+    if (body.isApproved !== undefined) {
+      if (auth.role !== "admin") {
+        throw new AppError(403, "FORBIDDEN", "Chỉ quản trị viên mới có quyền duyệt công thức.");
+      }
+      updates.isApproved = body.isApproved;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      throw new AppError(400, "EMPTY_UPDATE", "Không có thông tin nào để cập nhật.");
+    }
+
+    const [updated] = await db
+      .update(recipes)
+      .set(updates)
+      .where(eq(recipes.id, id))
+      .returning();
+
+    return jsonOk(updated);
+  } catch (err) {
+    return handleApiError(err);
+  }
+}
+
+export async function DELETE(
+  _req: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireAuth();
+    const { id } = await context.params;
+
+    const [existing] = await db
+      .select()
+      .from(recipes)
+      .where(eq(recipes.id, id))
+      .limit(1);
+
+    if (!existing) {
+      throw new AppError(404, "NOT_FOUND", "Không tìm thấy công thức.");
+    }
+
+    if (auth.role !== "admin" && existing.createdBy !== auth.userId) {
+      throw new AppError(403, "FORBIDDEN", "Bạn không có quyền xóa công thức này.");
+    }
+
+    await db.delete(recipes).where(eq(recipes.id, id));
+    return jsonOk({ deletedId: id });
+  } catch (err) {
+    return handleApiError(err);
+  }
+}

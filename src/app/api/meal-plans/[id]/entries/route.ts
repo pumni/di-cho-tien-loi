@@ -8,7 +8,7 @@ import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 const addEntrySchema = z.object({
   mealDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   mealSlot: z.enum(["breakfast", "lunch", "dinner", "snack"]),
-  recipeId: z.string().uuid(),
+  recipeId: z.uuid(),
   servings: z.coerce.number().int().min(1).max(20).default(2),
 });
 

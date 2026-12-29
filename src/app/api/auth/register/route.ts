@@ -6,7 +6,7 @@ import { hashPassword, setSessionCookie } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 
 const registerSchema = z.object({
-  email: z.string().email("Email không hợp lệ"),
+  email: z.email("Email không hợp lệ"),
   fullName: z.string().min(2, "Họ tên tối thiểu 2 ký tự").max(120),
   password: z.string().min(8, "Mật khẩu tối thiểu 8 ký tự").max(100),
   householdName: z.string().min(2).max(120).optional(),

@@ -6,7 +6,7 @@ import { setSessionCookie, verifyPassword, type UserRole } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 
 const loginSchema = z.object({
-  email: z.string().email("Email không hợp lệ"),
+  email: z.email("Email không hợp lệ"),
   password: z.string().min(1, "Vui lòng nhập mật khẩu"),
 });
 

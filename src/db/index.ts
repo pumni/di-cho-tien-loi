@@ -1,19 +1,16 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
+import { env } from "@/lib/env";
 import * as schema from "./schema";
 
 const globalForDb = globalThis as unknown as {
   pgPool?: Pool;
 };
 
-const connectionString =
-  process.env.DATABASE_URL ??
-  "postgresql://postgres:postgres@localhost:5432/di_cho_tien_loi";
-
 export const pool =
   globalForDb.pgPool ??
   new Pool({
-    connectionString,
+    connectionString: env.DATABASE_URL,
     max: 10,
   });
 

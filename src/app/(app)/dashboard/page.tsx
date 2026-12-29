@@ -12,7 +12,7 @@ export default async function DashboardPage() {
   const [fridge, lists] = auth.householdId
     ? await Promise.all([
         fridgeService.listActive(auth.householdId),
-        shoppingService.listByHousehold(auth.householdId),
+        shoppingService.listByHousehold(auth.householdId, auth.userId),
       ])
     : [[], []];
 

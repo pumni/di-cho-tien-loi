@@ -7,9 +7,9 @@ import { AppError, handleApiError, jsonOk } from "@/lib/errors";
 
 const addItemSchema = z.object({
   itemName: z.string().min(1).max(140),
-  categoryId: z.string().uuid(),
+  categoryId: z.uuid(),
   quantity: z.coerce.number().positive(),
-  unitId: z.string().uuid(),
+  unitId: z.uuid(),
   note: z.string().max(255).optional(),
 });
 
@@ -23,7 +23,11 @@ export async function POST(
     const body = addItemSchema.parse(await req.json());
 
     const [list] = await db
-      .select({ id: shoppingLists.id })
+      .select({
+        id: shoppingLists.id,
+        isShared: shoppingLists.isShared,
+        createdBy: shoppingLists.createdBy,
+      })
       .from(shoppingLists)
       .where(
         and(eq(shoppingLists.id, id), eq(shoppingLists.householdId, auth.householdId))
@@ -31,6 +35,13 @@ export async function POST(
       .limit(1);
 
     if (!list) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
+    if (!list.isShared && list.createdBy !== auth.userId) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "Danh sách mua sắm này đang ở chế độ riêng tư."
+      );
+    }
 
     const [created] = await db
       .insert(shoppingListItems)

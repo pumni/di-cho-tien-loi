@@ -47,6 +47,12 @@ interface ShoppingItem {
   unitLabel: string;
   isPurchased: boolean;
   movedToFridge: boolean;
+  assignedTo: string | null;
+  assignedToName: string | null;
+}
+interface FamilyMember {
+  userId: string;
+  fullName: string;
 }
 interface MoveDraft {
   itemId: string;
@@ -61,6 +67,7 @@ export default function ShoppingPage() {
   const [items, setItems] = useState<ShoppingItem[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
+  const [members, setMembers] = useState<FamilyMember[]>([]);
   const [message, setMessage] = useState<string | null>(null);
 
   const [newListTitle, setNewListTitle] = useState("");
@@ -77,16 +84,24 @@ export default function ShoppingPage() {
   const [moveDrafts, setMoveDrafts] = useState<MoveDraft[]>([]);
 
   const loadCatalog = useCallback(async () => {
-    const res = await fetch("/api/catalog");
-    if (!res.ok) return;
-    const json = await res.json();
-    setCategories(json.data.categories);
-    setUnits(json.data.units);
-    if (json.data.categories.length > 0 && !itemCatId) {
-      setItemCatId(json.data.categories[0].id);
+    const [catRes, famRes] = await Promise.all([
+      fetch("/api/catalog"),
+      fetch("/api/family"),
+    ]);
+    if (catRes.ok) {
+      const json = await catRes.json();
+      setCategories(json.data.categories);
+      setUnits(json.data.units);
+      if (json.data.categories.length > 0 && !itemCatId) {
+        setItemCatId(json.data.categories[0].id);
+      }
+      if (json.data.units.length > 0 && !itemUnitId) {
+        setItemUnitId(json.data.units[0].id);
+      }
     }
-    if (json.data.units.length > 0 && !itemUnitId) {
-      setItemUnitId(json.data.units[0].id);
+    if (famRes.ok) {
+      const famJson = await famRes.json();
+      setMembers(famJson.data?.members ?? []);
     }
   }, [itemCatId, itemUnitId]);
 
@@ -202,6 +217,18 @@ export default function ShoppingPage() {
     if (res.ok) {
       await loadDetail(selectedId);
       await loadLists();
+    }
+  }
+
+  async function assignItem(itemId: string, assignedTo: string | null) {
+    if (!selectedId) return;
+    const res = await fetch(`/api/shopping-lists/${selectedId}/items/${itemId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ assignedTo }),
+    });
+    if (res.ok) {
+      await loadDetail(selectedId);
     }
   }
 
@@ -468,7 +495,24 @@ export default function ShoppingPage() {
                             </p>
                           </div>
                         </button>
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 shrink-0">
+                          {members.length > 0 && !item.movedToFridge && (
+                            <Select
+                              className="h-7 w-28 text-xs px-2"
+                              aria-label="Phân công người mua"
+                              value={item.assignedTo ?? ""}
+                              onChange={(e) =>
+                                assignItem(item.id, e.target.value || null)
+                              }
+                            >
+                              <option value="">Chưa giao</option>
+                              {members.map((m) => (
+                                <option key={m.userId} value={m.userId}>
+                                  {m.fullName}
+                                </option>
+                              ))}
+                            </Select>
+                          )}
                           {item.movedToFridge && <Badge variant="success">Đã vào tủ</Badge>}
                           <Button
                             variant="ghost"

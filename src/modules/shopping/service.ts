@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
 import {
   foodCategories,
@@ -7,6 +7,7 @@ import {
   shoppingListItems,
   shoppingLists,
   units,
+  users,
 } from "@/db/schema";
 import { AppError } from "@/lib/errors";
 import { addDaysISO, formatDateISO } from "@/lib/utils";
@@ -18,11 +19,18 @@ export interface MoveToFridgeInputItem {
 }
 
 export class ShoppingService {
-  async listByHousehold(householdId: string) {
+  async listByHousehold(householdId: string, userId?: string) {
+    const whereClause = userId
+      ? and(
+          eq(shoppingLists.householdId, householdId),
+          or(eq(shoppingLists.isShared, true), eq(shoppingLists.createdBy, userId))
+        )
+      : eq(shoppingLists.householdId, householdId);
+
     const lists = await db
       .select()
       .from(shoppingLists)
-      .where(eq(shoppingLists.householdId, householdId))
+      .where(whereClause)
       .orderBy(desc(shoppingLists.targetDate), desc(shoppingLists.createdAt));
 
     if (lists.length === 0) return [];
@@ -48,7 +56,7 @@ export class ShoppingService {
     });
   }
 
-  async getListDetail(listId: string, householdId: string) {
+  async getListDetail(listId: string, householdId: string, userId?: string) {
     const [list] = await db
       .select()
       .from(shoppingLists)
@@ -59,6 +67,14 @@ export class ShoppingService {
 
     if (!list) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách mua sắm.");
+    }
+
+    if (userId && !list.isShared && list.createdBy !== userId) {
+      throw new AppError(
+        403,
+        "FORBIDDEN",
+        "Danh sách mua sắm này đang ở chế độ riêng tư."
+      );
     }
 
     const items = await db
@@ -76,12 +92,15 @@ export class ShoppingService {
         unitLabel: units.label,
         isPurchased: shoppingListItems.isPurchased,
         movedToFridge: shoppingListItems.movedToFridge,
+        assignedTo: shoppingListItems.assignedTo,
+        assignedToName: users.fullName,
         note: shoppingListItems.note,
         purchasedAt: shoppingListItems.purchasedAt,
       })
       .from(shoppingListItems)
       .innerJoin(foodCategories, eq(shoppingListItems.categoryId, foodCategories.id))
       .innerJoin(units, eq(shoppingListItems.unitId, units.id))
+      .leftJoin(users, eq(shoppingListItems.assignedTo, users.id))
       .where(eq(shoppingListItems.listId, listId));
 
     return { ...list, items };
@@ -93,7 +112,7 @@ export class ShoppingService {
     actorId: string,
     overrides: MoveToFridgeInputItem[] = []
   ) {
-    const detail = await this.getListDetail(listId, householdId);
+    const detail = await this.getListDetail(listId, householdId, actorId);
     const overrideMap = new Map(overrides.map((o) => [o.itemId, o]));
 
     const targets = detail.items.filter(
