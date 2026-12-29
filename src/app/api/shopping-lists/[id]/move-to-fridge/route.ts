@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { requireHousehold } from "@/lib/auth";
 import { handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { emitShoppingEvent } from "@/lib/shopping-events";
 import { shoppingService } from "@/modules/shopping/service";
 
 const moveSchema = z.object({
@@ -34,6 +35,7 @@ export async function POST(
       auth.userId,
       body.items
     );
+    emitShoppingEvent(auth.householdId, "list_updated", validId);
     return jsonOk(result);
   } catch (err) {
     return handleApiError(err);

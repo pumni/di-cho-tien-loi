@@ -1,8 +1,9 @@
 import { and, eq, gte } from "drizzle-orm";
 import { db } from "@/db";
-import { foodCategories, inventoryTransactions } from "@/db/schema";
+import { foodCategories, inventoryTransactions, units } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
+import { aggregateReportQuantities } from "@/lib/reports";
 
 export async function GET(req: Request) {
   try {
@@ -19,9 +20,12 @@ export async function GET(req: Request) {
         occurredAt: inventoryTransactions.occurredAt,
         categoryName: foodCategories.name,
         itemName: inventoryTransactions.itemName,
+        unitCode: units.code,
+        unitDimension: units.dimension,
       })
       .from(inventoryTransactions)
       .leftJoin(foodCategories, eq(inventoryTransactions.categoryId, foodCategories.id))
+      .innerJoin(units, eq(inventoryTransactions.unitId, units.id))
       .where(
         and(
           eq(inventoryTransactions.householdId, auth.householdId),
@@ -29,7 +33,8 @@ export async function GET(req: Request) {
         )
       );
 
-    const totals = { purchase: 0, consume: 0, waste: 0 };
+    const totals = { purchase: 0, consume: 0, waste: 0, adjust: 0 };
+    const quantities = aggregateReportQuantities(rows);
     const byCategory = new Map<
       string,
       { category: string; purchase: number; consume: number; waste: number }
@@ -40,6 +45,11 @@ export async function GET(req: Request) {
     >();
 
     for (const r of rows) {
+      if (r.txType === "adjust") {
+        totals.adjust += 1;
+        continue;
+      }
+
       const type = r.txType as "purchase" | "consume" | "waste";
       if (type !== "purchase" && type !== "consume" && type !== "waste") continue;
 
@@ -69,6 +79,7 @@ export async function GET(req: Request) {
     return jsonOk({
       range,
       totals,
+      quantities,
       wasteRate:
         totals.purchase > 0 ? Number(((totals.waste / totals.purchase) * 100).toFixed(1)) : 0,
       byCategory: Array.from(byCategory.values()),

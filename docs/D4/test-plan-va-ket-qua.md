@@ -32,10 +32,12 @@
 | `TC-E2E-03` | FIFO & dedup thông báo | 2 lô bí đỏ (`150 g` +1n, `400 g` +7n), nấu cần `300 g`, đồng thời gọi `syncExpiryNotifications` | Hợp lệ / Biên | Chỉ sinh 1 notification; trừ hết lô +1n (`consumed`) & còn `250 g` lô +7n | PASS (auto) |
 | `TC-CAT-01` | Khớp danh mục nguyên liệu | Tra `Thịt băm`, `Tôm sú`, `ingredientId`, và nguyên liệu lạ | Hợp lệ / Biên | Khớp đúng `thit-gia-cam`, `thuy-hai-san`, fallback `do-kho-tinh-bot` | PASS (auto) |
 | `TC-RL-01` | Rate limit AI | 2 yêu cầu hợp lệ trong 10s, yêu cầu thứ 3 vượt ngưỡng | Ngoại lệ | Cho phép 2, chặn thứ 3 kèm `retryAfterSeconds`, mở lại sau cửa sổ | PASS (auto) |
+| `TC-REP-01` | Quy đổi khối lượng báo cáo | Trộn `g`, `kg`, `ml`, `qua` và `adjust` | Hợp lệ | Cộng gộp đúng `kg`, `lít`, `đv đếm` và tách riêng `adjust` | PASS (auto) |
+| `TC-SSE-01` | SSE event bus mua sắm | Gửi event cho hộ `hh-1` và `hh-2`, sau đó unsubscribe | Hợp lệ / Cô lập | Chỉ subscriber `hh-1` nhận đúng event trước khi hủy đăng ký | PASS (auto) |
 
 ## 3. Kết quả kiểm thử
-- Lệnh kiểm tra toàn diện (`bun run check`): `tsc --noEmit` **0 lỗi**, `biome check .` **0 lỗi** (113 files).
-- Lệnh unit + integration test (`bun test` với PostgreSQL 16 Docker đang chạy): **20 pass, 0 fail** (`66 expect()` assertions trong `tests/core.test.ts` + `tests/integration.test.ts`, ~2.90 s).
+- Lệnh kiểm tra toàn diện (`bun run check`): `tsc --noEmit` **0 lỗi**, `biome check .` **0 lỗi** (116 files).
+- Lệnh unit + integration test (`bun test` với PostgreSQL 16 Docker đang chạy): **22 pass, 0 fail** (`73 expect()` assertions trong `tests/core.test.ts` + `tests/integration.test.ts`, ~10.36 s).
 - Build production (`bun run build`): đã xác minh thành công trên nhánh `feat/audit-and-completion`.
 
 ## 4. Ghi nhận lỗi & Cách khắc phục (Bug Log)

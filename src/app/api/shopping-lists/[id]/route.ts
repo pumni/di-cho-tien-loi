@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { emitShoppingEvent } from "@/lib/shopping-events";
 import { shoppingService } from "@/modules/shopping/service";
 
 const patchSchema = z.object({
@@ -57,6 +58,7 @@ export async function PATCH(req: Request, context: RouteContext<"/api/shopping-l
       .returning();
 
     if (!updated) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
+    emitShoppingEvent(auth.householdId, "lists_changed", updated.id);
     return jsonOk(updated);
   } catch (err) {
     return handleApiError(err);
@@ -89,6 +91,7 @@ export async function DELETE(_req: Request, context: RouteContext<"/api/shopping
       .returning();
 
     if (!deleted) throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách.");
+    emitShoppingEvent(auth.householdId, "lists_changed", deleted.id);
     return jsonOk({ deletedId: deleted.id });
   } catch (err) {
     return handleApiError(err);

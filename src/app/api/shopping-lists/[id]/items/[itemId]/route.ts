@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { householdMembers, shoppingListItems, shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { emitShoppingEvent } from "@/lib/shopping-events";
 
 const patchItemSchema = z.object({
   isPurchased: z.boolean().optional(),
@@ -83,6 +84,7 @@ export async function PATCH(
       .returning();
 
     if (!updated) throw new AppError(404, "NOT_FOUND", "Không tìm thấy mặt hàng.");
+    emitShoppingEvent(auth.householdId, "list_updated", validListId);
     return jsonOk(updated);
   } catch (err) {
     return handleApiError(err);
@@ -106,6 +108,7 @@ export async function DELETE(
       .returning();
 
     if (!deleted) throw new AppError(404, "NOT_FOUND", "Không tìm thấy mặt hàng.");
+    emitShoppingEvent(auth.householdId, "list_updated", validListId);
     return jsonOk({ deletedId: deleted.id });
   } catch (err) {
     return handleApiError(err);

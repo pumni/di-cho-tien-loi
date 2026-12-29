@@ -30,11 +30,10 @@ Xem chi tiết đầy đủ tại [bao-cao-ai-feature.md](./bao-cao-ai-feature.m
 - Human-in-the-loop: mọi thay đổi tồn kho/thực đơn/danh sách mua đều cần người dùng xác nhận.
 
 ## 4. Đánh giá kết quả & Bài học kinh nghiệm
-- **Điểm đạt được:** Kiến trúc phân lớp rõ ràng, giữ invariant tồn kho bằng transaction, AI chịu lỗi tốt khi mất API key/timeout, dùng API hiện đại của Next.js 16 / Zod v4 / `@google/genai` v3 / Tailwind v4.
+- **Điểm đạt được:** Kiến trúc phân lớp rõ ràng, giữ invariant tồn kho bằng transaction, AI chịu lỗi tốt khi mất API key/timeout, đồng bộ mua sắm real-time qua SSE (fallback polling 15 giây), báo cáo quy đổi khối lượng/thể tích, có `Dockerfile` sẵn sàng triển khai container.
 - **Hạn chế & hướng phát triển:**
-  - Cập nhật trạng thái mua sắm đang dùng polling 15 giây (có thể nâng lên SSE/WebSocket).
-  - Báo cáo hiện thống kê theo số lượt giao dịch (có thể mở rộng quy đổi tổng khối lượng).
-  - Phần bonus chưa triển khai: OCR/vision hóa đơn và dự đoán mức tiêu thụ.
+  - Phần AI bonus chưa triển khai: OCR/vision hóa đơn và dự đoán mức tiêu thụ.
+  - Event bus SSE và rate limiter hiện chạy in-memory (phù hợp demo single-instance; có thể nâng lên Redis khi scale ngang).
 
 ## 5. Báo cáo đóng góp cá nhân (đối chiếu Git)
 Dự án được thực hiện bởi **01 thành viên (Solo Developer)**, khớp với phạm vi tại [00-tong-quan-du-an.md](../D1/00-tong-quan-du-an.md) và dữ liệu `git shortlog -sn HEAD`:

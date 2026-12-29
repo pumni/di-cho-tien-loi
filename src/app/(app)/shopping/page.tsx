@@ -102,6 +102,7 @@ export default function ShoppingPage() {
   const [loadingLists, setLoadingLists] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [syncTime, setSyncTime] = useState<string | null>(null);
+  const [sseConnected, setSseConnected] = useState(false);
 
   const [newListTitle, setNewListTitle] = useState("");
   const [newListPeriod, setNewListPeriod] = useState<"daily" | "weekly">("weekly");
@@ -189,15 +190,44 @@ export default function ShoppingPage() {
     else setItems([]);
   }, [selectedId, loadDetail]);
 
-  // Auto-refresh nhẹ để đồng bộ nhóm gia đình
+  // Real-time đồng bộ nhóm gia đình qua SSE (tự fallback polling 15s nếu mất kết nối)
   useEffect(() => {
-    if (!selectedId) return;
+    const source = new EventSource("/api/shopping-lists/events");
+
+    source.onopen = () => {
+      setSseConnected(true);
+    };
+
+    source.onmessage = (evt) => {
+      try {
+        const data = JSON.parse(evt.data) as { type?: string; listId?: string };
+        loadLists();
+        if (selectedId && (!data.listId || data.listId === selectedId)) {
+          loadDetail(selectedId, false);
+        }
+      } catch {
+        // Bỏ qua heartbeat/dữ liệu không hợp lệ
+      }
+    };
+
+    source.onerror = () => {
+      setSseConnected(false);
+    };
+
+    return () => {
+      setSseConnected(false);
+      source.close();
+    };
+  }, [selectedId, loadDetail, loadLists]);
+
+  useEffect(() => {
+    if (sseConnected) return;
     const timer = setInterval(() => {
-      loadDetail(selectedId, false);
       loadLists();
+      if (selectedId) loadDetail(selectedId, false);
     }, 15000);
     return () => clearInterval(timer);
-  }, [selectedId, loadDetail, loadLists]);
+  }, [sseConnected, selectedId, loadDetail, loadLists]);
 
   async function handleCreateList(e: React.FormEvent) {
     e.preventDefault();
@@ -482,8 +512,8 @@ export default function ShoppingPage() {
         action={
           syncTime && activeList ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-card px-3 py-1 text-xs text-muted-foreground shadow-soft">
-              <RefreshCw className="size-3 text-primary" />
-              Đồng bộ lúc {syncTime}
+              <RefreshCw className={`size-3 ${sseConnected ? "text-success" : "text-primary"}`} />
+              {sseConnected ? "Trực tiếp" : "Tự đồng bộ"} · {syncTime}
             </span>
           ) : undefined
         }

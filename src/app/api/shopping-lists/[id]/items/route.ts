@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { shoppingListItems, shoppingLists } from "@/db/schema";
 import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { emitShoppingEvent } from "@/lib/shopping-events";
 
 const addItemSchema = z.object({
   ingredientId: z.uuid().nullable().optional(),
@@ -49,6 +50,7 @@ export async function POST(req: Request, context: RouteContext<"/api/shopping-li
       })
       .returning();
 
+    emitShoppingEvent(auth.householdId, "list_updated", validId);
     return jsonOk(created, 201);
   } catch (err) {
     return handleApiError(err);

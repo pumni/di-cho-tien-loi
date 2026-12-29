@@ -1,5 +1,6 @@
 import { requireHousehold } from "@/lib/auth";
 import { handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { emitShoppingEvent } from "@/lib/shopping-events";
 import { mealPlanService } from "@/modules/meal-plan/service";
 
 export async function POST(
@@ -15,6 +16,7 @@ export async function POST(
       auth.householdId,
       auth.userId
     );
+    emitShoppingEvent(auth.householdId, "lists_changed", result.list.id);
     return jsonOk(result, 201);
   } catch (err) {
     return handleApiError(err);

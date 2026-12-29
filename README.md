@@ -71,6 +71,15 @@ bun test            # Chạy unit & integration test (tự skip integration nế
 bun run build       # Build production Next.js
 ```
 
+## Triển khai bằng Docker (bonus)
+
+Build và chạy container ứng dụng (yêu cầu PostgreSQL đang chạy):
+
+```bash
+docker build -t di-cho-tien-loi .
+docker run --rm -p 3000:3000 --env-file .env di-cho-tien-loi
+```
+
 ## Bộ tài liệu dự án (D1–D6)
 
 - [D1 — Đặc tả yêu cầu & Phân tích](./docs/D1/00-tong-quan-du-an.md)

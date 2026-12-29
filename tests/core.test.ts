@@ -2,6 +2,12 @@ import { describe, expect, test } from "bun:test";
 import { pickFallbackCategory, resolveIngredientCategory } from "@/lib/catalog";
 import { handleApiError, parseUuid } from "@/lib/errors";
 import { checkRateLimit, resetRateLimitBuckets } from "@/lib/rate-limit";
+import { aggregateReportQuantities, formatQuantityBreakdown } from "@/lib/reports";
+import {
+  emitShoppingEvent,
+  type ShoppingEvent,
+  subscribeShoppingEvents,
+} from "@/lib/shopping-events";
 import { UnitConverter } from "@/lib/units";
 import { daysUntil, normalizeText } from "@/lib/utils";
 import { MealRecommendationFacade } from "@/services/ai/facade";
@@ -276,6 +282,40 @@ describe("Rate limiter", () => {
     expect(blocked.allowed).toBe(false);
     expect(blocked.retryAfterSeconds).toBeGreaterThanOrEqual(8);
     expect(checkRateLimit("ai:test", 2, 10_000, base + 10_001).allowed).toBe(true);
+  });
+});
+
+describe("Report quantity aggregation", () => {
+  test("converts mass to kg, volume to liters, and sums count units", () => {
+    const q = aggregateReportQuantities([
+      { txType: "purchase", quantityDelta: "500", unitCode: "g", unitDimension: "mass" },
+      { txType: "purchase", quantityDelta: "1.2", unitCode: "kg", unitDimension: "mass" },
+      { txType: "purchase", quantityDelta: "250", unitCode: "ml", unitDimension: "volume" },
+      { txType: "consume", quantityDelta: "4", unitCode: "qua", unitDimension: "count" },
+      { txType: "waste", quantityDelta: "200", unitCode: "g", unitDimension: "mass" },
+      { txType: "adjust", quantityDelta: "100", unitCode: "g", unitDimension: "mass" },
+    ]);
+
+    expect(q.purchase).toEqual({ massKg: 1.7, volumeL: 0.25, countUnits: 0 });
+    expect(q.consume).toEqual({ massKg: 0, volumeL: 0, countUnits: 4 });
+    expect(q.waste).toEqual({ massKg: 0.2, volumeL: 0, countUnits: 0 });
+    expect(formatQuantityBreakdown(q.purchase)).toBe("1.7 kg · 0.25 lít");
+  });
+});
+
+describe("Shopping SSE event bus", () => {
+  test("delivers events only to subscribed household and cleans up on unsubscribe", () => {
+    const received: ShoppingEvent[] = [];
+    const unsubscribe = subscribeShoppingEvents("hh-1", (e) => received.push(e));
+
+    emitShoppingEvent("hh-2", "lists_changed");
+    emitShoppingEvent("hh-1", "list_updated", "list-abc");
+    unsubscribe();
+    emitShoppingEvent("hh-1", "lists_changed");
+
+    expect(received.length).toBe(1);
+    expect(received[0].type).toBe("list_updated");
+    expect(received[0].listId).toBe("list-abc");
   });
 });
 
