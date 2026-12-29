@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -557,14 +558,16 @@ export function AppShell({
                     </TooltipContent>
                   </Tooltip>
                   <DropdownMenuContent side="right" align="end" sideOffset={10} className="w-52">
-                    <DropdownMenuLabel className="py-2">
-                      <p className="truncate text-xs font-semibold text-foreground">
-                        {user.fullName}
-                      </p>
-                      <p className="truncate text-[11px] font-normal text-muted-foreground">
-                        {user.email}
-                      </p>
-                    </DropdownMenuLabel>
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel className="py-2">
+                        <p className="truncate text-xs font-semibold text-foreground">
+                          {user.fullName}
+                        </p>
+                        <p className="truncate text-[11px] font-normal text-muted-foreground">
+                          {user.email}
+                        </p>
+                      </DropdownMenuLabel>
+                    </DropdownMenuGroup>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem onClick={() => router.push("/family")}>
                       <Users />
