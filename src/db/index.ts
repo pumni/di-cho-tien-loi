@@ -11,7 +11,10 @@ export const pool =
   globalForDb.pgPool ??
   new Pool({
     connectionString: env.DATABASE_URL,
-    max: 10,
+    // Vercel serverless instances each create their own pool. Keep this small
+    // so a few warm instances don't exhaust a small hosted Postgres plan.
+    max: process.env.NODE_ENV === "production" ? 1 : 10,
+    idleTimeoutMillis: process.env.NODE_ENV === "production" ? 5_000 : 10_000,
   });
 
 if (process.env.NODE_ENV !== "production") {

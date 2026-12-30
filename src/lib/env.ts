@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+export const DEFAULT_DEV_AUTH_SECRET = "dev-only-insecure-secret-change-me-in-production";
+export const DEFAULT_DEV_AI_ENCRYPTION_KEY = "dev-only-insecure-ai-config-encryption-key-change-me";
+
 const envSchema = z.object({
   DATABASE_URL: z
     .string()
@@ -8,7 +11,7 @@ const envSchema = z.object({
   AUTH_SECRET: z
     .string()
     .min(16, "AUTH_SECRET nên dài tối thiểu 16 ký tự")
-    .default("dev-only-insecure-secret-change-me-in-production"),
+    .default(DEFAULT_DEV_AUTH_SECRET),
   GEMINI_API_KEY: z.string().optional().default(""),
   GEMINI_MODEL: z.string().optional().default("gemini-3.5-flash-lite"),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
@@ -17,7 +20,7 @@ const envSchema = z.object({
     .string()
     .min(32, "AI_CONFIG_ENCRYPTION_KEY nên dài tối thiểu 32 ký tự ngẫu nhiên")
     .optional()
-    .default("dev-only-insecure-ai-config-encryption-key-change-me"),
+    .default(DEFAULT_DEV_AI_ENCRYPTION_KEY),
   AI_CONFIG_ENCRYPTION_KEY_VERSION: z.string().trim().min(1).max(20).optional().default("1"),
   AI_CONFIG_ENCRYPTION_KEY_PREVIOUS: z.string().optional().default(""),
   AI_CONFIG_ENCRYPTION_KEY_PREVIOUS_VERSION: z.string().trim().max(20).optional().default(""),
@@ -44,12 +47,7 @@ export const env = envSchema.parse({
   NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
 });
 
-export const DEFAULT_DEV_AI_ENCRYPTION_KEY = "dev-only-insecure-ai-config-encryption-key-change-me";
-
-if (
-  process.env.NODE_ENV === "production" &&
-  env.AUTH_SECRET === "dev-only-insecure-secret-change-me-in-production"
-) {
+if (process.env.NODE_ENV === "production" && env.AUTH_SECRET === DEFAULT_DEV_AUTH_SECRET) {
   console.warn(
     "[ENV_WARNING] AUTH_SECRET đang dùng giá trị mặc định không an toàn. Hãy cấu hình biến môi trường AUTH_SECRET >= 32 ký tự trong production."
   );

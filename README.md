@@ -96,6 +96,24 @@ bun run test:e2e
 `test:e2e` khởi động Next.js ở cổng `3100`. Test dọn list và thực phẩm do nó tạo sau lượt chạy.
 Lệnh này tách khỏi `test:all` để suite unit/integration không phải khởi động browser.
 
+## Chạy bản thử công khai trên Vercel + Supabase
+
+1. Tạo một Supabase project riêng cho dữ liệu thử nghiệm. Không trỏ bản thử vào database có dữ liệu thật.
+2. Lấy connection string **Transaction pooler** trong Supabase và đặt thành `DATABASE_URL` trên Vercel.
+   Ứng dụng dùng pool tối đa 1 kết nối cho mỗi instance production để phù hợp với môi trường serverless.
+3. Trước khi deploy, khởi tạo schema và dữ liệu mẫu trên database test bằng `bun run db:push` và
+   `bun run db:seed`. `drizzle.config.ts` hiện đọc `DATABASE_URL`; khi chạy hai lệnh này ở local,
+   tạm dùng connection string **Session pooler** hoặc direct connection rồi đặt lại URL Transaction
+   pooler trong Vercel.
+4. Cấu hình thêm các biến trên Vercel: `AUTH_SECRET` (ngẫu nhiên, ít nhất 32 ký tự),
+   `AI_CONFIG_ENCRYPTION_KEY` (một khóa ngẫu nhiên riêng, ít nhất 32 ký tự), và
+   `NEXT_PUBLIC_APP_URL` (URL deployment). `GEMINI_API_KEY` là tùy chọn. Không đặt `DATABASE_URL`,
+   `AUTH_SECRET`, hoặc khóa mã hóa dưới tên biến `NEXT_PUBLIC_*`.
+5. Import repo vào Vercel và chia sẻ URL deployment. Không cần `vercel.json` riêng cho Next.js.
+
+Seed được giữ nguyên, gồm tài khoản admin `admin@dichotienloi.local` / `Admin@123` và mã mời
+`DEMO2026`. Chỉ dùng database test có thể xóa và không nhập dữ liệu cá nhân vào bản thử công khai.
+
 ## Lệnh hữu ích
 
 ```bash

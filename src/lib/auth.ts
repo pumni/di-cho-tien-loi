@@ -4,7 +4,7 @@ import { and, desc, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { db } from "@/db";
 import { householdMembers, users } from "@/db/schema";
-import { env } from "@/lib/env";
+import { DEFAULT_DEV_AUTH_SECRET, env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 
 export type UserRole = "owner" | "member" | "admin";
@@ -37,6 +37,11 @@ export async function verifyPassword(plain: string, hash: string): Promise<boole
 }
 
 function sign(data: string): string {
+  if (process.env.NODE_ENV === "production" && env.AUTH_SECRET === DEFAULT_DEV_AUTH_SECRET) {
+    throw new Error(
+      "AUTH_SECRET phải được cấu hình riêng trước khi bật phiên đăng nhập production."
+    );
+  }
   return crypto.createHmac("sha256", env.AUTH_SECRET).update(data).digest("base64url");
 }
 
@@ -58,6 +63,9 @@ export function createSessionToken(
 
 export function verifySessionToken(token: string | undefined): SessionPayload | null {
   if (!token) return null;
+  if (process.env.NODE_ENV === "production" && env.AUTH_SECRET === DEFAULT_DEV_AUTH_SECRET) {
+    return null;
+  }
   const parts = token.split(".");
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
