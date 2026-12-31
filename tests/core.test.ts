@@ -474,6 +474,16 @@ describe("AI provider configuration helpers", () => {
     expect(error.code).toBe("PROVIDER_MODEL_NOT_FOUND");
     expect(getProviderErrorMessage(error)).toContain("model ID chính xác");
   });
+
+  test("maps Gemini location restrictions to a region error", () => {
+    const error = mapHttpStatusToProviderError(
+      400,
+      '{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}'
+    );
+
+    expect(error.code).toBe("PROVIDER_REGION_UNSUPPORTED");
+    expect(getProviderErrorMessage(error)).toContain("khu vực");
+  });
 });
 
 describe("MealRecommendationFacade fallback behavior", () => {

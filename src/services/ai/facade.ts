@@ -427,9 +427,11 @@ export class MealRecommendationFacade {
               ? `API key của ${providerLabel} không hợp lệ hoặc không có quyền truy cập model.${fallbackSuffix}`
               : lastErrorCode === "PROVIDER_MODEL_NOT_FOUND"
                 ? `Không tìm thấy model của ${providerLabel}. Hãy kiểm tra model ID.${fallbackSuffix}`
-                : this.strategies.length === 0
-                  ? "Chưa có nhà cung cấp AI khả dụng cho gia đình — hệ thống đang hiển thị gợi ý từ kho công thức sẵn có."
-                  : `${providerLabel} tạm thời không khả dụng — hệ thống đang hiển thị gợi ý từ kho công thức sẵn có.`;
+                : lastErrorCode === "PROVIDER_REGION_UNSUPPORTED"
+                  ? `${providerLabel} không hỗ trợ khu vực địa lý của máy chủ. Hãy đổi region triển khai sang khu vực được nhà cung cấp hỗ trợ.${fallbackSuffix}`
+                  : this.strategies.length === 0
+                    ? "Chưa có nhà cung cấp AI khả dụng cho gia đình — hệ thống đang hiển thị gợi ý từ kho công thức sẵn có."
+                    : `${providerLabel} tạm thời không khả dụng — hệ thống đang hiển thị gợi ý từ kho công thức sẵn có.`;
 
     return {
       source: "fallback_rule_based",

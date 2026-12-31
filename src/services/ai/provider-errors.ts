@@ -6,6 +6,7 @@ export type ProviderErrorCode =
   | "PROVIDER_UNAVAILABLE"
   | "PROVIDER_UNSAFE_URL"
   | "PROVIDER_MODEL_NOT_FOUND"
+  | "PROVIDER_REGION_UNSUPPORTED"
   | "PROVIDER_BAD_REQUEST"
   | "PROVIDER_BAD_RESPONSE"
   | "PROVIDER_INVALID_JSON"
@@ -68,6 +69,8 @@ const VI_MESSAGES: Record<ProviderErrorCode, string> = {
   PROVIDER_UNSAFE_URL: "URL nhà cung cấp AI không hợp lệ hoặc bị chặn vì lý do an toàn.",
   PROVIDER_MODEL_NOT_FOUND:
     "Không tìm thấy model. Hãy kiểm tra model ID chính xác và quyền truy cập của API key.",
+  PROVIDER_REGION_UNSUPPORTED:
+    "Nhà cung cấp AI không hỗ trợ khu vực địa lý của máy chủ hiện tại. Hãy đổi region triển khai (ví dụ Vercel Functions Region) sang quốc gia được nhà cung cấp hỗ trợ.",
   PROVIDER_BAD_REQUEST: "Provider từ chối cấu hình yêu cầu. Hãy kiểm tra model ID và tham số.",
   PROVIDER_BAD_RESPONSE: "Nhà cung cấp AI trả về phản hồi không hợp lệ.",
   PROVIDER_INVALID_JSON: "Nhà cung cấp AI không trả về JSON đúng định dạng yêu cầu.",
@@ -81,8 +84,19 @@ export function getProviderErrorMessage(err: unknown): string {
   return "Không thể kết nối tới nhà cung cấp AI đã cấu hình.";
 }
 
+const REGION_UNSUPPORTED_PATTERN =
+  /(?:user|client|request) location is not supported|location is not supported for the api use/i;
+
 export function mapHttpStatusToProviderError(status: number, detail?: string): ProviderError {
   const safeDetail = detail ? sanitizeProviderErrorDetail(detail) : undefined;
+  if (status === 400 && safeDetail && REGION_UNSUPPORTED_PATTERN.test(safeDetail)) {
+    return new ProviderError(
+      "PROVIDER_REGION_UNSUPPORTED",
+      "Provider does not support the server region",
+      status,
+      safeDetail
+    );
+  }
   if (status === 401 || status === 403) {
     return new ProviderError(
       "PROVIDER_AUTH",
