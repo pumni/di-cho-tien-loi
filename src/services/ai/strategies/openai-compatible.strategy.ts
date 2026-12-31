@@ -3,7 +3,11 @@ import { env } from "@/lib/env";
 import { safeHttpRequest, UnsafeUrlError } from "@/lib/ssrf";
 import { RecommendationPostProcessor } from "../post-processor";
 import { buildRecommendationPromptParts } from "../prompt-builder";
-import { mapHttpStatusToProviderError, ProviderError } from "../provider-errors";
+import {
+  mapHttpStatusToProviderError,
+  ProviderError,
+  sanitizeProviderErrorDetail,
+} from "../provider-errors";
 import type {
   IRecommendationStrategy,
   ProviderMetadata,
@@ -115,6 +119,12 @@ export class OpenAICompatibleStrategy implements IRecommendationStrategy {
         response = await send(false);
       }
       if (response.status >= 400) {
+        console.error("[AI_PROVIDER_HTTP_ERROR]", {
+          providerKind: this.metadata.kind,
+          model: this.metadata.model,
+          status: response.status,
+          detail: sanitizeProviderErrorDetail(response.body),
+        });
         throw mapHttpStatusToProviderError(response.status);
       }
 

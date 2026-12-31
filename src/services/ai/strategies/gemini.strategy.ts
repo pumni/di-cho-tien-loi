@@ -2,7 +2,11 @@ import { GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
 import { RecommendationPostProcessor } from "../post-processor";
 import { buildRecommendationPromptParts } from "../prompt-builder";
-import { mapHttpStatusToProviderError, ProviderError } from "../provider-errors";
+import {
+  mapHttpStatusToProviderError,
+  ProviderError,
+  sanitizeProviderErrorDetail,
+} from "../provider-errors";
 import type {
   IRecommendationStrategy,
   ProviderMetadata,
@@ -149,6 +153,12 @@ export class GeminiStrategy implements IRecommendationStrategy {
     if (err instanceof ProviderError) return err;
     const status = (err as { status?: unknown } | null)?.status;
     if (typeof status === "number" && status >= 400) {
+      console.error("[AI_PROVIDER_HTTP_ERROR]", {
+        providerKind: this.metadata.kind,
+        model: this.metadata.model,
+        status,
+        detail: sanitizeProviderErrorDetail(err instanceof Error ? err.message : err),
+      });
       return mapHttpStatusToProviderError(status);
     }
     const message = err instanceof Error ? err.message.toLowerCase() : "";

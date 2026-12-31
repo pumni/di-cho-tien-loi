@@ -33,6 +33,31 @@ export function getSafeErrorCode(err: unknown): string {
   return "PROVIDER_ERROR";
 }
 
+const SECRET_PATTERNS: Array<[RegExp, string]> = [
+  [/AIza[0-9A-Za-z_-]{10,}/g, "[REDACTED]"],
+  [/sk-[A-Za-z0-9._-]{8,}/g, "[REDACTED]"],
+  [/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]"],
+  [/((?:api[_-]?key|key)["'\s:=]+)[A-Za-z0-9._-]{8,}/gi, "$1[REDACTED]"],
+];
+
+/** Rút gọn body lỗi nhà cung cấp và che bí mật trước khi ghi log chẩn đoán phía server. */
+export function sanitizeProviderErrorDetail(raw: unknown): string {
+  let text = "";
+  if (typeof raw === "string") {
+    text = raw;
+  } else if (raw !== null && raw !== undefined) {
+    try {
+      text = JSON.stringify(raw);
+    } catch {
+      text = String(raw);
+    }
+  }
+  for (const [pattern, replacement] of SECRET_PATTERNS) {
+    text = text.replace(pattern, replacement);
+  }
+  return text.replace(/\s+/g, " ").trim().slice(0, 600);
+}
+
 const VI_MESSAGES: Record<ProviderErrorCode, string> = {
   PROVIDER_NOT_CONFIGURED: "Chưa cấu hình nhà cung cấp AI cho gia đình.",
   PROVIDER_AUTH: "API key không hợp lệ hoặc không có quyền truy cập model này.",
