@@ -4,6 +4,7 @@
  */
 export const queryKeys = {
   me: () => ["me"] as const,
+  navBadges: () => ["nav-badges"] as const,
   catalog: () => ["catalog"] as const,
   family: () => ["family"] as const,
   preferences: () => ["preferences"] as const,

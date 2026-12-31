@@ -1,4 +1,4 @@
-import { and, asc, eq, lte } from "drizzle-orm";
+import { and, asc, eq, lte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   foodCategories,
@@ -80,6 +80,22 @@ export class FridgeService {
         }
         return true;
       });
+  }
+
+  /** Đếm nhanh số lô đang sắp hết hạn/quá hạn cho badge điều hướng. */
+  async countExpiring(householdId: string) {
+    const threshold = addDaysISO(formatDateISO(new Date()), 3);
+    const [row] = await db
+      .select({ value: sql<number>`count(*)::int` })
+      .from(fridgeItems)
+      .where(
+        and(
+          eq(fridgeItems.householdId, householdId),
+          eq(fridgeItems.status, "active"),
+          lte(fridgeItems.expiryDate, threshold)
+        )
+      );
+    return row?.value ?? 0;
   }
 
   async consume(

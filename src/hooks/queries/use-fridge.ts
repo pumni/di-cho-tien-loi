@@ -64,6 +64,7 @@ function invalidateFridgeData(queryClient: ReturnType<typeof useQueryClient>) {
     queryClient.invalidateQueries({ queryKey: queryKeys.recipes.all() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.notifications() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
   ]);
 }
 

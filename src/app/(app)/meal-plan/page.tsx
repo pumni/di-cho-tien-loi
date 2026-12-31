@@ -246,7 +246,6 @@ export default function MealPlanPage() {
       );
       setCookOpen(false);
       setCookEntryId(null);
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể đánh dấu đã nấu."));
     }

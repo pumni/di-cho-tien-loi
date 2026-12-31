@@ -407,7 +407,6 @@ function RecipesPageContent() {
       );
       setCookOpen(false);
       setCookRecipe(null);
-      router.refresh();
       if (detailTarget?.id === cookPreview.entryId) {
         setDetailTarget((prev) =>
           prev ? { ...prev, cookCount: result.cookCount ?? prev.cookCount + 1 } : prev

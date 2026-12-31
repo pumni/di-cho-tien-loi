@@ -211,6 +211,7 @@ export function useShoppingRealtime(enabled = true) {
       // Khi kết nối lại sau gián đoạn, đồng bộ bù các sự kiện có thể đã bị lỡ.
       if (hasConnectedRef.current) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.shopping.all() });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() });
       }
       hasConnectedRef.current = true;
     };
@@ -221,6 +222,7 @@ export function useShoppingRealtime(enabled = true) {
         return; // Bỏ qua heartbeat/dữ liệu không hợp lệ
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.shopping.all() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() });
     };
     source.onerror = () => {
       setConnected(false);
@@ -284,6 +286,7 @@ export function useToggleShoppingListShareMutation() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.lists() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.detail(variables.id) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
       ]),
   });
 }
@@ -295,7 +298,10 @@ export function useDeleteShoppingListMutation() {
     mutationFn: shoppingApi.deleteList,
     onSuccess: (_data, id) => {
       queryClient.removeQueries({ queryKey: queryKeys.shopping.detail(id), exact: true });
-      return queryClient.invalidateQueries({ queryKey: queryKeys.shopping.lists() });
+      return Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.shopping.lists() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
+      ]);
     },
   });
 }
@@ -309,6 +315,7 @@ export function useAddShoppingListItemMutation() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.detail(variables.listId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.lists() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
       ]),
   });
 }
@@ -322,6 +329,7 @@ export function useUpdateShoppingItemMutation() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.detail(variables.listId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.lists() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
       ]),
   });
 }
@@ -370,6 +378,7 @@ export function useTogglePurchasedMutation() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.detail(variables.listId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.lists() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
       ]),
   });
 }
@@ -443,6 +452,7 @@ export function useDeleteShoppingItemMutation() {
       Promise.all([
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.detail(variables.listId) }),
         queryClient.invalidateQueries({ queryKey: queryKeys.shopping.lists() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
       ]),
   });
 }
@@ -460,6 +470,7 @@ export function useMoveToFridgeMutation() {
         queryClient.invalidateQueries({ queryKey: queryKeys.recipes.all() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.notifications() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
       ]),
   });
 }
@@ -473,6 +484,10 @@ export function useAddMissingToShoppingListMutation() {
         method: "POST",
         json: input,
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.shopping.all() }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.shopping.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
+      ]),
   });
 }

@@ -63,6 +63,7 @@ function invalidateInventoryDependentData(queryClient: QueryClient) {
     queryClient.invalidateQueries({ queryKey: queryKeys.recipes.all() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() }),
     queryClient.invalidateQueries({ queryKey: queryKeys.notifications() }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
   ]);
 }
 
@@ -186,6 +187,10 @@ export function useGenerateShoppingListFromMissingMutation() {
         method: "POST",
         json: payload,
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.shopping.all() }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.shopping.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
+      ]),
   });
 }

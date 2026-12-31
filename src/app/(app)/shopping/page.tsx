@@ -17,7 +17,7 @@ import {
   StickyNote,
   Trash2,
 } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CreateShoppingListDialog,
@@ -99,6 +99,7 @@ const EMPTY_UNITS: ShoppingUnit[] = [];
 const EMPTY_INGREDIENTS: ShoppingCatalogIngredient[] = [];
 const EMPTY_MEMBERS: FamilyMember[] = [];
 const SHOPPING_POLL_INTERVAL_MS = 30_000;
+const SELECTED_LIST_STORAGE_KEY = "shopping_selected_list_id";
 
 function formatSyncTime(timestamp: number) {
   const date = new Date(timestamp);
@@ -116,7 +117,6 @@ function normalizeText(value: string) {
 }
 
 function ShoppingPageContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const sseConnected = useShoppingRealtime();
   const pollInterval = sseConnected ? false : SHOPPING_POLL_INTERVAL_MS;
@@ -143,6 +143,21 @@ function ShoppingPageContent() {
   const lists = listsQuery.data ?? EMPTY_LISTS;
   const loadingLists = listsQuery.isPending;
   const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get("listId"));
+  const didRestoreSelectionRef = useRef(false);
+
+  // Khôi phục danh sách đang xem để query chi tiết chạy song song với query danh sách,
+  // tránh waterfall lists → chọn list → detail mỗi lần quay lại tab.
+  useEffect(() => {
+    if (didRestoreSelectionRef.current) return;
+    didRestoreSelectionRef.current = true;
+    if (selectedId) return;
+    const saved = window.localStorage.getItem(SELECTED_LIST_STORAGE_KEY);
+    if (saved) setSelectedId(saved);
+  }, [selectedId]);
+
+  useEffect(() => {
+    if (selectedId) window.localStorage.setItem(SELECTED_LIST_STORAGE_KEY, selectedId);
+  }, [selectedId]);
 
   const detailQuery = useShoppingListDetailQuery(selectedId, pollInterval);
   const items = detailQuery.data?.items ?? EMPTY_ITEMS;
@@ -210,8 +225,13 @@ function ShoppingPageContent() {
     setSearchQuery("");
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (id) url.searchParams.set("listId", id);
-      else url.searchParams.delete("listId");
+      if (id) {
+        url.searchParams.set("listId", id);
+        window.localStorage.setItem(SELECTED_LIST_STORAGE_KEY, id);
+      } else {
+        url.searchParams.delete("listId");
+        window.localStorage.removeItem(SELECTED_LIST_STORAGE_KEY);
+      }
       window.history.replaceState(null, "", `${url.pathname}${url.search}`);
     }
   }, []);
@@ -403,7 +423,6 @@ function ShoppingPageContent() {
       } else {
         toast.success("Đã thêm mặt hàng", addedName);
       }
-      router.refresh();
       itemNameInputRef.current?.focus();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể thêm mặt hàng."));
@@ -418,7 +437,6 @@ function ShoppingPageContent() {
         itemId: item.id,
         isPurchased: !item.isPurchased,
       });
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể cập nhật trạng thái."));
     }
@@ -449,7 +467,6 @@ function ShoppingPageContent() {
     try {
       await deleteItemMutation.mutateAsync({ listId: selectedId, item });
       toast.success(`Đã xóa "${item.itemName}".`);
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể xóa mặt hàng."));
     }
@@ -488,7 +505,6 @@ function ShoppingPageContent() {
         `Đã chuyển ${result.movedCount} mặt hàng đã mua vào tủ lạnh.`
       );
       setMoveOpen(false);
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể chuyển vào tủ lạnh."));
     }

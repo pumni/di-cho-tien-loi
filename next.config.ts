@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   experimental: {
     typedEnv: true,
     turbopackRustReactCompiler: true,
+    staleTimes: {
+      dynamic: 30,
+    },
   },
 };
 

@@ -47,6 +47,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { useNavBadgesQuery } from "@/hooks/queries/use-shared";
 import { cn } from "@/lib/utils";
 
 interface NavUser {
@@ -315,8 +316,9 @@ export function AppShell({
   const collapsed = !sidebarOpen;
   const routeMeta = getCurrentRouteMeta(pathname);
   const roleLabel = roleLabelMap[user.role] ?? user.role;
-  const expiringCount = badges?.expiringCount ?? 0;
-  const unpurchasedCount = badges?.unpurchasedCount ?? 0;
+  const navBadgesQuery = useNavBadgesQuery();
+  const expiringCount = navBadgesQuery.data?.expiringCount ?? badges?.expiringCount ?? 0;
+  const unpurchasedCount = navBadgesQuery.data?.unpurchasedCount ?? badges?.unpurchasedCount ?? 0;
 
   const isMoreRouteActive =
     isRouteActive(pathname, "/ai-suggest") ||

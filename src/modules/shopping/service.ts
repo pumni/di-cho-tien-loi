@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   foodCategories,
@@ -39,57 +39,84 @@ export interface BatchShoppingItemInput {
 
 export type DbTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+function listVisibilityFilter(householdId: string, userId?: string) {
+  return userId
+    ? and(
+        eq(shoppingLists.householdId, householdId),
+        or(eq(shoppingLists.isShared, true), eq(shoppingLists.createdBy, userId))
+      )
+    : eq(shoppingLists.householdId, householdId);
+}
+
 export class ShoppingService {
   async listByHousehold(householdId: string, userId?: string) {
-    const whereClause = userId
-      ? and(
-          eq(shoppingLists.householdId, householdId),
-          or(eq(shoppingLists.isShared, true), eq(shoppingLists.createdBy, userId))
-        )
-      : eq(shoppingLists.householdId, householdId);
-
-    const lists = await db
-      .select()
+    const rows = await db
+      .select({
+        list: shoppingLists,
+        totalItems: sql<number>`count(${shoppingListItems.id})::int`,
+        purchasedCount: sql<number>`count(${shoppingListItems.id}) filter (where ${shoppingListItems.isPurchased})::int`,
+      })
       .from(shoppingLists)
-      .where(whereClause)
+      .leftJoin(shoppingListItems, eq(shoppingListItems.listId, shoppingLists.id))
+      .where(listVisibilityFilter(householdId, userId))
+      .groupBy(shoppingLists.id)
       .orderBy(desc(shoppingLists.targetDate), desc(shoppingLists.createdAt));
 
-    if (lists.length === 0) return [];
+    return rows.map(({ list, totalItems, purchasedCount }) => ({
+      ...list,
+      totalItems,
+      purchasedCount,
+    }));
+  }
 
-    const counts = await db
-      .select({
-        listId: shoppingListItems.listId,
-        totalItems: sql<number>`count(*)::int`,
-        purchasedCount: sql<number>`count(*) filter (where ${shoppingListItems.isPurchased})::int`,
-      })
+  /** Đếm nhanh số mặt hàng chưa mua trong các danh sách người dùng được xem. */
+  async countUnpurchased(householdId: string, userId?: string) {
+    const [row] = await db
+      .select({ value: sql<number>`count(*)::int` })
       .from(shoppingListItems)
+      .innerJoin(shoppingLists, eq(shoppingListItems.listId, shoppingLists.id))
       .where(
-        inArray(
-          shoppingListItems.listId,
-          lists.map((l) => l.id)
-        )
-      )
-      .groupBy(shoppingListItems.listId);
-
-    const countByListId = new Map(counts.map((c) => [c.listId, c]));
-
-    return lists.map((list) => {
-      const c = countByListId.get(list.id);
-      return {
-        ...list,
-        totalItems: c?.totalItems ?? 0,
-        purchasedCount: c?.purchasedCount ?? 0,
-      };
-    });
+        and(listVisibilityFilter(householdId, userId), eq(shoppingListItems.isPurchased, false))
+      );
+    return row?.value ?? 0;
   }
 
   async getListDetail(listId: string, householdId: string, userId?: string) {
-    const [list] = await db
-      .select()
-      .from(shoppingLists)
-      .where(and(eq(shoppingLists.id, listId), eq(shoppingLists.householdId, householdId)))
-      .limit(1);
+    const [listRows, items] = await Promise.all([
+      db
+        .select()
+        .from(shoppingLists)
+        .where(and(eq(shoppingLists.id, listId), eq(shoppingLists.householdId, householdId)))
+        .limit(1),
+      db
+        .select({
+          id: shoppingListItems.id,
+          listId: shoppingListItems.listId,
+          ingredientId: shoppingListItems.ingredientId,
+          itemName: shoppingListItems.itemName,
+          categoryId: shoppingListItems.categoryId,
+          categoryName: foodCategories.name,
+          categorySlug: foodCategories.slug,
+          defaultShelfLifeDays: foodCategories.defaultShelfLifeDays,
+          quantity: shoppingListItems.quantity,
+          unitId: shoppingListItems.unitId,
+          unitCode: units.code,
+          unitLabel: units.label,
+          isPurchased: shoppingListItems.isPurchased,
+          movedToFridge: shoppingListItems.movedToFridge,
+          assignedTo: shoppingListItems.assignedTo,
+          assignedToName: users.fullName,
+          note: shoppingListItems.note,
+          purchasedAt: shoppingListItems.purchasedAt,
+        })
+        .from(shoppingListItems)
+        .innerJoin(foodCategories, eq(shoppingListItems.categoryId, foodCategories.id))
+        .innerJoin(units, eq(shoppingListItems.unitId, units.id))
+        .leftJoin(users, eq(shoppingListItems.assignedTo, users.id))
+        .where(eq(shoppingListItems.listId, listId)),
+    ]);
 
+    const [list] = listRows;
     if (!list) {
       throw new AppError(404, "NOT_FOUND", "Không tìm thấy danh sách mua sắm.");
     }
@@ -97,33 +124,6 @@ export class ShoppingService {
     if (userId && !list.isShared && list.createdBy !== userId) {
       throw new AppError(403, "FORBIDDEN", "Danh sách mua sắm này đang ở chế độ riêng tư.");
     }
-
-    const items = await db
-      .select({
-        id: shoppingListItems.id,
-        listId: shoppingListItems.listId,
-        ingredientId: shoppingListItems.ingredientId,
-        itemName: shoppingListItems.itemName,
-        categoryId: shoppingListItems.categoryId,
-        categoryName: foodCategories.name,
-        categorySlug: foodCategories.slug,
-        defaultShelfLifeDays: foodCategories.defaultShelfLifeDays,
-        quantity: shoppingListItems.quantity,
-        unitId: shoppingListItems.unitId,
-        unitCode: units.code,
-        unitLabel: units.label,
-        isPurchased: shoppingListItems.isPurchased,
-        movedToFridge: shoppingListItems.movedToFridge,
-        assignedTo: shoppingListItems.assignedTo,
-        assignedToName: users.fullName,
-        note: shoppingListItems.note,
-        purchasedAt: shoppingListItems.purchasedAt,
-      })
-      .from(shoppingListItems)
-      .innerJoin(foodCategories, eq(shoppingListItems.categoryId, foodCategories.id))
-      .innerJoin(units, eq(shoppingListItems.unitId, units.id))
-      .leftJoin(users, eq(shoppingListItems.assignedTo, users.id))
-      .where(eq(shoppingListItems.listId, listId));
 
     return { ...list, items };
   }

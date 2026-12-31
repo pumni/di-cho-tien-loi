@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { z } from "zod";
 import { db } from "@/db";
 import { fridgeItems, inventoryTransactions } from "@/db/schema";
@@ -25,21 +26,25 @@ export async function GET(req: Request) {
   try {
     const auth = await requireHousehold();
     const url = new URL(req.url);
-    const [, items] = await Promise.all([
-      fridgeService.syncExpiryNotifications(auth.householdId, { minIntervalMs: 60_000 }),
-      fridgeService.listActive(auth.householdId, {
-        q: url.searchParams.get("q") ?? undefined,
-        categoryId: url.searchParams.get("categoryId") ?? undefined,
-        location: url.searchParams.get("location") ?? undefined,
-        expiryState:
-          (url.searchParams.get("expiryState") as
-            | "all"
-            | "expiring"
-            | "expired"
-            | "fresh"
-            | null) ?? undefined,
-      }),
-    ]);
+
+    // Đồng bộ thông báo hạn dùng chạy nền sau khi trả danh sách để không cộng thêm
+    // độ trễ truy vấn vào mỗi lần mở tab Tủ lạnh.
+    after(async () => {
+      try {
+        await fridgeService.syncExpiryNotifications(auth.householdId, { minIntervalMs: 60_000 });
+      } catch {
+        // Best-effort: lỗi đồng bộ thông báo không ảnh hưởng dữ liệu tủ lạnh trả về.
+      }
+    });
+
+    const items = await fridgeService.listActive(auth.householdId, {
+      q: url.searchParams.get("q") ?? undefined,
+      categoryId: url.searchParams.get("categoryId") ?? undefined,
+      location: url.searchParams.get("location") ?? undefined,
+      expiryState:
+        (url.searchParams.get("expiryState") as "all" | "expiring" | "expired" | "fresh" | null) ??
+        undefined,
+    });
     return jsonOk(items);
   } catch (err) {
     return handleApiError(err);

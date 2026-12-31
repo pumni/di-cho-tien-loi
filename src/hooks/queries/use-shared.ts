@@ -160,6 +160,21 @@ export function useCurrentUser() {
   return useQuery(currentUserQueryOptions);
 }
 
+export interface NavBadges {
+  expiringCount: number;
+  unpurchasedCount: number;
+}
+
+export const navBadgesQueryOptions = queryOptions({
+  queryKey: queryKeys.navBadges(),
+  queryFn: ({ signal }) => apiFetch<NavBadges>("/api/nav-badges", { signal }),
+  staleTime: 30_000,
+});
+
+export function useNavBadgesQuery() {
+  return useQuery(navBadgesQueryOptions);
+}
+
 export const familyQueryOptions = queryOptions({
   queryKey: queryKeys.family(),
   queryFn: ({ signal }) => apiFetch<FamilyData>("/api/family", { signal }),

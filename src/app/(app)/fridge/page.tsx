@@ -1,7 +1,7 @@
 "use client";
 
 import { AlignJustify, List, Plus, Refrigerator, Search } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   FridgeAddDialog,
@@ -46,7 +46,6 @@ const VALID_EXPIRY_FILTERS = new Set(["all", "expiring", "expired", "fresh"]);
 const VALID_LOCATION_FILTERS = new Set(["all", "cooler", "freezer", "pantry"]);
 
 function FridgePageContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const initialExpiry = searchParams.get("expiryState");
   const initialLocation = searchParams.get("location");
@@ -171,7 +170,6 @@ function FridgePageContent() {
       setItemName("");
       setQuantity("1");
       setAddOpen(false);
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể thêm thực phẩm."));
     }
@@ -194,7 +192,6 @@ function FridgePageContent() {
       });
       toast.success(`Đã trừ tồn kho cho "${consumeTarget.itemName}".`);
       setConsumeTarget(null);
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể cập nhật tồn kho."));
     }
@@ -221,7 +218,6 @@ function FridgePageContent() {
       });
       toast.success(`Đã cập nhật "${editName.trim()}".`);
       setEditTarget(null);
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể cập nhật thực phẩm."));
     }
@@ -232,7 +228,6 @@ function FridgePageContent() {
     try {
       await deleteMutation.mutateAsync(deleteTarget.id);
       toast.success(`Đã xóa lô "${deleteTarget.itemName}".`);
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể xóa thực phẩm."));
     } finally {
@@ -253,7 +248,6 @@ function FridgePageContent() {
         `"${wasteTarget.itemName}" đã chuyển vào lịch sử thực phẩm bị bỏ.`
       );
       setWasteTarget(null);
-      router.refresh();
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Không thể ghi nhận lãng phí."));
     }

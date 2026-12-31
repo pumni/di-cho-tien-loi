@@ -226,6 +226,7 @@ export function useCookRecipeMutation() {
         queryClient.invalidateQueries({ queryKey: queryKeys.fridge.all() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.notifications() }),
         queryClient.invalidateQueries({ queryKey: queryKeys.reports.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.navBadges() }),
       ]),
   });
 }
