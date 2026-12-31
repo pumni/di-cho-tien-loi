@@ -1,12 +1,12 @@
 {
   "compilerOptions": {
-    "target": "ES2025",
+    "target": "ESNext",
     "lib": ["dom", "dom.iterable", "esnext"],
     "types": ["node", "bun"],
     "skipLibCheck": true,
     "strict": true,
     "noEmit": true,
-    "module": "preserve",
+    "module": "ESNext",
     "verbatimModuleSyntax": true,
     "noFallthroughCasesInSwitch": true,
     "jsx": "react-jsx",

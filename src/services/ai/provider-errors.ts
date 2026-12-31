@@ -21,7 +21,8 @@ export class ProviderError extends Error {
   constructor(
     public readonly code: ProviderErrorCode,
     message: string,
-    public readonly statusCode?: number
+    public readonly statusCode?: number,
+    public readonly detail?: string
   ) {
     super(message);
     this.name = "ProviderError";
@@ -80,29 +81,52 @@ export function getProviderErrorMessage(err: unknown): string {
   return "Không thể kết nối tới nhà cung cấp AI đã cấu hình.";
 }
 
-export function mapHttpStatusToProviderError(status: number): ProviderError {
+export function mapHttpStatusToProviderError(status: number, detail?: string): ProviderError {
+  const safeDetail = detail ? sanitizeProviderErrorDetail(detail) : undefined;
   if (status === 401 || status === 403) {
     return new ProviderError(
       "PROVIDER_AUTH",
       `Provider rejected credentials (HTTP ${status})`,
-      status
+      status,
+      safeDetail
     );
   }
   if (status === 429) {
-    return new ProviderError("PROVIDER_RATE_LIMIT", "Provider rate limited the request", status);
+    return new ProviderError(
+      "PROVIDER_RATE_LIMIT",
+      "Provider rate limited the request",
+      status,
+      safeDetail
+    );
   }
   if (status === 404) {
-    return new ProviderError("PROVIDER_MODEL_NOT_FOUND", "Provider model was not found", status);
+    return new ProviderError(
+      "PROVIDER_MODEL_NOT_FOUND",
+      "Provider model was not found",
+      status,
+      safeDetail
+    );
   }
   if (status === 400) {
-    return new ProviderError("PROVIDER_BAD_REQUEST", "Provider rejected the request", status);
+    return new ProviderError(
+      "PROVIDER_BAD_REQUEST",
+      "Provider rejected the request",
+      status,
+      safeDetail
+    );
   }
   if (status >= 500) {
     return new ProviderError(
       "PROVIDER_UNAVAILABLE",
       `Provider unavailable (HTTP ${status})`,
-      status
+      status,
+      safeDetail
     );
   }
-  return new ProviderError("PROVIDER_HTTP_ERROR", `Provider returned HTTP ${status}`, status);
+  return new ProviderError(
+    "PROVIDER_HTTP_ERROR",
+    `Provider returned HTTP ${status}`,
+    status,
+    safeDetail
+  );
 }

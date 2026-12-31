@@ -47,7 +47,7 @@ import {
   useTestAiProviderMutation,
   useUpdateAiProviderMutation,
 } from "@/hooks/queries/use-ai-providers";
-import { getApiErrorMessage } from "@/lib/api-client";
+import { ApiError, getApiErrorMessage } from "@/lib/api-client";
 
 const KIND_OPTIONS: Array<{ value: AiProviderKind; label: string }> = [
   { value: "openai_compatible", label: "OpenAI-compatible" },
@@ -135,9 +135,20 @@ function ProviderEditorDialog({
         message: `Kết nối thành công. Nhận ${result.sampleCount} gợi ý mẫu trong ${result.latencyMs} ms.`,
       });
     } catch (error) {
+      const baseMessage = getApiErrorMessage(error, "Không thể kết nối tới nhà cung cấp AI.");
+      const providerDetail =
+        error instanceof ApiError &&
+        error.details &&
+        typeof error.details === "object" &&
+        "providerDetail" in error.details &&
+        typeof error.details.providerDetail === "string"
+          ? error.details.providerDetail
+          : null;
       setConnectionResult({
         status: "error",
-        message: getApiErrorMessage(error, "Không thể kết nối tới nhà cung cấp AI."),
+        message: providerDetail
+          ? `${baseMessage} Chi tiết từ provider: ${providerDetail}`
+          : baseMessage,
       });
     }
   }

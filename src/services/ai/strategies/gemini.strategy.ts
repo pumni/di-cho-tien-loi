@@ -153,13 +153,14 @@ export class GeminiStrategy implements IRecommendationStrategy {
     if (err instanceof ProviderError) return err;
     const status = (err as { status?: unknown } | null)?.status;
     if (typeof status === "number" && status >= 400) {
+      const detail = sanitizeProviderErrorDetail(err instanceof Error ? err.message : err);
       console.error("[AI_PROVIDER_HTTP_ERROR]", {
         providerKind: this.metadata.kind,
         model: this.metadata.model,
         status,
-        detail: sanitizeProviderErrorDetail(err instanceof Error ? err.message : err),
+        detail,
       });
-      return mapHttpStatusToProviderError(status);
+      return mapHttpStatusToProviderError(status, detail);
     }
     const message = err instanceof Error ? err.message.toLowerCase() : "";
     if (message.includes("abort") || message.includes("timeout")) {

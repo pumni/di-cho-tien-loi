@@ -119,13 +119,14 @@ export class OpenAICompatibleStrategy implements IRecommendationStrategy {
         response = await send(false);
       }
       if (response.status >= 400) {
+        const detail = sanitizeProviderErrorDetail(response.body);
         console.error("[AI_PROVIDER_HTTP_ERROR]", {
           providerKind: this.metadata.kind,
           model: this.metadata.model,
           status: response.status,
-          detail: sanitizeProviderErrorDetail(response.body),
+          detail,
         });
-        throw mapHttpStatusToProviderError(response.status);
+        throw mapHttpStatusToProviderError(response.status, detail);
       }
 
       let payload: unknown;

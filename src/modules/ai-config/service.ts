@@ -519,6 +519,12 @@ export async function testProviderConnection(
   } catch (err) {
     const code = getSafeErrorCode(err);
     const isConfigError = code === "PROVIDER_UNSAFE_URL" || code === "PROVIDER_NOT_CONFIGURED";
-    throw new AppError(isConfigError ? 400 : 502, code, getProviderErrorMessage(err));
+    const detail = err instanceof ProviderError ? err.detail : undefined;
+    throw new AppError(
+      isConfigError ? 400 : 502,
+      code,
+      getProviderErrorMessage(err),
+      detail ? { providerDetail: detail } : undefined
+    );
   }
 }
