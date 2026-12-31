@@ -7,19 +7,27 @@ const globalForDb = globalThis as unknown as {
   pgPool?: Pool;
 };
 
+function parsePoolMax(): number {
+  const raw = process.env.DB_POOL_MAX;
+  if (raw) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  // Vercel + Supabase pooler (Singapore): allow small per-instance parallelism so
+  // Promise.all() inside a request doesn't serialize behind a single connection.
+  return process.env.NODE_ENV === "production" ? 3 : 10;
+}
+
 export const pool =
   globalForDb.pgPool ??
   new Pool({
     connectionString: env.DATABASE_URL,
-    // Vercel serverless instances each create their own pool. Keep this small
-    // so a few warm instances don't exhaust a small hosted Postgres plan.
-    max: process.env.NODE_ENV === "production" ? 1 : 10,
-    idleTimeoutMillis: process.env.NODE_ENV === "production" ? 5_000 : 10_000,
+    max: parsePoolMax(),
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
   });
 
-if (process.env.NODE_ENV !== "production") {
-  globalForDb.pgPool = pool;
-}
+globalForDb.pgPool = pool;
 
 export const db = drizzle(pool, { schema });
 export type Database = typeof db;

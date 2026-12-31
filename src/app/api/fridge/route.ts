@@ -25,15 +25,21 @@ export async function GET(req: Request) {
   try {
     const auth = await requireHousehold();
     const url = new URL(req.url);
-    await fridgeService.syncExpiryNotifications(auth.householdId);
-    const items = await fridgeService.listActive(auth.householdId, {
-      q: url.searchParams.get("q") ?? undefined,
-      categoryId: url.searchParams.get("categoryId") ?? undefined,
-      location: url.searchParams.get("location") ?? undefined,
-      expiryState:
-        (url.searchParams.get("expiryState") as "all" | "expiring" | "expired" | "fresh" | null) ??
-        undefined,
-    });
+    const [, items] = await Promise.all([
+      fridgeService.syncExpiryNotifications(auth.householdId, { minIntervalMs: 60_000 }),
+      fridgeService.listActive(auth.householdId, {
+        q: url.searchParams.get("q") ?? undefined,
+        categoryId: url.searchParams.get("categoryId") ?? undefined,
+        location: url.searchParams.get("location") ?? undefined,
+        expiryState:
+          (url.searchParams.get("expiryState") as
+            | "all"
+            | "expiring"
+            | "expired"
+            | "fresh"
+            | null) ?? undefined,
+      }),
+    ]);
     return jsonOk(items);
   } catch (err) {
     return handleApiError(err);
@@ -87,6 +93,7 @@ export async function POST(req: Request) {
       return row;
     });
 
+    fridgeService.invalidateExpirySyncThrottle(auth.householdId);
     return jsonOk(created, 201);
   } catch (err) {
     return handleApiError(err);

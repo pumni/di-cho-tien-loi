@@ -6,6 +6,7 @@ import { requireHousehold } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
 import { loadCatalogIngredients, resolveIngredientId } from "@/lib/ingredient-lookup";
 import { daysUntil } from "@/lib/utils";
+import { fridgeService } from "@/modules/fridge/service";
 
 const patchFridgeSchema = z.object({
   ingredientId: z.uuid().nullable().optional(),
@@ -110,6 +111,10 @@ export async function PATCH(req: Request, context: RouteContext<"/api/fridge/[id
 
       return row;
     });
+
+    if (body.expiryDate !== undefined) {
+      fridgeService.invalidateExpirySyncThrottle(auth.householdId);
+    }
 
     return jsonOk(updated);
   } catch (err) {

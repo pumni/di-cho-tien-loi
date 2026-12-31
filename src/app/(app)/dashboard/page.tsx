@@ -24,9 +24,8 @@ import { Progress } from "@/components/ui/progress";
 import { db } from "@/db";
 import { mealPlanEntries, mealPlans, recipes } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
+import { getCachedActiveFridge, getCachedShoppingLists } from "@/lib/request-cache";
 import { formatDateISO, formatDateVN, formatQuantity } from "@/lib/utils";
-import { fridgeService } from "@/modules/fridge/service";
-import { shoppingService } from "@/modules/shopping/service";
 
 const locationLabel: Record<string, string> = {
   cooler: "Ngăn mát",
@@ -57,8 +56,8 @@ export default async function DashboardPage() {
 
   const [fridge, lists, todayMeals] = auth.householdId
     ? await Promise.all([
-        fridgeService.listActive(auth.householdId),
-        shoppingService.listByHousehold(auth.householdId, auth.userId),
+        getCachedActiveFridge(auth.householdId),
+        getCachedShoppingLists(auth.householdId, auth.userId),
         db
           .select({
             id: mealPlanEntries.id,

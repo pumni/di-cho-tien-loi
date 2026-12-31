@@ -222,7 +222,13 @@ export function useShoppingRealtime(enabled = true) {
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.shopping.all() });
     };
-    source.onerror = () => setConnected(false);
+    source.onerror = () => {
+      setConnected(false);
+      // Nếu server trả 204/không hỗ trợ SSE (vd Vercel serverless), đóng hẳn tránh rò listener.
+      if (source.readyState === EventSource.CLOSED) {
+        source.close();
+      }
+    };
 
     return () => {
       setConnected(false);

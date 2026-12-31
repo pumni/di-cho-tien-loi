@@ -17,8 +17,8 @@ import {
   StickyNote,
   Trash2,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CreateShoppingListDialog,
   DeleteShoppingListDialog,
@@ -98,7 +98,7 @@ const EMPTY_CATEGORIES: ShoppingCategory[] = [];
 const EMPTY_UNITS: ShoppingUnit[] = [];
 const EMPTY_INGREDIENTS: ShoppingCatalogIngredient[] = [];
 const EMPTY_MEMBERS: FamilyMember[] = [];
-const SHOPPING_POLL_INTERVAL_MS = 15_000;
+const SHOPPING_POLL_INTERVAL_MS = 30_000;
 
 function formatSyncTime(timestamp: number) {
   const date = new Date(timestamp);
@@ -115,8 +115,9 @@ function normalizeText(value: string) {
     .trim();
 }
 
-export default function ShoppingPage() {
+function ShoppingPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const sseConnected = useShoppingRealtime();
   const pollInterval = sseConnected ? false : SHOPPING_POLL_INTERVAL_MS;
 
@@ -141,7 +142,7 @@ export default function ShoppingPage() {
 
   const lists = listsQuery.data ?? EMPTY_LISTS;
   const loadingLists = listsQuery.isPending;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get("listId"));
 
   const detailQuery = useShoppingListDetailQuery(selectedId, pollInterval);
   const items = detailQuery.data?.items ?? EMPTY_ITEMS;
@@ -1219,5 +1220,13 @@ export default function ShoppingPage() {
         onConfirm={confirmDeleteList}
       />
     </div>
+  );
+}
+
+export default function ShoppingPage() {
+  return (
+    <Suspense fallback={null}>
+      <ShoppingPageContent />
+    </Suspense>
   );
 }

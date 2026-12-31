@@ -1,8 +1,8 @@
 "use client";
 
 import { AlignJustify, List, Plus, Refrigerator, Search } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import {
   FridgeAddDialog,
   FridgeConsumeDialog,
@@ -42,17 +42,29 @@ import { addDaysISO, cn, formatDateISO, formatQuantity } from "@/lib/utils";
 const DENSITY_STORAGE_KEY = "fridge_density";
 const EMPTY_ITEMS: FridgeItem[] = [];
 
-export default function FridgePage() {
+const VALID_EXPIRY_FILTERS = new Set(["all", "expiring", "expired", "fresh"]);
+const VALID_LOCATION_FILTERS = new Set(["all", "cooler", "freezer", "pantry"]);
+
+function FridgePageContent() {
   const router = useRouter();
-  const [q, setQ] = useState("");
-  const [expiryFilter, setExpiryFilter] = useState("all");
-  const [locationFilter, setLocationFilter] = useState("all");
+  const searchParams = useSearchParams();
+  const initialExpiry = searchParams.get("expiryState");
+  const initialLocation = searchParams.get("location");
+  const initialQ = searchParams.get("q") ?? "";
+  const initialAction = searchParams.get("action");
+
+  const [q, setQ] = useState(initialQ);
+  const [expiryFilter, setExpiryFilter] = useState(
+    initialExpiry && VALID_EXPIRY_FILTERS.has(initialExpiry) ? initialExpiry : "all"
+  );
+  const [locationFilter, setLocationFilter] = useState(
+    initialLocation && VALID_LOCATION_FILTERS.has(initialLocation) ? initialLocation : "all"
+  );
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [density, setDensity] = useState<FridgeDensity>("comfortable");
-  const [initializedFromUrl, setInitializedFromUrl] = useState(false);
 
   // Add dialog states
-  const [addOpen, setAddOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(initialAction === "add");
   const [itemName, setItemName] = useState("");
   const [quantity, setQuantity] = useState("1");
   const [categoryId, setCategoryId] = useState("");
@@ -81,12 +93,13 @@ export default function FridgePage() {
   const units = catalogQuery.data?.units ?? [];
   const catalogIngredients = catalogQuery.data?.ingredients ?? [];
 
-  const itemsQuery = useFridgeItemsQuery(
-    { q, expiryState: expiryFilter, categoryId: categoryFilter },
-    { enabled: initializedFromUrl }
-  );
+  const itemsQuery = useFridgeItemsQuery({
+    q,
+    expiryState: expiryFilter,
+    categoryId: categoryFilter,
+  });
   const items = itemsQuery.data ?? EMPTY_ITEMS;
-  const loading = !initializedFromUrl || itemsQuery.isPending;
+  const loading = itemsQuery.isPending;
 
   const createMutation = useCreateFridgeItemMutation();
   const consumeMutation = useConsumeFridgeItemMutation();
@@ -99,17 +112,18 @@ export default function FridgePage() {
     if (saved === "compact" || saved === "comfortable") {
       setDensity(saved);
     }
-    const params = new URLSearchParams(window.location.search);
-    const exp = params.get("expiryState");
-    const loc = params.get("location");
-    const queryParam = params.get("q");
-    const action = params.get("action");
-    if (exp && ["all", "expiring", "expired", "fresh"].includes(exp)) setExpiryFilter(exp);
-    if (loc && ["all", "cooler", "freezer", "pantry"].includes(loc)) setLocationFilter(loc);
-    if (queryParam) setQ(queryParam);
-    if (action === "add") setAddOpen(true);
-    setInitializedFromUrl(true);
   }, []);
+
+  useEffect(() => {
+    const exp = searchParams.get("expiryState");
+    const loc = searchParams.get("location");
+    const queryParam = searchParams.get("q");
+    const action = searchParams.get("action");
+    if (exp && VALID_EXPIRY_FILTERS.has(exp)) setExpiryFilter(exp);
+    if (loc && VALID_LOCATION_FILTERS.has(loc)) setLocationFilter(loc);
+    if (queryParam !== null) setQ(queryParam);
+    if (action === "add") setAddOpen(true);
+  }, [searchParams]);
 
   useEffect(() => {
     if (categories.length > 0) {
@@ -533,5 +547,13 @@ export default function FridgePage() {
         onConfirm={confirmDelete}
       />
     </div>
+  );
+}
+
+export default function FridgePage() {
+  return (
+    <Suspense fallback={null}>
+      <FridgePageContent />
+    </Suspense>
   );
 }

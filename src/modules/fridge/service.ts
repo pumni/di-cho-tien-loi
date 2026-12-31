@@ -18,6 +18,21 @@ export interface FridgeListFilters {
   expiryState?: "all" | "expiring" | "expired" | "fresh";
 }
 
+export interface SyncExpiryOptions {
+  minIntervalMs?: number;
+}
+
+const globalExpirySync = globalThis as unknown as {
+  __expirySyncLastRun?: Map<string, number>;
+};
+
+function getExpirySyncMap(): Map<string, number> {
+  if (!globalExpirySync.__expirySyncLastRun) {
+    globalExpirySync.__expirySyncLastRun = new Map();
+  }
+  return globalExpirySync.__expirySyncLastRun;
+}
+
 export class FridgeService {
   async listActive(householdId: string, filters: FridgeListFilters = {}) {
     const rows = await db
@@ -193,58 +208,92 @@ export class FridgeService {
     });
   }
 
-  async syncExpiryNotifications(householdId: string) {
-    const today = formatDateISO(new Date());
-    const threshold = addDaysISO(today, 3);
+  invalidateExpirySyncThrottle(householdId: string) {
+    getExpirySyncMap().delete(householdId);
+  }
 
-    const expiring = await db
-      .select()
-      .from(fridgeItems)
-      .where(
-        and(
-          eq(fridgeItems.householdId, householdId),
-          eq(fridgeItems.status, "active"),
-          lte(fridgeItems.expiryDate, threshold)
-        )
-      );
+  async syncExpiryNotifications(householdId: string, options: SyncExpiryOptions = {}) {
+    const minIntervalMs = options.minIntervalMs ?? 0;
+    const syncMap = getExpirySyncMap();
+    if (minIntervalMs > 0) {
+      const lastRun = syncMap.get(householdId);
+      if (lastRun !== undefined && Date.now() - lastRun < minIntervalMs) {
+        return;
+      }
+    }
+    const previousLastRun = syncMap.get(householdId);
+    syncMap.set(householdId, Date.now());
 
-    if (expiring.length === 0) return;
+    try {
+      const today = formatDateISO(new Date());
+      const threshold = addDaysISO(today, 3);
 
-    const existing = await db
-      .select({ refId: notifications.refFridgeItemId, type: notifications.type })
-      .from(notifications)
-      .where(eq(notifications.householdId, householdId));
+      const [expiring, existing] = await Promise.all([
+        db
+          .select({
+            id: fridgeItems.id,
+            itemName: fridgeItems.itemName,
+            expiryDate: fridgeItems.expiryDate,
+          })
+          .from(fridgeItems)
+          .where(
+            and(
+              eq(fridgeItems.householdId, householdId),
+              eq(fridgeItems.status, "active"),
+              lte(fridgeItems.expiryDate, threshold)
+            )
+          ),
+        db
+          .select({ refId: notifications.refFridgeItemId, type: notifications.type })
+          .from(notifications)
+          .where(eq(notifications.householdId, householdId)),
+      ]);
 
-    const existingKeys = new Set(existing.map((e) => `${e.refId}:${e.type}`));
+      if (expiring.length === 0) return;
 
-    for (const item of expiring) {
-      const dLeft = daysUntil(item.expiryDate);
-      const type = dLeft < 0 ? "expired" : "expiring_soon";
-      const key = `${item.id}:${type}`;
-      if (existingKeys.has(key)) continue;
+      const existingKeys = new Set(existing.map((e) => `${e.refId}:${e.type}`));
+      const toInsert: Array<typeof notifications.$inferInsert> = [];
 
-      const title =
-        type === "expired"
-          ? `${item.itemName} đã hết hạn`
-          : `${item.itemName} sắp hết hạn (còn ${dLeft} ngày)`;
-      const message =
-        type === "expired"
-          ? `Vui lòng kiểm tra và đánh dấu hủy nếu không còn dùng được.`
-          : `Hãy ưu tiên sử dụng "${item.itemName}" hoặc bấm Gợi ý món ăn AI để tránh lãng phí.`;
+      for (const item of expiring) {
+        const dLeft = daysUntil(item.expiryDate);
+        const type = dLeft < 0 ? "expired" : "expiring_soon";
+        const key = `${item.id}:${type}`;
+        if (existingKeys.has(key)) continue;
 
-      await db
-        .insert(notifications)
-        .values({
+        const title =
+          type === "expired"
+            ? `${item.itemName} đã hết hạn`
+            : `${item.itemName} sắp hết hạn (còn ${dLeft} ngày)`;
+        const message =
+          type === "expired"
+            ? `Vui lòng kiểm tra và đánh dấu hủy nếu không còn dùng được.`
+            : `Hãy ưu tiên sử dụng "${item.itemName}" hoặc bấm Gợi ý món ăn AI để tránh lãng phí.`;
+
+        toInsert.push({
           householdId,
           type,
           title,
           message,
           refFridgeItemId: item.id,
           isRead: false,
-        })
-        .onConflictDoNothing({
-          target: [notifications.householdId, notifications.refFridgeItemId, notifications.type],
         });
+      }
+
+      if (toInsert.length > 0) {
+        await db
+          .insert(notifications)
+          .values(toInsert)
+          .onConflictDoNothing({
+            target: [notifications.householdId, notifications.refFridgeItemId, notifications.type],
+          });
+      }
+    } catch (error) {
+      if (previousLastRun === undefined) {
+        syncMap.delete(householdId);
+      } else {
+        syncMap.set(householdId, previousLastRun);
+      }
+      throw error;
     }
   }
 }

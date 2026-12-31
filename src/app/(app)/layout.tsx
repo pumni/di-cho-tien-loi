@@ -2,8 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/layout/app-shell";
 import { getSessionUser } from "@/lib/auth";
-import { fridgeService } from "@/modules/fridge/service";
-import { shoppingService } from "@/modules/shopping/service";
+import { getCachedActiveFridge, getCachedShoppingLists } from "@/lib/request-cache";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await getSessionUser();
@@ -21,8 +20,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (user.householdId) {
     try {
       const [fridge, lists] = await Promise.all([
-        fridgeService.listActive(user.householdId),
-        shoppingService.listByHousehold(user.householdId, user.userId),
+        getCachedActiveFridge(user.householdId),
+        getCachedShoppingLists(user.householdId, user.userId),
       ]);
       expiringCount = fridge.filter(
         (item) => item.expiryState === "expiring" || item.expiryState === "expired"

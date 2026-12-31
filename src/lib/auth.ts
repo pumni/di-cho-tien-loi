@@ -1,7 +1,8 @@
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import { db } from "@/db";
 import { householdMembers, users } from "@/db/schema";
 import { DEFAULT_DEV_AUTH_SECRET, env } from "@/lib/env";
@@ -107,67 +108,50 @@ export async function clearSessionCookie(): Promise<void> {
   store.delete(SESSION_COOKIE_NAME);
 }
 
-export async function getSessionUser(): Promise<AuthContext | null> {
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const getSessionUser = cache(async (): Promise<AuthContext | null> => {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE_NAME)?.value;
   const payload = verifySessionToken(token);
   if (!payload) return null;
 
-  const [user] = await db
+  const activeHouseholdId =
+    payload.activeHouseholdId && UUID_REGEX.test(payload.activeHouseholdId)
+      ? payload.activeHouseholdId
+      : null;
+
+  const membershipOrder = activeHouseholdId
+    ? sql`CASE WHEN ${householdMembers.householdId} = ${activeHouseholdId} THEN 0 ELSE 1 END, ${householdMembers.joinedAt} DESC`
+    : desc(householdMembers.joinedAt);
+
+  const [row] = await db
     .select({
       id: users.id,
       email: users.email,
       fullName: users.fullName,
       role: users.role,
       isActive: users.isActive,
+      householdId: householdMembers.householdId,
+      householdRole: householdMembers.role,
     })
     .from(users)
+    .leftJoin(householdMembers, eq(householdMembers.userId, users.id))
     .where(eq(users.id, payload.userId))
+    .orderBy(membershipOrder)
     .limit(1);
 
-  if (!user?.isActive) return null;
-
-  let membership: { householdId: string; role: string } | undefined;
-
-  if (payload.activeHouseholdId) {
-    const [active] = await db
-      .select({
-        householdId: householdMembers.householdId,
-        role: householdMembers.role,
-      })
-      .from(householdMembers)
-      .where(
-        and(
-          eq(householdMembers.userId, user.id),
-          eq(householdMembers.householdId, payload.activeHouseholdId)
-        )
-      )
-      .limit(1);
-    membership = active;
-  }
-
-  if (!membership) {
-    const [latest] = await db
-      .select({
-        householdId: householdMembers.householdId,
-        role: householdMembers.role,
-      })
-      .from(householdMembers)
-      .where(eq(householdMembers.userId, user.id))
-      .orderBy(desc(householdMembers.joinedAt))
-      .limit(1);
-    membership = latest;
-  }
+  if (!row?.isActive) return null;
 
   return {
-    userId: user.id,
-    email: user.email,
-    fullName: user.fullName,
-    role: user.role as UserRole,
-    householdId: membership?.householdId ?? null,
-    householdRole: (membership?.role as "owner" | "member") ?? null,
+    userId: row.id,
+    email: row.email,
+    fullName: row.fullName,
+    role: row.role as UserRole,
+    householdId: row.householdId ?? null,
+    householdRole: (row.householdRole as "owner" | "member") ?? null,
   };
-}
+});
 
 export async function requireAuth(): Promise<AuthContext> {
   const user = await getSessionUser();

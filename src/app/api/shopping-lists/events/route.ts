@@ -5,6 +5,16 @@ import { subscribeShoppingEvents } from "@/lib/shopping-events";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: Request) {
+  // Event bus là in-memory theo từng instance nên trên Vercel serverless SSE không
+  // đồng bộ chéo instance, lại giữ function mở và gây reconnect liên tục.
+  // Trả 204 để EventSource ngừng retry và client fallback sang polling nhẹ.
+  if (process.env.VERCEL === "1" && process.env.ENABLE_SHOPPING_SSE !== "true") {
+    return new Response(null, {
+      status: 204,
+      headers: { "Cache-Control": "no-store" },
+    });
+  }
+
   try {
     const auth = await requireHousehold();
     const encoder = new TextEncoder();

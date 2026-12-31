@@ -2,8 +2,8 @@
 
 import { BookOpen, Flame, Heart, Plus, Search } from "lucide-react";
 import type { Route } from "next";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { CookPreviewDialog } from "@/components/meal-plan/meal-dialogs";
 import { RecipeCard } from "@/components/recipes/recipe-card";
 import {
@@ -61,8 +61,9 @@ import { formatDateISO, formatQuantity } from "@/lib/utils";
 const EMPTY_RECIPES: RecipeItem[] = [];
 const EMPTY_UNITS: RecipeUnitOption[] = [];
 
-export default function RecipesPage() {
+function RecipesPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const catalogQuery = useCatalog();
   const currentUserQuery = useCurrentUser();
   const units = catalogQuery.data?.units ?? EMPTY_UNITS;
@@ -71,7 +72,7 @@ export default function RecipesPage() {
     return user ? { userId: user.userId, role: user.role } : null;
   }, [currentUserQuery.data]);
 
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => searchParams.get("q") ?? "");
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [popularOnly, setPopularOnly] = useState(false);
 
@@ -139,10 +140,9 @@ export default function RecipesPage() {
   const loadingCook = cookOpen && (cookPreviewQuery.isPending || cookPreviewQuery.isFetching);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const queryParam = params.get("q");
-    if (queryParam) setQ(queryParam);
-  }, []);
+    const queryParam = searchParams.get("q");
+    if (queryParam !== null) setQ(queryParam);
+  }, [searchParams]);
 
   useEffect(() => {
     if (units.length === 0) return;
@@ -702,5 +702,13 @@ export default function RecipesPage() {
         onConfirm={handleConfirmDelete}
       />
     </div>
+  );
+}
+
+export default function RecipesPage() {
+  return (
+    <Suspense fallback={null}>
+      <RecipesPageContent />
+    </Suspense>
   );
 }

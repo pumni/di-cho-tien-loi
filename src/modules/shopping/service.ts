@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   foodCategories,
@@ -56,23 +56,29 @@ export class ShoppingService {
 
     if (lists.length === 0) return [];
 
-    const items = await db
-      .select()
+    const counts = await db
+      .select({
+        listId: shoppingListItems.listId,
+        totalItems: sql<number>`count(*)::int`,
+        purchasedCount: sql<number>`count(*) filter (where ${shoppingListItems.isPurchased})::int`,
+      })
       .from(shoppingListItems)
       .where(
         inArray(
           shoppingListItems.listId,
           lists.map((l) => l.id)
         )
-      );
+      )
+      .groupBy(shoppingListItems.listId);
+
+    const countByListId = new Map(counts.map((c) => [c.listId, c]));
 
     return lists.map((list) => {
-      const listItems = items.filter((i) => i.listId === list.id);
-      const purchasedCount = listItems.filter((i) => i.isPurchased).length;
+      const c = countByListId.get(list.id);
       return {
         ...list,
-        totalItems: listItems.length,
-        purchasedCount,
+        totalItems: c?.totalItems ?? 0,
+        purchasedCount: c?.purchasedCount ?? 0,
       };
     });
   }

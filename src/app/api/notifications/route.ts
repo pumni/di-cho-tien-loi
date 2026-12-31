@@ -8,7 +8,7 @@ import { fridgeService } from "@/modules/fridge/service";
 export async function GET() {
   try {
     const auth = await requireHousehold();
-    await fridgeService.syncExpiryNotifications(auth.householdId);
+    await fridgeService.syncExpiryNotifications(auth.householdId, { minIntervalMs: 60_000 });
     const rows = await db
       .select({
         id: notifications.id,
