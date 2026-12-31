@@ -1,9 +1,9 @@
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { userPreferences } from "@/db/schema";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
+import { preferencesService } from "@/modules/preferences/service";
 
 const prefSchema = z.object({
   favoriteCuisines: z.array(z.string().min(1).max(60)).max(10).default(["Việt Nam"]),
@@ -15,21 +15,8 @@ const prefSchema = z.object({
 export async function GET() {
   try {
     const user = await requireAuth();
-    const [pref] = await db
-      .select()
-      .from(userPreferences)
-      .where(eq(userPreferences.userId, user.userId))
-      .limit(1);
-
-    return jsonOk(
-      pref ?? {
-        userId: user.userId,
-        favoriteCuisines: ["Việt Nam"],
-        allergies: [],
-        dietType: "balanced",
-        defaultServings: 2,
-      }
-    );
+    const pref = await preferencesService.getUserPreferences(user.userId);
+    return jsonOk(pref);
   } catch (err) {
     return handleApiError(err);
   }

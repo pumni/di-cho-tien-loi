@@ -2,9 +2,7 @@ import { z } from "zod";
 import { assertHouseholdOwner, requireHousehold } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
 import {
-  getActiveHouseholdProviderId,
-  getSystemDefaultProviderInfo,
-  listHouseholdProviders,
+  getHouseholdProvidersOverview,
   upsertHouseholdProvider,
 } from "@/modules/ai-config/service";
 
@@ -24,22 +22,8 @@ const providerBodySchema = z
 export async function GET() {
   try {
     const auth = await requireHousehold();
-    const canManage = auth.householdRole === "owner" || auth.role === "admin";
-    const [allProviders, activeProviderId] = await Promise.all([
-      listHouseholdProviders(auth.householdId),
-      getActiveHouseholdProviderId(auth.householdId),
-    ]);
-    const providers = canManage
-      ? allProviders
-      : allProviders.filter((provider) => provider.id === activeProviderId);
-    return jsonOk({
-      providers: canManage
-        ? providers
-        : providers.map((provider) => ({ ...provider, baseUrl: null })),
-      activeProviderId,
-      systemDefault: getSystemDefaultProviderInfo(),
-      canManage,
-    });
+    const overview = await getHouseholdProvidersOverview(auth);
+    return jsonOk(overview);
   } catch (err) {
     return handleApiError(err);
   }

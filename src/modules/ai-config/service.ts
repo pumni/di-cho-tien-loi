@@ -13,6 +13,7 @@ import {
   isSecretUsingCurrentKey,
   maskSecret,
 } from "@/lib/ai-key-crypto";
+import type { AuthContext } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { AppError } from "@/lib/errors";
 import { UnsafeUrlError, validateOutboundUrl } from "@/lib/ssrf";
@@ -86,6 +87,25 @@ function toView(row: {
     hasApiKey: Boolean(row.apiKeyCiphertext),
     apiKeyMask: maskSecret(row.apiKeyLast4),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function getHouseholdProvidersOverview(auth: AuthContext & { householdId: string }) {
+  const canManage = auth.householdRole === "owner" || auth.role === "admin";
+  const [allProviders, activeProviderId] = await Promise.all([
+    listHouseholdProviders(auth.householdId),
+    getActiveHouseholdProviderId(auth.householdId),
+  ]);
+  const providers = canManage
+    ? allProviders
+    : allProviders.filter((provider) => provider.id === activeProviderId);
+  return {
+    providers: canManage
+      ? providers
+      : providers.map((provider) => ({ ...provider, baseUrl: null })),
+    activeProviderId,
+    systemDefault: getSystemDefaultProviderInfo(),
+    canManage,
   };
 }
 
