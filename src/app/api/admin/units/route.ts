@@ -1,11 +1,11 @@
-import { asc } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { unitConversions, units } from "@/db/schema";
+import { units } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
 import { invalidateUnitConverterCache } from "@/lib/unit-loader";
 import { normalizeText } from "@/lib/utils";
+import { adminService } from "@/modules/admin/service";
 
 const createUnitSchema = z.object({
   code: z
@@ -20,23 +20,8 @@ const createUnitSchema = z.object({
 export async function GET() {
   try {
     await requireAdmin();
-    const [unitRows, conversions] = await Promise.all([
-      db.select().from(units).orderBy(asc(units.dimension), asc(units.label)),
-      db.select().from(unitConversions),
-    ]);
-
-    const unitById = new Map(unitRows.map((u) => [u.id, u]));
-
-    return jsonOk({
-      units: unitRows,
-      conversions: conversions.map((c) => ({
-        fromUnitId: c.fromUnitId,
-        toUnitId: c.toUnitId,
-        fromCode: unitById.get(c.fromUnitId)?.code ?? "",
-        toCode: unitById.get(c.toUnitId)?.code ?? "",
-        factor: Number(c.factor),
-      })),
-    });
+    const data = await adminService.listUnits();
+    return jsonOk(data);
   } catch (err) {
     return handleApiError(err);
   }

@@ -64,21 +64,28 @@ export const householdMembers = pgTable(
     role: varchar("role", { length: 20 }).notNull().default("member"), // owner | member
     joinedAt: timestamp("joined_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [primaryKey({ columns: [t.householdId, t.userId] })]
+  (t) => [
+    primaryKey({ columns: [t.householdId, t.userId] }),
+    index("idx_household_members_user").on(t.userId, t.joinedAt),
+  ]
 );
 
-export const householdInvites = pgTable("household_invites", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  householdId: uuid("household_id")
-    .notNull()
-    .references(() => households.id, { onDelete: "cascade" }),
-  code: varchar("code", { length: 16 }).notNull().unique(),
-  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-  createdBy: uuid("created_by")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const householdInvites = pgTable(
+  "household_invites",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    code: varchar("code", { length: 16 }).notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_household_invites_household").on(t.householdId)]
+);
 
 // ------------------------------------------------------------
 // 2. Catalog: Categories, Units, Unit Conversions & Ingredients
@@ -129,20 +136,24 @@ export const ingredients = pgTable("ingredients", {
 // ------------------------------------------------------------
 // 3. Shopping Lists
 // ------------------------------------------------------------
-export const shoppingLists = pgTable("shopping_lists", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  householdId: uuid("household_id")
-    .notNull()
-    .references(() => households.id, { onDelete: "cascade" }),
-  title: varchar("title", { length: 140 }).notNull(),
-  periodType: varchar("period_type", { length: 20 }).notNull().default("daily"), // daily | weekly
-  targetDate: date("target_date").notNull(),
-  isShared: boolean("is_shared").notNull().default(true),
-  createdBy: uuid("created_by")
-    .notNull()
-    .references(() => users.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const shoppingLists = pgTable(
+  "shopping_lists",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 140 }).notNull(),
+    periodType: varchar("period_type", { length: 20 }).notNull().default("daily"), // daily | weekly
+    targetDate: date("target_date").notNull(),
+    isShared: boolean("is_shared").notNull().default(true),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_shopping_lists_household_target").on(t.householdId, t.targetDate, t.createdAt)]
+);
 
 export const shoppingListItems = pgTable(
   "shopping_list_items",
@@ -238,29 +249,39 @@ export const inventoryTransactions = pgTable(
     reason: varchar("reason", { length: 255 }),
     occurredAt: timestamp("occurred_at", { withTimezone: true }).defaultNow().notNull(),
   },
-  (t) => [index("idx_inventory_tx_household_type_date").on(t.householdId, t.txType, t.occurredAt)]
+  (t) => [
+    index("idx_inventory_tx_household_type_date").on(t.householdId, t.txType, t.occurredAt),
+    index("idx_inventory_tx_household_date").on(t.householdId, t.occurredAt),
+  ]
 );
 
 // ------------------------------------------------------------
 // 5. Recipes & Meal Plans
 // ------------------------------------------------------------
-export const recipes = pgTable("recipes", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  title: varchar("title", { length: 160 }).notNull(),
-  description: text("description").notNull(),
-  instructions: text("instructions").notNull(),
-  prepMinutes: integer("prep_minutes").notNull().default(30),
-  servings: integer("servings").notNull().default(2),
-  cuisineTags: text("cuisine_tags").array().notNull().default(sql`ARRAY['Việt Nam']::text[]`),
-  allergenTags: text("allergen_tags").array().notNull().default(sql`ARRAY[]::text[]`),
-  isSystem: boolean("is_system").notNull().default(false),
-  isApproved: boolean("is_approved").notNull().default(true),
-  createdBy: uuid("created_by").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  cookCount: integer("cook_count").notNull().default(0),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const recipes = pgTable(
+  "recipes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    title: varchar("title", { length: 160 }).notNull(),
+    description: text("description").notNull(),
+    instructions: text("instructions").notNull(),
+    prepMinutes: integer("prep_minutes").notNull().default(30),
+    servings: integer("servings").notNull().default(2),
+    cuisineTags: text("cuisine_tags").array().notNull().default(sql`ARRAY['Việt Nam']::text[]`),
+    allergenTags: text("allergen_tags").array().notNull().default(sql`ARRAY[]::text[]`),
+    isSystem: boolean("is_system").notNull().default(false),
+    isApproved: boolean("is_approved").notNull().default(true),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    cookCount: integer("cook_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_recipes_approved_cook_count").on(t.isApproved, t.cookCount),
+    index("idx_recipes_created_by").on(t.createdBy),
+  ]
+);
 
 export const recipeIngredients = pgTable(
   "recipe_ingredients",
@@ -279,7 +300,10 @@ export const recipeIngredients = pgTable(
       .references(() => units.id, { onDelete: "restrict" }),
     isOptional: boolean("is_optional").notNull().default(false),
   },
-  (t) => [check("chk_recipe_qty_positive", sql`${t.quantity} > 0`)]
+  (t) => [
+    index("idx_recipe_ingredients_recipe").on(t.recipeId),
+    check("chk_recipe_qty_positive", sql`${t.quantity} > 0`),
+  ]
 );
 
 export const favoriteRecipes = pgTable(
@@ -296,19 +320,23 @@ export const favoriteRecipes = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.recipeId] })]
 );
 
-export const mealPlans = pgTable("meal_plans", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  householdId: uuid("household_id")
-    .notNull()
-    .references(() => households.id, { onDelete: "cascade" }),
-  periodType: varchar("period_type", { length: 20 }).notNull().default("weekly"), // daily | weekly
-  startDate: date("start_date").notNull(),
-  endDate: date("end_date").notNull(),
-  createdBy: uuid("created_by").references(() => users.id, {
-    onDelete: "set null",
-  }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const mealPlans = pgTable(
+  "meal_plans",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    periodType: varchar("period_type", { length: 20 }).notNull().default("weekly"), // daily | weekly
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date").notNull(),
+    createdBy: uuid("created_by").references(() => users.id, {
+      onDelete: "set null",
+    }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_meal_plans_household_dates").on(t.householdId, t.startDate, t.endDate)]
+);
 
 export const mealPlanEntries = pgTable(
   "meal_plan_entries",
@@ -351,6 +379,7 @@ export const notifications = pgTable(
   },
   (t) => [
     index("idx_notifications_household_read").on(t.householdId, t.isRead),
+    index("idx_notifications_household_created").on(t.householdId, t.createdAt),
     uniqueIndex("uq_notifications_household_item_type").on(
       t.householdId,
       t.refFridgeItemId,
@@ -359,23 +388,27 @@ export const notifications = pgTable(
   ]
 );
 
-export const householdAiProviders = pgTable("household_ai_providers", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  householdId: uuid("household_id")
-    .notNull()
-    .references(() => households.id, { onDelete: "cascade" }),
-  legacyRole: varchar("role", { length: 10 }), // retained to migrate earlier primary/backup configs
-  displayName: varchar("display_name", { length: 80 }).notNull(),
-  kind: varchar("kind", { length: 30 }).notNull(), // gemini | openai_compatible
-  baseUrl: text("base_url"), // null với Gemini (dùng endpoint mặc định)
-  model: varchar("model", { length: 120 }).notNull(),
-  apiKeyCiphertext: text("api_key_ciphertext"), // AES-256-GCM envelope, không bao giờ trả về client
-  apiKeyLast4: varchar("api_key_last4", { length: 4 }),
-  enabled: boolean("enabled").notNull().default(true),
-  createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const householdAiProviders = pgTable(
+  "household_ai_providers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    legacyRole: varchar("role", { length: 10 }), // retained to migrate earlier primary/backup configs
+    displayName: varchar("display_name", { length: 80 }).notNull(),
+    kind: varchar("kind", { length: 30 }).notNull(), // gemini | openai_compatible
+    baseUrl: text("base_url"), // null với Gemini (dùng endpoint mặc định)
+    model: varchar("model", { length: 120 }).notNull(),
+    apiKeyCiphertext: text("api_key_ciphertext"), // AES-256-GCM envelope, không bao giờ trả về client
+    apiKeyLast4: varchar("api_key_last4", { length: 4 }),
+    enabled: boolean("enabled").notNull().default(true),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("idx_ai_providers_household").on(t.householdId, t.displayName)]
+);
 
 export const householdAiProviderSelection = pgTable("household_ai_provider_selection", {
   householdId: uuid("household_id")
@@ -406,18 +439,25 @@ export const aiRecommendationCache = pgTable(
   (t) => [uniqueIndex("uq_ai_cache_household_hash").on(t.householdId, t.contextHash)]
 );
 
-export const aiCallLogs = pgTable("ai_call_logs", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  householdId: uuid("household_id")
-    .notNull()
-    .references(() => households.id, { onDelete: "cascade" }),
-  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
-  source: varchar("source", { length: 30 }).notNull(), // ai | cache | fallback_rule_based
-  providerKind: varchar("provider_kind", { length: 30 }),
-  providerModel: varchar("provider_model", { length: 120 }),
-  providerLabel: varchar("provider_label", { length: 80 }),
-  latencyMs: integer("latency_ms").notNull(),
-  isSuccess: boolean("is_success").notNull().default(true),
-  errorCode: varchar("error_code", { length: 80 }),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const aiCallLogs = pgTable(
+  "ai_call_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    householdId: uuid("household_id")
+      .notNull()
+      .references(() => households.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    source: varchar("source", { length: 30 }).notNull(), // ai | cache | fallback_rule_based
+    providerKind: varchar("provider_kind", { length: 30 }),
+    providerModel: varchar("provider_model", { length: 120 }),
+    providerLabel: varchar("provider_label", { length: 80 }),
+    latencyMs: integer("latency_ms").notNull(),
+    isSuccess: boolean("is_success").notNull().default(true),
+    errorCode: varchar("error_code", { length: 80 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("idx_ai_call_logs_source").on(t.source),
+    index("idx_ai_call_logs_success_created").on(t.isSuccess, t.createdAt),
+  ]
+);

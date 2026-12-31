@@ -1,9 +1,10 @@
-import { desc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { householdMembers, households, userPreferences, users } from "@/db/schema";
 import { hashPassword, requireAdmin } from "@/lib/auth";
 import { AppError, handleApiError, jsonOk, parseUuid } from "@/lib/errors";
+import { adminService } from "@/modules/admin/service";
 
 const createUserSchema = z.object({
   email: z.email("Email không hợp lệ"),
@@ -23,17 +24,7 @@ const patchUserSchema = z.object({
 export async function GET() {
   try {
     await requireAdmin();
-    const rows = await db
-      .select({
-        id: users.id,
-        email: users.email,
-        fullName: users.fullName,
-        role: users.role,
-        isActive: users.isActive,
-        createdAt: users.createdAt,
-      })
-      .from(users)
-      .orderBy(desc(users.createdAt));
+    const rows = await adminService.listUsers();
     return jsonOk(rows);
   } catch (err) {
     return handleApiError(err);

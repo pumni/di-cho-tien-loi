@@ -187,6 +187,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
                         <div className="pt-0.5 pl-3">
                           <Link
                             href="/ai-suggest"
+                            prefetch={true}
                             onClick={() => setOpen(false)}
                             className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
                           >
@@ -218,6 +219,7 @@ export function NotificationBell({ compact = false }: { compact?: boolean }) {
         <div className="border-t border-border-subtle bg-surface-sunken/40 px-4 py-2.5">
           <Link
             href="/fridge?expiryState=expiring"
+            prefetch={true}
             onClick={() => setOpen(false)}
             className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
           >

@@ -199,6 +199,9 @@ function SidebarNavLink({
 }) {
   const Icon = item.icon;
   const isWarning = item.badgeTone === "warning";
+  const [prefetchFull, setPrefetchFull] = useState(false);
+  const armFullPrefetch = () => setPrefetchFull(true);
+  const prefetch = prefetchFull ? true : "auto";
 
   const linkClass = cn(
     "relative flex items-center rounded-lg text-sm font-medium transition-colors duration-150 outline-none focus-visible:ring-3 focus-visible:ring-ring/35",
@@ -254,7 +257,15 @@ function SidebarNavLink({
 
   if (!collapsed) {
     return (
-      <Link href={item.href} aria-current={active ? "page" : undefined} className={linkClass}>
+      <Link
+        href={item.href}
+        prefetch={prefetch}
+        onPointerEnter={armFullPrefetch}
+        onPointerDown={armFullPrefetch}
+        onFocus={armFullPrefetch}
+        aria-current={active ? "page" : undefined}
+        className={linkClass}
+      >
         {content}
       </Link>
     );
@@ -266,6 +277,10 @@ function SidebarNavLink({
         render={
           <Link
             href={item.href}
+            prefetch={prefetch}
+            onPointerEnter={armFullPrefetch}
+            onPointerDown={armFullPrefetch}
+            onFocus={armFullPrefetch}
             aria-label={badgeLabel ? `${item.label} (${badgeLabel})` : item.label}
             aria-current={active ? "page" : undefined}
             className={linkClass}
@@ -412,6 +427,7 @@ export function AppShell({
                     render={
                       <Link
                         href="/dashboard"
+                        prefetch={true}
                         aria-label="Đi Chợ Tiện Lợi — Tổng quan"
                         className="inline-flex items-center justify-center rounded-xl p-1 transition-opacity outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/35"
                       />
@@ -453,6 +469,7 @@ export function AppShell({
               <>
                 <Link
                   href="/dashboard"
+                  prefetch={true}
                   className="-ml-1 min-w-0 rounded-xl p-1 transition-opacity outline-none hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/35"
                 >
                   <BrandLogo subtitle="Bếp thông minh & AI" />
@@ -653,7 +670,7 @@ export function AppShell({
 
           {/* Mobile Header — seamless borderless */}
           <header className="sticky top-0 z-30 flex h-14 items-center justify-between bg-background/90 px-4 backdrop-blur-md md:hidden">
-            <Link href="/dashboard" className="min-w-0">
+            <Link href="/dashboard" prefetch={true} className="min-w-0">
               <BrandLogo size="sm" subtitle="" />
             </Link>
             <div className="flex items-center gap-1">
@@ -693,6 +710,7 @@ export function AppShell({
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={true}
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex flex-col items-center justify-center gap-1 pt-2 pb-1 text-[11px] transition-colors",
@@ -782,6 +800,7 @@ export function AppShell({
                     <Link
                       key={item.href}
                       href={item.href}
+                      prefetch={true}
                       onClick={() => setMoreOpen(false)}
                       className={cn(
                         "flex items-center gap-2.5 rounded-xl border p-3 text-sm font-medium transition-colors",
@@ -799,6 +818,7 @@ export function AppShell({
                 {user.role === "admin" && (
                   <Link
                     href="/admin"
+                    prefetch={true}
                     onClick={() => setMoreOpen(false)}
                     className={cn(
                       "flex items-center gap-2.5 rounded-xl border p-3 text-sm font-medium transition-colors",

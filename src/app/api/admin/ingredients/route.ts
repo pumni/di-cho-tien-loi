@@ -1,10 +1,10 @@
-import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { foodCategories, ingredients, units } from "@/db/schema";
+import { ingredients } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
 import { normalizeText } from "@/lib/utils";
+import { adminService } from "@/modules/admin/service";
 
 const createIngredientSchema = z.object({
   name: z.string().min(1, "Tên nguyên liệu không được trống").max(120),
@@ -17,23 +17,7 @@ const createIngredientSchema = z.object({
 export async function GET() {
   try {
     await requireAdmin();
-    const rows = await db
-      .select({
-        id: ingredients.id,
-        name: ingredients.name,
-        normalizedName: ingredients.normalizedName,
-        categoryId: ingredients.categoryId,
-        categoryName: foodCategories.name,
-        defaultUnitId: ingredients.defaultUnitId,
-        defaultUnitLabel: units.label,
-        aliases: ingredients.aliases,
-        isVerified: ingredients.isVerified,
-      })
-      .from(ingredients)
-      .innerJoin(foodCategories, eq(ingredients.categoryId, foodCategories.id))
-      .innerJoin(units, eq(ingredients.defaultUnitId, units.id))
-      .orderBy(asc(ingredients.name));
-
+    const rows = await adminService.listIngredients();
     return jsonOk(rows);
   } catch (err) {
     return handleApiError(err);

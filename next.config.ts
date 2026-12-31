@@ -9,6 +9,7 @@ const nextConfig: NextConfig = {
     turbopackRustReactCompiler: true,
     staleTimes: {
       dynamic: 30,
+      static: 60,
     },
   },
 };

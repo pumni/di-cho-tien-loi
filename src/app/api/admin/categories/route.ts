@@ -1,10 +1,10 @@
-import { asc } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { foodCategories } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError, jsonOk } from "@/lib/errors";
 import { normalizeText } from "@/lib/utils";
+import { adminService } from "@/modules/admin/service";
 
 const createCatSchema = z.object({
   name: z.string().min(2).max(80),
@@ -15,7 +15,7 @@ const createCatSchema = z.object({
 export async function GET() {
   try {
     await requireAdmin();
-    const rows = await db.select().from(foodCategories).orderBy(asc(foodCategories.name));
+    const rows = await adminService.listCategories();
     return jsonOk(rows);
   } catch (err) {
     return handleApiError(err);
