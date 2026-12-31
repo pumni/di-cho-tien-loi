@@ -1,7 +1,7 @@
 import { GoogleGenAI } from "@google/genai";
 import { env } from "@/lib/env";
 import { RecommendationPostProcessor } from "../post-processor";
-import { buildRecommendationPrompt } from "../prompt-builder";
+import { buildRecommendationPromptParts } from "../prompt-builder";
 import { mapHttpStatusToProviderError, ProviderError } from "../provider-errors";
 import type {
   IRecommendationStrategy,
@@ -94,7 +94,9 @@ export class GeminiStrategy implements IRecommendationStrategy {
     }
 
     const ai = this.getClient();
-    const prompt = buildRecommendationPrompt(context);
+    const { systemInstruction, userPrompt } = buildRecommendationPromptParts(context, {
+      feedback: requestOptions.feedback,
+    });
     const controller = new AbortController();
     const timeoutMs = Math.min(this.timeoutMs, requestOptions.timeoutMs ?? this.timeoutMs);
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -109,8 +111,9 @@ export class GeminiStrategy implements IRecommendationStrategy {
     try {
       const callPromise = ai.models.generateContent({
         model: this.metadata.model,
-        contents: prompt,
+        contents: userPrompt,
         config: {
+          systemInstruction,
           responseMimeType: "application/json",
           responseJsonSchema: MEAL_SUGGESTIONS_JSON_SCHEMA,
           temperature: 0.4,

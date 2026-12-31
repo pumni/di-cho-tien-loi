@@ -32,12 +32,10 @@ import {
   computeMissingIngredientsFromPool,
   planFifoDeductionsFromPool,
 } from "@/modules/meal-plan/calculator";
+import { findAllergyConflicts, normalizeAllergies } from "@/services/ai/allergies";
 import { MealRecommendationFacade } from "@/services/ai/facade";
-import {
-  findMatchingAllergyTerms,
-  RecommendationPostProcessor,
-} from "@/services/ai/post-processor";
-import { buildRecommendationPrompt } from "@/services/ai/prompt-builder";
+import { RecommendationPostProcessor } from "@/services/ai/post-processor";
+import { buildRecommendationPromptParts } from "@/services/ai/prompt-builder";
 import {
   getProviderErrorMessage,
   mapHttpStatusToProviderError,
@@ -554,13 +552,22 @@ describe("MealRecommendationFacade fallback behavior", () => {
     expect(result.suggestions[0].usesExpiringItems).toContain("Cà chua");
   });
 
-  test("explains when AI suggestions were removed by the hard allergy filter", async () => {
+  test("retries once with feedback when all AI suggestions violate allergies, then falls back if still unsafe", async () => {
+    let calls = 0;
     const provider: IRecommendationStrategy = {
-      metadata: { kind: "gemini", model: "test-model", displayName: "Gemini cá nhân" },
-      async recommend() {
+      metadata: {
+        kind: "gemini",
+        model: "test-model",
+        displayName: "Gemini (mặc định hệ thống)",
+      },
+      async recommend(_ctx, options) {
+        calls += 1;
+        if (calls === 2) {
+          expect(options?.feedback).toContain("đậu phộng");
+        }
         return [
           {
-            title: "Món đậu phộng",
+            title: `Món đậu phộng ${calls}`,
             description: "Gợi ý có thành phần dị ứng",
             prepMinutes: 15,
             servings: 2,
@@ -604,13 +611,79 @@ describe("MealRecommendationFacade fallback behavior", () => {
       true
     );
 
+    expect(calls).toBe(2);
     expect(result.source).toBe("fallback_rule_based");
+    expect(result.retriedForAllergy).toBe(true);
+    expect(result.filteredSuggestions).toHaveLength(2);
     expect(result.notice).toContain("bộ lọc dị ứng loại bỏ");
+    expect(result.notice).not.toContain("((");
     expect(result.notice).not.toContain("tạm thời không khả dụng");
     expect(result.suggestions.map((suggestion) => suggestion.title)).toEqual(["Canh bí xanh"]);
   });
 
-  test("includes dietType in prompt and context hash", () => {
+  test("returns AI result when retry succeeds or when only part of suggestions violate allergies", async () => {
+    let calls = 0;
+    const retryingProvider: IRecommendationStrategy = {
+      metadata: { kind: "gemini", model: "test-model", displayName: "Gemini test" },
+      async recommend(_ctx, options) {
+        calls += 1;
+        if (calls === 1) {
+          return [
+            {
+              title: "Trứng chiên nước mắm",
+              description: "Bị loại vì nước mắm",
+              prepMinutes: 15,
+              servings: 2,
+              ingredients: [
+                { name: "Trứng gà", quantity: 2, unitCode: "qua" },
+                { name: "Nước mắm", quantity: 1, unitCode: "muong" },
+              ],
+              steps: ["Đánh trứng với nước mắm rồi chiên sơ"],
+              allergenTags: [],
+            },
+          ];
+        }
+        expect(options?.feedback).toContain("nước mắm");
+        return [
+          {
+            title: "Trứng chiên muối tiêu",
+            description: "An toàn sau khi điều chỉnh",
+            prepMinutes: 15,
+            servings: 2,
+            ingredients: [{ name: "Trứng gà", quantity: 2, unitCode: "qua" }],
+            steps: ["Đánh trứng với muối tiêu rồi chiên sơ cho vàng mặt"],
+            allergenTags: [],
+          },
+        ];
+      },
+    };
+    const facade = new MealRecommendationFacade(retryingProvider, undefined, undefined, {
+      disablePersistence: true,
+    });
+
+    const retried = await facade.getRecommendations(
+      {
+        householdId: "00000000-0000-0000-0000-000000000001",
+        fridgeItems: [],
+        servings: 2,
+        maxPrepMinutes: 30,
+        cuisinePreference: "Việt Nam",
+        prioritizeExpiring: true,
+        allergies: ["hải sản"],
+      },
+      null,
+      true
+    );
+
+    expect(retried.source).toBe("ai");
+    expect(retried.retriedForAllergy).toBe(true);
+    expect(retried.suggestions.map((s) => s.title)).toEqual(["Trứng chiên muối tiêu"]);
+    expect(retried.filteredSuggestions).toHaveLength(1);
+    expect(retried.filteredSuggestions[0].matchedAllergies).toEqual(["hải sản"]);
+    expect(retried.notice).toContain("tự động điều chỉnh");
+  });
+
+  test("builds rich prompt parts separating allergenic fridge items and expanding Vietnamese aliases", () => {
     const baseContext: RecommendationContext = {
       householdId: "00000000-0000-0000-0000-000000000001",
       fridgeItems: [
@@ -620,9 +693,21 @@ describe("MealRecommendationFacade fallback behavior", () => {
           normalizedName: "dau hu",
           quantity: 2,
           unitCode: "hop",
+          storageLocation: "cooler",
           expiryDate: "2026-12-30",
           daysLeft: 1,
           isExpiringSoon: true,
+        },
+        {
+          id: "f2",
+          itemName: "Nước mắm",
+          normalizedName: "nuoc mam",
+          quantity: 500,
+          unitCode: "ml",
+          storageLocation: "pantry",
+          expiryDate: "2027-05-01",
+          daysLeft: 120,
+          isExpiringSoon: false,
         },
       ],
       servings: 2,
@@ -630,12 +715,25 @@ describe("MealRecommendationFacade fallback behavior", () => {
       cuisinePreference: "Việt Nam",
       dietType: "vegetarian",
       prioritizeExpiring: true,
-      allergies: [],
+      allergies: ["Hải sản", "hải sản"],
+      recentMealTitles: ["Trứng chiên cà chua"],
+      favoriteRecipeTitles: ["Đậu hũ chiên sả ớt"],
     };
 
-    const prompt = buildRecommendationPrompt(baseContext);
-    expect(prompt).toContain("Chế độ ăn / dinh dưỡng");
-    expect(prompt).toContain("Ăn chay");
+    const { systemInstruction, userPrompt } = buildRecommendationPromptParts(baseContext, {
+      feedback: "Tránh nước mắm hoàn toàn.",
+    });
+    expect(normalizeAllergies(baseContext.allergies)).toEqual(["Hải sản"]);
+    expect(systemInstruction).toContain("nước mắm");
+    expect(userPrompt).toContain("Chế độ ăn / dinh dưỡng");
+    expect(userPrompt).toContain("Ăn chay");
+    expect(userPrompt).toContain("mắm ruốc");
+    expect(userPrompt).toContain("Trứng chiên cà chua");
+    expect(userPrompt).toContain("Đậu hũ chiên sả ớt");
+    expect(userPrompt).toContain("Tránh nước mắm hoàn toàn.");
+    // Nguyên liệu dị ứng trong tủ lạnh không được liệt kê trong danh sách nguyên liệu khả dụng.
+    expect(userPrompt).not.toContain("- Nước mắm: 500 ml");
+    expect(userPrompt).toContain("- Đậu hũ: 2 hop");
 
     const facade = new MealRecommendationFacade(undefined, undefined, undefined, {
       disablePersistence: true,
@@ -667,6 +765,47 @@ describe("MealRecommendationFacade fallback behavior", () => {
       { disablePersistence: true }
     ).buildContextHash(baseContext);
     expect(firstProviderHash).not.toBe(secondProviderHash);
+  });
+
+  test("respects user-configured maxSuggestions in prompt, context hash, and output cap", async () => {
+    const provider: IRecommendationStrategy = {
+      metadata: { kind: "gemini", model: "test-model", displayName: "Gemini test" },
+      async recommend() {
+        return [1, 2, 3, 4].map((n) => ({
+          title: `Món an toàn ${n}`,
+          description: "Gợi ý thử số lượng món",
+          prepMinutes: 20,
+          servings: 2,
+          ingredients: [{ name: "Trứng gà", quantity: 2, unitCode: "qua" }],
+          steps: ["Chế biến đơn giản"],
+          allergenTags: [],
+        }));
+      },
+    };
+    const facade = new MealRecommendationFacade(provider, undefined, undefined, {
+      disablePersistence: true,
+    });
+    const baseContext: RecommendationContext = {
+      householdId: "00000000-0000-0000-0000-000000000001",
+      fridgeItems: [],
+      servings: 2,
+      maxPrepMinutes: 30,
+      maxSuggestions: 2,
+      cuisinePreference: "Việt Nam",
+      prioritizeExpiring: true,
+      allergies: ["hải sản"],
+    };
+
+    const { systemInstruction } = buildRecommendationPromptParts(baseContext);
+    expect(systemInstruction).toContain("Đề xuất 3 món ăn khác nhau");
+    expect(systemInstruction).toContain("tối đa 2 món");
+    expect(facade.buildContextHash(baseContext)).not.toBe(
+      facade.buildContextHash({ ...baseContext, maxSuggestions: 4 })
+    );
+
+    const res = await facade.getRecommendations(baseContext, null, true);
+    expect(res.source).toBe("ai");
+    expect(res.suggestions).toHaveLength(2);
   });
 
   test("returns selected provider metadata without exposing internal identifiers", async () => {
@@ -1010,9 +1149,34 @@ describe("AI PostProcessor hardening (steps allergy & unit mismatch)", () => {
     expect(safe[0].title).toBe("Súp cà chua cà rốt");
 
     expect(
-      findMatchingAllergyTerms(["canh chua", "ca rot", "nuoc mam"], ["đậu phộng", "hải sản"])
+      findAllergyConflicts(
+        {
+          title: "Canh chua",
+          ingredients: ["Cà rốt"],
+          steps: ["Nêm chút nước mắm"],
+        },
+        ["đậu phộng", "hải sản"]
+      ).map((c) => c.allergy)
     ).toEqual(["hải sản"]);
-    expect(findMatchingAllergyTerms(["sup ca chua", "ca rot"], ["hải sản"])).toEqual([]);
+    expect(
+      findAllergyConflicts(
+        {
+          title: "Súp cà chua cà rốt",
+          ingredients: ["Cà chua", "Cà rốt"],
+          steps: ["Chiên sơ và chần sơ cho chín tới, lắc đều tay"],
+        },
+        ["đậu phộng", "hải sản"]
+      )
+    ).toEqual([]);
+    expect(
+      findAllergyConflicts(
+        {
+          title: "Bún xào của gia đình",
+          steps: ["Trụng bún qua nước sôi, ghé bếp nêm muối"],
+        },
+        ["hải sản", "trứng"]
+      )
+    ).toEqual([]);
   });
 
   test("preserves sourceRecipeId and structured requiredQty/requiredUnitCode", () => {

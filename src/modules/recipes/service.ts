@@ -13,10 +13,10 @@ import { AppError } from "@/lib/errors";
 import { loadCatalogIngredients } from "@/lib/ingredient-lookup";
 import { ingredientsMatch } from "@/lib/ingredient-matcher";
 import { loadUnitConverter } from "@/lib/unit-loader";
-import { daysUntil, normalizeText } from "@/lib/utils";
+import { daysUntil } from "@/lib/utils";
 import { fridgeService } from "@/modules/fridge/service";
 import { planFifoDeductionsFromPool } from "@/modules/meal-plan/calculator";
-import { findMatchingAllergyTerms } from "@/services/ai/post-processor";
+import { findAllergyConflicts } from "@/services/ai/allergies";
 
 export interface RecipeIngredientFridgeStatus {
   ingredientId: string | null;
@@ -208,14 +208,16 @@ export class RecipeService {
     const householdAllergies = Array.from(
       new Set(allergyRows.flatMap((row) => row.allergies ?? []))
     );
-    const haystacks = [
-      normalizeText(recipe.title),
-      normalizeText(recipe.description),
-      ...(recipe.allergenTags ?? []).map((t) => normalizeText(t)),
-      ...rIngs.map((i) => normalizeText(i.displayName)),
-      ...recipe.instructions.split(/\n+/).map((s) => normalizeText(s)),
-    ];
-    const allergyConflicts = findMatchingAllergyTerms(haystacks, householdAllergies);
+    const allergyConflicts = findAllergyConflicts(
+      {
+        title: recipe.title,
+        description: recipe.description,
+        allergenTags: recipe.allergenTags ?? [],
+        ingredients: rIngs.map((i) => i.displayName),
+        steps: recipe.instructions.split(/\n+/),
+      },
+      householdAllergies
+    ).map((c) => c.allergy);
 
     return {
       recipeId: recipe.id,

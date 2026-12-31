@@ -2,7 +2,7 @@ import { ZodError } from "zod";
 import { env } from "@/lib/env";
 import { safeHttpRequest, UnsafeUrlError } from "@/lib/ssrf";
 import { RecommendationPostProcessor } from "../post-processor";
-import { buildRecommendationPrompt } from "../prompt-builder";
+import { buildRecommendationPromptParts } from "../prompt-builder";
 import { mapHttpStatusToProviderError, ProviderError } from "../provider-errors";
 import type {
   IRecommendationStrategy,
@@ -82,7 +82,10 @@ export class OpenAICompatibleStrategy implements IRecommendationStrategy {
     }
 
     const endpoint = buildOpenAICompatibleEndpoint(this.baseUrl);
-    const prompt = buildRecommendationPrompt(context, { wrapInObject: true });
+    const { systemInstruction, userPrompt } = buildRecommendationPromptParts(context, {
+      wrapInObject: true,
+      feedback: requestOptions.feedback,
+    });
     const deadline =
       Date.now() + Math.min(this.timeoutMs, requestOptions.timeoutMs ?? this.timeoutMs);
     const headers: Record<string, string> = {};
@@ -96,7 +99,10 @@ export class OpenAICompatibleStrategy implements IRecommendationStrategy {
         allowPrivate: this.allowPrivateEndpoints,
         body: JSON.stringify({
           model: this.metadata.model,
-          messages: [{ role: "user", content: prompt }],
+          messages: [
+            { role: "system", content: systemInstruction },
+            { role: "user", content: userPrompt },
+          ],
           temperature: 0.4,
           ...(withResponseFormat ? { response_format: { type: "json_object" } } : {}),
         }),

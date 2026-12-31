@@ -8,6 +8,7 @@ export const queryKeys = {
   family: () => ["family"] as const,
   preferences: () => ["preferences"] as const,
   aiProviders: () => ["ai-providers"] as const,
+  aiContext: () => ["ai", "context"] as const,
   notifications: () => ["notifications"] as const,
   reports: {
     all: () => ["reports"] as const,

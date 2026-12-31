@@ -3,16 +3,25 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { aiCallLogs, aiRecommendationCache } from "@/db/schema";
 import type { CatalogAliasIndex } from "@/lib/ingredient-matcher";
+import {
+  buildAllergySubstitutionHint,
+  findFridgeItemAllergy,
+  normalizeAllergies,
+} from "./allergies";
 import { RecommendationPostProcessor } from "./post-processor";
+import { clampMaxSuggestions } from "./prompt-builder";
 import { getSafeErrorCode, ProviderError } from "./provider-errors";
 import { createEnvDefaultStrategy, metadataToProviderInfo } from "./provider-factory";
 import { RuleBasedFallbackStrategy } from "./strategies/rule-based.strategy";
 import type {
   AiProviderKind,
+  ExcludedFridgeItem,
+  FilteredMealSuggestion,
   IRecommendationStrategy,
   ProviderInfo,
   ProviderMetadata,
   RecommendationContext,
+  RecommendationContextSummary,
   RecommendationGenerator,
   RecommendationResult,
   VerifiedMealSuggestion,
@@ -20,14 +29,95 @@ import type {
 import { isAiProviderKind } from "./types";
 
 const CACHE_TTL_MINUTES = 20;
-const PROMPT_SCHEMA_VERSION = "meal-suggestions-v2-schema-v1";
+const PROMPT_SCHEMA_VERSION = "meal-suggestions-v3-schema-v2";
 const DEFAULT_OVERALL_TIMEOUT_MS = 20_000;
+const RETRY_MIN_BUDGET_MS = 6_000;
 const DISCLAIMER =
   "Gợi ý mang tính tham khảo; vui lòng kiểm tra kỹ thành phần dị ứng trước khi chế biến.";
+
+interface CachedRecommendationPayload {
+  suggestions: VerifiedMealSuggestion[];
+  filteredSuggestions?: FilteredMealSuggestion[];
+  retriedForAllergy?: boolean;
+}
 
 export interface FacadeOptions {
   disablePersistence?: boolean;
   overallTimeoutMs?: number;
+}
+
+function formatProviderName(provider: ProviderMetadata | null): string {
+  if (!provider) return "dịch vụ AI";
+  return `AI ${provider.displayName}`;
+}
+
+function summarizeFilteredAllergies(filtered: FilteredMealSuggestion[]): string {
+  const terms = Array.from(new Set(filtered.flatMap((item) => item.matchedTerms)));
+  return terms.slice(0, 4).join(", ");
+}
+
+function rankAndCapSuggestions(
+  suggestions: VerifiedMealSuggestion[],
+  prioritizeExpiring: boolean,
+  maxSuggestions: number
+): VerifiedMealSuggestion[] {
+  return [...suggestions]
+    .sort((a, b) => {
+      if (prioritizeExpiring && b.usesExpiringItems.length !== a.usesExpiringItems.length) {
+        return b.usesExpiringItems.length - a.usesExpiringItems.length;
+      }
+      return b.matchRatio - a.matchRatio;
+    })
+    .slice(0, maxSuggestions);
+}
+
+function buildAllergyRetryFeedback(
+  filtered: FilteredMealSuggestion[],
+  allergies: string[],
+  targetCount: number
+): string {
+  const blockedTerms = Array.from(new Set(filtered.flatMap((f) => f.matchedTerms))).join(", ");
+  const rejectedTitles = filtered
+    .map((f) => `"${f.title}"`)
+    .slice(0, 5)
+    .join(", ");
+  const subHint = buildAllergySubstitutionHint(allergies);
+  return [
+    `Các món vừa đề xuất (${rejectedTitles}) đã bị từ chối vì chứa thành phần dị ứng: ${blockedTerms}.`,
+    `Hãy đề xuất ${targetCount} món ăn HOÀN TOÀN KHÁC, tuyệt đối không chứa các thành phần này ở bất kỳ đâu (kể cả trong các bước nấu).`,
+    subHint ?? "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+function readCachedPayload(raw: unknown): CachedRecommendationPayload {
+  if (Array.isArray(raw)) {
+    return {
+      suggestions: raw as VerifiedMealSuggestion[],
+      filteredSuggestions: [],
+      retriedForAllergy: false,
+    };
+  }
+  const obj = raw as Partial<CachedRecommendationPayload> | null;
+  return {
+    suggestions: Array.isArray(obj?.suggestions) ? obj.suggestions : [],
+    filteredSuggestions: Array.isArray(obj?.filteredSuggestions) ? obj.filteredSuggestions : [],
+    retriedForAllergy: Boolean(obj?.retriedForAllergy),
+  };
+}
+
+function buildPartialFilterNotice(
+  filtered: FilteredMealSuggestion[],
+  retriedForAllergy: boolean
+): string | null {
+  if (filtered.length === 0) return null;
+  const termsSummary = summarizeFilteredAllergies(filtered);
+  const termSuffix = termsSummary ? ` (${termsSummary})` : "";
+  if (retriedForAllergy) {
+    return `AI đã tự động điều chỉnh lại sau khi lượt đầu chứa thành phần dị ứng${termSuffix}. Bạn có thể mở mục “Món AI đã bị lọc bỏ” bên dưới để xem chi tiết.`;
+  }
+  return `Đã tự động ẩn ${filtered.length} món do có khả năng chứa thành phần dị ứng${termSuffix}. Các món bên dưới đã vượt qua bộ lọc an toàn.`;
 }
 
 export class MealRecommendationFacade {
@@ -67,17 +157,60 @@ export class MealRecommendationFacade {
       .join("|");
   }
 
+  buildContextSummary(context: RecommendationContext): {
+    normalizedAllergies: string[];
+    excludedFridgeItems: ExcludedFridgeItem[];
+    summary: RecommendationContextSummary;
+  } {
+    const normalizedAllergies = normalizeAllergies(context.allergies);
+    const excludedFridgeItems: ExcludedFridgeItem[] = [];
+    const expiringItemNames: string[] = [];
+    let safeFridgeItems = 0;
+
+    for (const item of context.fridgeItems) {
+      const hit = findFridgeItemAllergy(item.itemName, normalizedAllergies);
+      if (hit) {
+        excludedFridgeItems.push({ itemName: item.itemName, allergy: hit });
+        continue;
+      }
+      safeFridgeItems += 1;
+      if (item.isExpiringSoon) expiringItemNames.push(item.itemName);
+    }
+
+    return {
+      normalizedAllergies,
+      excludedFridgeItems,
+      summary: {
+        totalFridgeItems: context.fridgeItems.length,
+        safeFridgeItems,
+        expiringItemNames: Array.from(new Set(expiringItemNames)),
+        excludedFridgeItems,
+        appliedAllergies: normalizedAllergies,
+        recentMealsCount: context.recentMealTitles?.length ?? 0,
+        favoritesCount: context.favoriteRecipeTitles?.length ?? 0,
+      },
+    };
+  }
+
   buildContextHash(context: RecommendationContext): string {
+    const normalizedAllergies = normalizeAllergies(context.allergies);
     const payload = {
       fridge: context.fridgeItems
-        .map((i) => `${i.normalizedName}:${i.quantity}:${i.unitCode}:${i.expiryDate}`)
+        .map(
+          (i) =>
+            `${i.normalizedName}:${i.quantity}:${i.unitCode}:${i.expiryDate}:${i.storageLocation ?? ""}`
+        )
         .sort(),
       servings: context.servings,
       maxPrepMinutes: context.maxPrepMinutes,
+      maxSuggestions: clampMaxSuggestions(context.maxSuggestions),
       cuisinePreference: context.cuisinePreference,
       dietType: context.dietType ?? "balanced",
       prioritizeExpiring: context.prioritizeExpiring,
-      allergies: [...context.allergies].sort(),
+      allergies: [...normalizedAllergies].sort(),
+      recentMeals: [...(context.recentMealTitles ?? [])].sort(),
+      favorites: [...(context.favoriteRecipeTitles ?? [])].sort(),
+      units: [...(context.availableUnitCodes ?? [])].sort(),
       provider: this.providerFingerprint,
       promptSchemaVersion: PROMPT_SCHEMA_VERSION,
     };
@@ -91,7 +224,14 @@ export class MealRecommendationFacade {
     catalogIndex?: CatalogAliasIndex
   ): Promise<RecommendationResult> {
     const start = Date.now();
-    const contextHash = this.buildContextHash(context);
+    const { normalizedAllergies, summary: contextSummary } = this.buildContextSummary(context);
+    const maxSuggestions = clampMaxSuggestions(context.maxSuggestions);
+    const normalizedContext: RecommendationContext = {
+      ...context,
+      maxSuggestions,
+      allergies: normalizedAllergies,
+    };
+    const contextHash = this.buildContextHash(normalizedContext);
 
     // 1. Check cache
     if (!forceRefresh && !this.options.disablePersistence) {
@@ -109,6 +249,7 @@ export class MealRecommendationFacade {
 
       if (cached) {
         const provider = this.providerFromCacheRow(cached);
+        const payload = readCachedPayload(cached.responsePayload);
         await this.logCall(
           context.householdId,
           userId,
@@ -121,17 +262,25 @@ export class MealRecommendationFacade {
         return {
           source: "cache",
           provider,
-          notice: null,
+          notice: buildPartialFilterNotice(
+            payload.filteredSuggestions ?? [],
+            Boolean(payload.retriedForAllergy)
+          ),
           disclaimer: DISCLAIMER,
-          suggestions: cached.responsePayload as VerifiedMealSuggestion[],
+          suggestions: payload.suggestions,
+          filteredSuggestions: payload.filteredSuggestions ?? [],
+          retriedForAllergy: payload.retriedForAllergy,
+          contextSummary,
         };
       }
     }
 
-    // 2. Try the provider selected by the household.
+    // 2. Try selected provider (with 1 corrective retry if every dish violates allergy)
     const overallTimeoutMs = this.options.overallTimeoutMs ?? DEFAULT_OVERALL_TIMEOUT_MS;
     let lastErrorCode = "PROVIDER_NOT_CONFIGURED";
     let lastProvider: ProviderMetadata | null = null;
+    let allFilteredFromAi: FilteredMealSuggestion[] = [];
+    let retriedForAllergy = false;
 
     for (const strategy of this.strategies) {
       const provider = strategy.metadata;
@@ -140,12 +289,56 @@ export class MealRecommendationFacade {
         break;
       }
       lastProvider = provider;
-      const attemptStart = Date.now();
+
       try {
-        const remainingMs = Math.max(1, overallTimeoutMs - (attemptStart - start));
-        const raw = await strategy.recommend(context, { timeoutMs: remainingMs });
-        const matched = this.postProcessor.matchWithFridge(raw, context.fridgeItems, catalogIndex);
-        const safe = this.postProcessor.filterAllergies(matched, context.allergies);
+        const firstRemainingMs = Math.max(1, overallTimeoutMs - (Date.now() - start));
+        const firstRaw = await strategy.recommend(normalizedContext, {
+          timeoutMs: firstRemainingMs,
+        });
+        const firstMatched = this.postProcessor.matchWithFridge(
+          firstRaw,
+          normalizedContext.fridgeItems,
+          catalogIndex
+        );
+        let { safe, filtered } = this.postProcessor.partitionByAllergies(
+          firstMatched,
+          normalizedAllergies
+        );
+        allFilteredFromAi = filtered;
+
+        if (safe.length === 0 && filtered.length > 0) {
+          const retryRemainingMs = overallTimeoutMs - (Date.now() - start);
+          if (retryRemainingMs >= RETRY_MIN_BUDGET_MS) {
+            retriedForAllergy = true;
+            const feedback = buildAllergyRetryFeedback(
+              filtered,
+              normalizedAllergies,
+              Math.min(6, maxSuggestions + 1)
+            );
+            const retryRaw = await strategy.recommend(normalizedContext, {
+              timeoutMs: retryRemainingMs,
+              feedback,
+            });
+            const retryMatched = this.postProcessor.matchWithFridge(
+              retryRaw,
+              normalizedContext.fridgeItems,
+              catalogIndex
+            );
+            const retryPartition = this.postProcessor.partitionByAllergies(
+              retryMatched,
+              normalizedAllergies
+            );
+            safe = retryPartition.safe;
+            // Giữ danh sách các món đã bị loại (loại trùng theo tên) để người dùng xem lại minh bạch.
+            const seenTitles = new Set(allFilteredFromAi.map((f) => f.title));
+            for (const item of retryPartition.filtered) {
+              if (!seenTitles.has(item.title)) {
+                seenTitles.add(item.title);
+                allFilteredFromAi.push(item);
+              }
+            }
+          }
+        }
 
         if (safe.length === 0) {
           throw new ProviderError(
@@ -154,13 +347,24 @@ export class MealRecommendationFacade {
           );
         }
 
+        const cappedSafe = rankAndCapSuggestions(
+          safe,
+          normalizedContext.prioritizeExpiring,
+          maxSuggestions
+        );
+        const cachePayload: CachedRecommendationPayload = {
+          suggestions: cappedSafe,
+          filteredSuggestions: allFilteredFromAi,
+          retriedForAllergy,
+        };
+
         if (!this.options.disablePersistence) {
-          await this.persistSuccess(context.householdId, contextHash, safe, provider);
+          await this.persistSuccess(context.householdId, contextHash, cachePayload, provider);
           await this.logCall(
             context.householdId,
             userId,
             "ai",
-            Date.now() - attemptStart,
+            Date.now() - start,
             true,
             null,
             provider
@@ -170,34 +374,29 @@ export class MealRecommendationFacade {
         return {
           source: "ai",
           provider: metadataToProviderInfo(provider),
-          notice: null,
+          notice: buildPartialFilterNotice(allFilteredFromAi, retriedForAllergy),
           disclaimer: DISCLAIMER,
-          suggestions: safe,
+          suggestions: cappedSafe,
+          filteredSuggestions: allFilteredFromAi,
+          retriedForAllergy,
+          contextSummary,
         };
       } catch (err) {
         lastErrorCode = getSafeErrorCode(err);
-        if (!this.options.disablePersistence) {
-          await this.logCall(
-            context.householdId,
-            userId,
-            "ai",
-            Date.now() - attemptStart,
-            false,
-            lastErrorCode,
-            provider
-          );
-        }
       }
     }
 
-    // 3. Rule-based fallback (always available)
-    const fallbackRaw = await this.fallbackStrategy.recommend(context);
+    // 3. Rule-based fallback (chỉ khi không nhận được phản hồi hợp lệ hoặc toàn bộ món AI vẫn dính dị ứng)
+    const fallbackRaw = await this.fallbackStrategy.recommend(normalizedContext);
     const fallbackMatched = this.postProcessor.matchWithFridge(
       fallbackRaw,
-      context.fridgeItems,
+      normalizedContext.fridgeItems,
       catalogIndex
     );
-    const fallbackSafe = this.postProcessor.filterAllergies(fallbackMatched, context.allergies);
+    const { safe: fallbackSafe } = this.postProcessor.partitionByAllergies(
+      fallbackMatched,
+      normalizedAllergies
+    );
 
     if (!this.options.disablePersistence) {
       await this.logCall(
@@ -207,35 +406,44 @@ export class MealRecommendationFacade {
         Date.now() - start,
         false,
         lastErrorCode,
-        null
+        lastProvider
       );
     }
 
-    const providerLabel = lastProvider ? ` (${lastProvider.displayName})` : "";
+    const providerLabel = formatProviderName(lastProvider);
     const fallbackSuffix = " Hệ thống đang hiển thị gợi ý từ kho công thức sẵn có.";
+    const blockedSummary = summarizeFilteredAllergies(allFilteredFromAi);
+    const blockedDetail = blockedSummary ? ` (chứa: ${blockedSummary})` : "";
     const notice =
       lastErrorCode === "ALL_FILTERED_BY_ALLERGY"
         ? fallbackSafe.length > 0
-          ? `AI${providerLabel} đã trả về món bị bộ lọc dị ứng loại bỏ.${fallbackSuffix}`
-          : `AI${providerLabel} đã trả về món bị bộ lọc dị ứng loại bỏ và hiện chưa có công thức sẵn có phù hợp.`
+          ? `${providerLabel} đã trả về các món bị bộ lọc dị ứng loại bỏ${blockedDetail}${retriedForAllergy ? " dù đã thử tạo lại" : ""}.${fallbackSuffix}`
+          : `${providerLabel} đã trả về các món bị bộ lọc dị ứng loại bỏ${blockedDetail} và hiện chưa có công thức sẵn có phù hợp.`
         : lastErrorCode === "PROVIDER_TIMEOUT"
-          ? `Dịch vụ AI${providerLabel} phản hồi quá thời gian chờ.${fallbackSuffix}`
+          ? `${providerLabel} phản hồi quá thời gian chờ.${fallbackSuffix}`
           : lastErrorCode === "PROVIDER_RATE_LIMIT"
-            ? `Dịch vụ AI${providerLabel} đang giới hạn tần suất hoặc hết hạn mức.${fallbackSuffix}`
+            ? `${providerLabel} đang giới hạn tần suất hoặc hết hạn mức.${fallbackSuffix}`
             : lastErrorCode === "PROVIDER_AUTH"
-              ? `API key của dịch vụ AI${providerLabel} không hợp lệ hoặc không có quyền truy cập model.${fallbackSuffix}`
+              ? `API key của ${providerLabel} không hợp lệ hoặc không có quyền truy cập model.${fallbackSuffix}`
               : lastErrorCode === "PROVIDER_MODEL_NOT_FOUND"
-                ? `Không tìm thấy model của dịch vụ AI${providerLabel}. Hãy kiểm tra model ID.${fallbackSuffix}`
+                ? `Không tìm thấy model của ${providerLabel}. Hãy kiểm tra model ID.${fallbackSuffix}`
                 : this.strategies.length === 0
                   ? "Chưa có nhà cung cấp AI khả dụng cho gia đình — hệ thống đang hiển thị gợi ý từ kho công thức sẵn có."
-                  : `Dịch vụ AI${providerLabel} tạm thời không khả dụng — hệ thống đang hiển thị gợi ý từ kho công thức sẵn có.`;
+                  : `${providerLabel} tạm thời không khả dụng — hệ thống đang hiển thị gợi ý từ kho công thức sẵn có.`;
 
     return {
       source: "fallback_rule_based",
       provider: null,
       notice,
       disclaimer: DISCLAIMER,
-      suggestions: fallbackSafe,
+      suggestions: rankAndCapSuggestions(
+        fallbackSafe,
+        normalizedContext.prioritizeExpiring,
+        maxSuggestions
+      ),
+      filteredSuggestions: allFilteredFromAi,
+      retriedForAllergy,
+      contextSummary,
     };
   }
 
@@ -256,13 +464,13 @@ export class MealRecommendationFacade {
   private async persistSuccess(
     householdId: string,
     contextHash: string,
-    suggestions: VerifiedMealSuggestion[],
+    payload: CachedRecommendationPayload,
     provider: ProviderMetadata
   ): Promise<void> {
     try {
       const expiresAt = new Date(Date.now() + CACHE_TTL_MINUTES * 60 * 1000);
       const values = {
-        responsePayload: suggestions,
+        responsePayload: payload,
         source: "ai",
         providerKind: provider.kind,
         providerModel: provider.model,

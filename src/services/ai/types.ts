@@ -28,9 +28,15 @@ export interface FridgeContextItem {
   normalizedName: string;
   quantity: number;
   unitCode: string;
+  storageLocation?: "cooler" | "freezer" | "pantry";
   expiryDate: string;
   daysLeft: number;
   isExpiringSoon: boolean;
+}
+
+export interface ExcludedFridgeItem {
+  itemName: string;
+  allergy: string;
 }
 
 export interface RecommendationContext {
@@ -38,15 +44,26 @@ export interface RecommendationContext {
   fridgeItems: FridgeContextItem[];
   servings: number;
   maxPrepMinutes: number;
+  maxSuggestions?: number;
   cuisinePreference: string;
   dietType?: string;
   prioritizeExpiring: boolean;
   allergies: string[];
+  recentMealTitles?: string[];
+  favoriteRecipeTitles?: string[];
+  availableUnitCodes?: string[];
+}
+
+export interface RecommendationPromptParts {
+  systemInstruction: string;
+  userPrompt: string;
 }
 
 export interface RecommendationRequestOptions {
   /** Thời gian còn lại cho provider trong ngân sách tổng của facade. */
   timeoutMs?: number;
+  /** Phản hồi ngắn từ lần kiểm tra dị ứng trước để AI tự điều chỉnh khi retry. */
+  feedback?: string;
 }
 
 export interface AvailableIngredientMatch {
@@ -79,6 +96,24 @@ export interface VerifiedMealSuggestion {
   allergenTags: string[];
 }
 
+export interface FilteredMealSuggestion {
+  title: string;
+  description: string;
+  matchedAllergies: string[];
+  matchedTerms: string[];
+  reason: string;
+}
+
+export interface RecommendationContextSummary {
+  totalFridgeItems: number;
+  safeFridgeItems: number;
+  expiringItemNames: string[];
+  excludedFridgeItems: ExcludedFridgeItem[];
+  appliedAllergies: string[];
+  recentMealsCount: number;
+  favoritesCount: number;
+}
+
 export type AiProviderKind = "gemini" | "openai_compatible";
 export type RecommendationSource = "ai" | "cache" | "fallback_rule_based";
 
@@ -103,6 +138,9 @@ export interface RecommendationResult {
   notice: string | null;
   disclaimer: string;
   suggestions: VerifiedMealSuggestion[];
+  filteredSuggestions: FilteredMealSuggestion[];
+  retriedForAllergy?: boolean;
+  contextSummary: RecommendationContextSummary;
 }
 
 /** Mọi nguồn sinh gợi ý thô (AI provider hoặc rule-based fallback). */

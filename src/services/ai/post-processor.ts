@@ -1,8 +1,9 @@
 import { z } from "zod";
 import { type CatalogAliasIndex, ingredientsMatch } from "@/lib/ingredient-matcher";
 import { UnitConverter } from "@/lib/units";
-import { normalizeText } from "@/lib/utils";
+import { findAllergyConflicts } from "./allergies";
 import {
+  type FilteredMealSuggestion,
   type FridgeContextItem,
   type RawMealSuggestion,
   rawMealSuggestionSchema,
@@ -10,82 +11,6 @@ import {
 } from "./types";
 
 const arraySchema = z.array(rawMealSuggestionSchema).min(1).max(6);
-
-// Note: Avoid bare "ca" because diacritic-stripping maps "cà chua"/"cà rốt" to "ca chua"/"ca rot".
-const ALLERGY_ALIASES: Record<string, string[]> = {
-  "hai san": [
-    "tom",
-    "cua",
-    "muc",
-    "ngheu",
-    "so",
-    "hau",
-    "oc",
-    "ghe",
-    "ca hoi",
-    "ca thu",
-    "ca loc",
-    "ca basa",
-    "ca ngu",
-    "ca chep",
-    "ca ro",
-    "ca tram",
-    "ca dieu hong",
-    "ca trich",
-    "ca nuc",
-    "ca com",
-    "hai san",
-    "nuoc mam",
-    "mam tom",
-    "mam ruoc",
-  ],
-  "dong vat co vo": ["tom", "cua", "ghe", "ngheu", "so", "hau", "oc", "muc", "mam tom", "mam ruoc"],
-  "dau phong": ["dau phong", "lac", "peanut", "bo dau phong"],
-  sua: ["sua", "pho mai", "bo sua", "kem sua", "milk", "cheese", "butter", "yogurt"],
-  trung: ["trung", "egg", "mayonnaise"],
-  gluten: ["gluten", "bot mi", "mi y", "banh mi", "mi goi", "wheat"],
-  "dau nanh": ["dau nanh", "dau hu", "dau phu", "nuoc tuong", "xi dau", "soy", "tofu"],
-  "cac loai hat": ["hanh nhan", "oc cho", "hat dieu", "hat de", "almond", "walnut", "cashew"],
-};
-
-function expandAllergyTerms(rawAllergies: string[]): string[] {
-  const terms = new Set<string>();
-  for (const raw of rawAllergies) {
-    const norm = normalizeText(raw);
-    if (!norm) continue;
-    terms.add(norm);
-    const aliases = ALLERGY_ALIASES[norm];
-    if (aliases) {
-      for (const alias of aliases) {
-        const aliasNorm = normalizeText(alias);
-        if (aliasNorm) terms.add(aliasNorm);
-      }
-    }
-  }
-  return Array.from(terms);
-}
-
-function escapeRegExp(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function containsTerm(haystack: string, term: string): boolean {
-  if (!haystack || !term) return false;
-  // Always use word-boundary matching so "ca ro" never false-matches "ca rot"
-  const pattern = new RegExp(`(?:^|\\s)${escapeRegExp(term)}(?:\\s|$)`);
-  return pattern.test(haystack);
-}
-
-export function findMatchingAllergyTerms(haystacks: string[], allergies: string[]): string[] {
-  const matched: string[] = [];
-  for (const rawAllergy of allergies) {
-    const terms = expandAllergyTerms([rawAllergy]);
-    if (terms.some((term) => haystacks.some((h) => containsTerm(h, term)))) {
-      matched.push(rawAllergy);
-    }
-  }
-  return matched;
-}
 
 export class RecommendationPostProcessor {
   constructor(private readonly converter: UnitConverter = new UnitConverter()) {}
@@ -235,25 +160,55 @@ export class RecommendationPostProcessor {
     });
   }
 
+  partitionByAllergies(
+    suggestions: VerifiedMealSuggestion[],
+    allergies: string[]
+  ): { safe: VerifiedMealSuggestion[]; filtered: FilteredMealSuggestion[] } {
+    if (allergies.length === 0) {
+      return { safe: suggestions, filtered: [] };
+    }
+
+    const safe: VerifiedMealSuggestion[] = [];
+    const filtered: FilteredMealSuggestion[] = [];
+
+    for (const s of suggestions) {
+      const conflicts = findAllergyConflicts(
+        {
+          title: s.title,
+          description: s.description,
+          allergenTags: s.allergenTags,
+          ingredients: [
+            ...s.availableIngredients.map((i) => i.name),
+            ...s.missingIngredients.map((i) => i.name),
+          ],
+          steps: s.steps,
+        },
+        allergies
+      );
+
+      if (conflicts.length === 0) {
+        safe.push(s);
+        continue;
+      }
+
+      const matchedAllergies = Array.from(new Set(conflicts.map((c) => c.allergy)));
+      const matchedTerms = Array.from(new Set(conflicts.map((c) => c.matchedTerm)));
+      filtered.push({
+        title: s.title,
+        description: s.description,
+        matchedAllergies,
+        matchedTerms,
+        reason: `Phát hiện "${matchedTerms.join(", ")}" (nhóm dị ứng: ${matchedAllergies.join(", ")})`,
+      });
+    }
+
+    return { safe, filtered };
+  }
+
   filterAllergies(
     suggestions: VerifiedMealSuggestion[],
     allergies: string[]
   ): VerifiedMealSuggestion[] {
-    const terms = expandAllergyTerms(allergies);
-
-    if (terms.length === 0) return suggestions;
-
-    return suggestions.filter((s) => {
-      const haystacks = [
-        normalizeText(s.title),
-        normalizeText(s.description),
-        ...s.allergenTags.map((t) => normalizeText(t)),
-        ...s.availableIngredients.map((i) => normalizeText(i.name)),
-        ...s.missingIngredients.map((i) => normalizeText(i.name)),
-        ...s.steps.map((step) => normalizeText(step)),
-      ];
-
-      return !terms.some((allergen) => haystacks.some((h) => containsTerm(h, allergen)));
-    });
+    return this.partitionByAllergies(suggestions, allergies).safe;
   }
 }
