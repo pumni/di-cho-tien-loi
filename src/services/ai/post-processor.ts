@@ -13,7 +13,11 @@ import {
 const arraySchema = z.array(rawMealSuggestionSchema).min(1).max(6);
 
 export class RecommendationPostProcessor {
-  constructor(private readonly converter: UnitConverter = new UnitConverter()) {}
+  private readonly converter: UnitConverter;
+
+  constructor(converter: UnitConverter = new UnitConverter()) {
+    this.converter = converter;
+  }
 
   validateSchema(raw: unknown): RawMealSuggestion[] {
     let parsed: unknown = raw;

@@ -19,14 +19,16 @@ export type ProviderErrorCode =
  * message chỉ dành cho nội bộ/chẩn đoán và không được trả nguyên văn cho client.
  */
 export class ProviderError extends Error {
-  constructor(
-    public readonly code: ProviderErrorCode,
-    message: string,
-    public readonly statusCode?: number,
-    public readonly detail?: string
-  ) {
+  readonly code: ProviderErrorCode;
+  readonly statusCode?: number;
+  readonly detail?: string;
+
+  constructor(code: ProviderErrorCode, message: string, statusCode?: number, detail?: string) {
     super(message);
     this.name = "ProviderError";
+    this.code = code;
+    this.statusCode = statusCode;
+    this.detail = detail;
   }
 }
 
